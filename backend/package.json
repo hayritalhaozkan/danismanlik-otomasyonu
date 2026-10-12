@@ -1,7 +1,7 @@
 {
   "name": "selcuk-danismanlik-backend",
   "version": "1.0.0",
-  "description": "Selçuk Üniversitesi Teknoloji Fakültesi Öğrenci Danışmanlık Otomasyonu REST API",
+  "description": "Selçuk Üniversitesi Öğrenci Danışmanlık Otomasyonu REST API",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
