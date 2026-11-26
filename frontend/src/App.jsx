@@ -1,67 +1,108 @@
-import React, { useState, useEffect, createContext, useContext } from 'react';
+import React, { useState, useEffect, createContext, useContext, useMemo } from 'react';
+import selcukLogo from '../img/SelcukLogo.png';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1';
+const formatEducationType = (educationType) => {
+  if (educationType === 'N.Ö.') return 'Normal Öğretim';
+  if (educationType === 'İ.Ö.') return 'İkinci Öğretim';
+  return educationType || 'Normal Öğretim';
+};
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 
 // ==============================================================================
-// SVG İKONLARI
+// SVG İKONLARI (Selçuk Üniversitesi Tasarım Sistemine Uyumlu)
 // ==============================================================================
 const Icons = {
-  GraduationCap: () => (
-    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  GraduationCap: ({ className = "w-5 h-5" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-5.825-2.998 12.078 12.078 0 01.665-6.479L12 14zm-4 6v-7.5" />
     </svg>
   ),
-  User: () => (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  User: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
     </svg>
   ),
-  Lock: () => (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  Lock: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
     </svg>
   ),
-  CheckCircle: () => (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  CheckCircle: ({ className = "w-5 h-5" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
   ),
-  Logout: () => (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  Logout: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
     </svg>
   ),
-  FileText: () => (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  FileText: ({ className = "w-5 h-5" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
     </svg>
   ),
-  Search: () => (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  Search: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
     </svg>
   ),
-  X: () => (
-    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  X: ({ className = "w-5 h-5" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
     </svg>
   ),
-  Building: () => (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  Building: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
     </svg>
   ),
-  Door: () => (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  Door: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 4h8a2 2 0 012 2v14a2 2 0 01-2 2H8a2 2 0 01-2-2V6a2 2 0 012-2zM14 12h.01" />
     </svg>
   ),
-  ShieldCheck: () => (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  ShieldCheck: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+    </svg>
+  ),
+  Printer: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+    </svg>
+  ),
+  Users: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+    </svg>
+  ),
+  Phone: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+    </svg>
+  ),
+  Mail: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+    </svg>
+  ),
+  Heart: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+    </svg>
+  ),
+  AlertCircle: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+    </svg>
+  ),
+  RefreshCw: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
     </svg>
   )
 };
@@ -71,144 +112,265 @@ const Icons = {
 // ==============================================================================
 function LoginPage() {
   const { login } = useAuth();
+  const [loginType, setLoginType] = useState('student');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const handleLoginTypeChange = (type) => {
+    setLoginType(type);
+    setUsername('');
+    setPassword('');
+    setError('');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      await login(username, password);
+      await login(username, password, loginType === 'student' ? 'OGRENCI' : 'DANISMAN');
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Giriş başarısız. Lütfen kullanıcı bilgilerinizi kontrol ediniz.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleQuickLogin = async (user, pass) => {
+  const handleQuickLogin = async (user, pass, type) => {
+    setLoginType(type);
     setUsername(user);
     setPassword(pass);
     setLoading(true);
     setError('');
     try {
-      await login(user, pass);
+      await login(user, pass, type === 'student' ? 'OGRENCI' : 'DANISMAN');
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Giriş başarısız.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <div className="inline-flex p-3 rounded-md bg-[#003366] text-white shadow mb-3">
-          <Icons.GraduationCap />
+    <div className="login-page grid min-h-0 overflow-hidden bg-white lg:grid-cols-[minmax(300px,24.4%)_1fr]">
+      <aside className="login-brand-panel relative isolate flex h-[78px] min-h-0 flex-row items-center overflow-hidden bg-gradient-to-br from-[#294f91] to-[#365fa2] px-4 py-2 text-left text-white sm:px-6 lg:h-full lg:flex-col lg:justify-center lg:px-8 lg:py-12 lg:text-center">
+        <div className="relative z-10 flex w-full flex-row items-center gap-3 lg:flex-col">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/70 bg-white p-1.5 shadow-lg sm:h-14 sm:w-14 lg:mb-7 lg:h-36 lg:w-36 lg:p-2">
+            <img
+              src={selcukLogo}
+              alt="Selçuk Üniversitesi Logosu"
+              className="h-full w-full object-contain"
+            />
+          </div>
+          <h1 className="max-w-[250px] text-base font-bold leading-tight tracking-tight text-white sm:text-lg lg:max-w-sm lg:text-3xl">
+            Öğrenci Danışmanlık Otomasyonu
+          </h1>
         </div>
-        <h2 className="text-2xl font-bold text-[#003366] tracking-tight">
-          SELÇUK ÜNİVERSİTESİ
-        </h2>
-        <p className="text-sm font-semibold text-[#0088CC] mt-0.5">
-          Öğrenci Danışmanlık ve Bilgi Otomasyonu
-        </p>
-        <p className="text-xs text-[#666666] mt-1">
-          Öğrenci ve Akademik Danışman Portalı
-        </p>
-      </div>
 
-      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-6 shadow-sm border border-slate-200 rounded-md sm:px-10 relative overflow-hidden">
-          <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#003366]"></div>
+        <svg className="login-wave login-wave-back hidden lg:block" viewBox="0 0 1440 180" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 94C190 42 310 38 480 78C680 125 816 139 1010 94C1192 52 1318 52 1440 82V180H0V94Z" fill="#cbd6e8" />
+        </svg>
+        <svg className="login-wave login-wave-front hidden lg:block" viewBox="0 0 1440 180" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 126C188 82 330 78 500 108C690 143 836 150 1028 112C1200 78 1328 78 1440 102V180H0V126Z" fill="#fff" />
+        </svg>
+      </aside>
 
-          {error && (
-            <div className="mb-4 bg-red-50 border-l-4 border-red-600 p-3 rounded text-xs text-red-700">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-[#333333] mb-1">
-                Öğrenci No veya Danışman E-posta
-              </label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Örn: 213301001 veya ayilmaz@selcuk.edu.tr"
-                className="w-full px-3 py-2 text-sm bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366]"
-                required
-              />
+      <section className="login-main flex min-h-0 items-center justify-center overflow-hidden px-3 py-2 sm:px-6 sm:py-3 lg:px-10 lg:py-6">
+        <div className="w-full max-w-[540px]">
+          <div className="login-card relative rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-[0_18px_55px_rgba(15,35,70,0.10)] sm:px-7 sm:py-5 lg:py-6">
+            <div className="absolute left-0 right-0 top-0 h-1.5 rounded-t-2xl bg-[#31569a]"></div>
+            <div className="login-card-header mb-4 text-center">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#31569a]">Selçuk Üniversitesi</p>
+              <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                {loginType === 'student' ? 'Öğrenci Girişi' : 'Personel Girişi'}
+              </h2>
+              <div className="mx-auto mt-2 h-1 w-14 rounded-full bg-[#31569a]"></div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-[#333333] mb-1">
-                Şifre
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-3 py-2 text-sm bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366]"
-                required
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 px-4 bg-[#003366] text-white text-xs font-bold rounded hover:bg-[#002244] transition-colors disabled:opacity-50"
-            >
-              {loading ? 'Giriş Yapılıyor...' : 'Sisteme Giriş Yap'}
-            </button>
-          </form>
-
-          <div className="mt-6 pt-5 border-t border-slate-200">
-            <p className="text-[11px] font-semibold text-[#666666] uppercase text-center mb-2.5">
-              Tek Tıkla Demo Giriş
-            </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="login-type-switch mb-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1" role="group" aria-label="Giriş türü">
               <button
                 type="button"
-                onClick={() => handleQuickLogin('ayilmaz@selcuk.edu.tr', 'selcuk123')}
-                className="p-2 border border-blue-200 bg-blue-50/50 hover:bg-blue-100/60 rounded text-left transition-colors"
+                aria-pressed={loginType === 'student'}
+                onClick={() => handleLoginTypeChange('student')}
+                className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+                  loginType === 'student'
+                    ? 'bg-white text-[#31569a] shadow-sm'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
               >
-                <div className="text-xs font-bold text-[#003366]">Dr. Ahmet Yılmaz</div>
-                <div className="text-[10px] text-slate-500">Akademik Danışman</div>
+                <Icons.User className="h-4 w-4" />
+                <span>Öğrenci</span>
               </button>
-
               <button
                 type="button"
-                onClick={() => handleQuickLogin('213301001', 'selcuk123')}
-                className="p-2 border border-emerald-200 bg-emerald-50/50 hover:bg-emerald-100/60 rounded text-left transition-colors"
+                aria-pressed={loginType === 'personnel'}
+                onClick={() => handleLoginTypeChange('personnel')}
+                className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+                  loginType === 'personnel'
+                    ? 'bg-white text-[#31569a] shadow-sm'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
               >
-                <div className="text-xs font-bold text-emerald-800">Ali Kaya</div>
-                <div className="text-[10px] text-slate-500">Öğrenci (3. Sınıf)</div>
+                <Icons.Building className="h-4 w-4" />
+                <span>Personel</span>
               </button>
+            </div>
+
+            {error && (
+              <div className="mb-5 flex items-center space-x-2 rounded-lg border-l-4 border-red-600 bg-red-50 p-3 text-sm text-red-700">
+                <Icons.AlertCircle className="h-4 w-4 flex-shrink-0 text-red-600" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="login-form space-y-3">
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                  {loginType === 'student' ? 'Öğrenci Numarası' : 'Kurumsal E-posta'}
+                </label>
+                <div className="relative">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                    <Icons.User className="h-4 w-4" />
+                  </div>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder={loginType === 'student' ? 'Öğrenci numaranızı girin' : 'ornek@selcuk.edu.tr'}
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-10 pr-3 text-base text-slate-800 transition-colors placeholder:text-slate-400 focus:border-[#31569a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#31569a]/20"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                  Şifre
+                </label>
+                <div className="relative">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                    <Icons.Lock className="h-4 w-4" />
+                  </div>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-10 pr-3 text-base text-slate-800 transition-colors placeholder:text-slate-400 focus:border-[#31569a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#31569a]/20"
+                    required
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="mt-1 flex w-full items-center justify-center space-x-2 rounded-lg bg-[#31569a] px-4 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#264783] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {loading ? (
+                  <span>Giriş Yapılıyor...</span>
+                ) : (
+                  <>
+                    <span>Giriş Yap</span>
+                    <svg className="ml-1 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                    </svg>
+                  </>
+                )}
+              </button>
+            </form>
+
+            <div className="login-quick-section mt-4 border-t border-slate-200 pt-3">
+              <div className="mb-2 text-center">
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                  Test & Demo Hızlı Giriş Seçenekleri
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {loginType === 'personnel' && (
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('ayilmaz@selcuk.edu.tr', 'selcuk123', 'personnel')}
+                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
+                >
+                  <div className="font-bold">
+                    <span>Danışman</span>
+                  </div>
+                  <div className="login-quick-detail mt-0.5 truncate text-[11px] font-normal text-slate-500">Doç. Dr. Ahmet Yılmaz</div>
+                </button>
+                )}
+
+                {loginType === 'student' && (
+                <>
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('213301001', 'selcuk123', 'student')}
+                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
+                >
+                  <div className="font-bold">
+                    <span>Öğrenci 1</span>
+                  </div>
+                  <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Ali Kaya (3. Sınıf, Normal Öğretim)</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('213301002', 'selcuk123', 'student')}
+                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
+                >
+                  <div className="font-bold">
+                    <span>Öğrenci 2</span>
+                  </div>
+                  <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Ayşe Demir (2. Sınıf, Normal Öğretim)</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('213301003', 'selcuk123', 'student')}
+                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
+                >
+                  <div className="font-bold">
+                    <span>Öğrenci 3</span>
+                  </div>
+                  <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Mehmet Çelik (4. Sınıf, İkinci Öğretim)</div>
+                </button>
+                </>
+                )}
+              </div>
             </div>
           </div>
+
+          <p className="mt-2 text-center text-xs leading-relaxed text-slate-500">
+            Selçuk Üniversitesi Bilgi İşlem Daire Başkanlığı:{' '}
+            <span className="font-semibold text-[#31569a]">bim@selcuk.edu.tr</span>
+          </p>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
 
 // ==============================================================================
-// 2. DANIŞMAN PORTALI (ADVISOR DASHBOARD)
+// 2. DANIŞMAN PORTALI (ADVISOR DASHBOARD - YATAY DÜZEN, SOL SİDEBARSIZ)
 // ==============================================================================
 function AdvisorDashboard() {
   const { token } = useAuth();
   const [advisorData, setAdvisorData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  // Filtreler
   const [searchTerm, setSearchTerm] = useState('');
+  const [classFilter, setClassFilter] = useState('ALL');
+  const [educationTypeFilter, setEducationTypeFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+
+  // Öğrenci Detayı / Çekmece
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [drawerLoading, setDrawerLoading] = useState(false);
+  const [activeDrawerTab, setActiveDrawerTab] = useState('all');
 
   const fetchAdvisorData = async () => {
     setLoading(true);
@@ -217,12 +379,12 @@ function AdvisorDashboard() {
       const res = await fetch(`${API_BASE_URL}/advisors/me/students`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}: Veriler yüklenemedi.`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}: Danışmanlık verileri alınamadı.`);
       const data = await res.json();
       if (data.success) {
         setAdvisorData(data.data);
       } else {
-        throw new Error(data.error);
+        throw new Error(data.error || 'Veri yüklenemedi.');
       }
     } catch (err) {
       setError(err.message);
@@ -237,7 +399,8 @@ function AdvisorDashboard() {
 
   const handleOpenStudentDetail = async (ogrenciNo) => {
     setDrawerLoading(true);
-    setSelectedStudent({ ogrenci_no: ogrenciNo });
+    setSelectedStudent({ ogrenci_no: ogrenciNo, ad_soyad: 'Yükleniyor...' });
+    setActiveDrawerTab('all');
     try {
       const res = await fetch(`${API_BASE_URL}/students/${ogrenciNo}`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -247,45 +410,92 @@ function AdvisorDashboard() {
         setSelectedStudent(data.data);
       }
     } catch (err) {
-      console.error(err);
+      console.error('Öğrenci detay yüklenemedi:', err);
     } finally {
       setDrawerLoading(false);
     }
   };
 
-  const filteredStudents = advisorData?.ogrenciler?.filter((std) => {
-    const term = searchTerm.toLowerCase().trim();
-    return (
-      std.ad_soyad.toLowerCase().includes(term) ||
-      std.ogrenci_no.toLowerCase().includes(term) ||
-      std.sinif.toString().includes(term) ||
-      (std.ogretim_turu && std.ogretim_turu.toLowerCase().includes(term))
-    );
-  }) || [];
+  // İstatistiksel Özet Hesaplamaları
+  const stats = useMemo(() => {
+    const list = advisorData?.ogrenciler || [];
+    const total = list.length;
+    const noCount = list.filter((s) => s.ogretim_turu === 'N.Ö.').length;
+    const ioCount = list.filter((s) => s.ogretim_turu === 'İ.Ö.').length;
+    const specialNeeds = list.filter(
+      (s) => (s.engel_durumu && s.engel_durumu !== 'YOK') || (s.kronik_hastalik_durumu && s.kronik_hastalik_durumu !== 'YOK')
+    ).length;
+    const scholarshipCount = list.filter((s) => s.burs_aliyor_mu === 'EVET').length;
+
+    return { total, noCount, ioCount, specialNeeds, scholarshipCount };
+  }, [advisorData]);
+
+  // Filtreleme Mantığı
+  const filteredStudents = useMemo(() => {
+    if (!advisorData?.ogrenciler) return [];
+    return advisorData.ogrenciler.filter((std) => {
+      const term = searchTerm.toLowerCase().trim();
+      const matchSearch =
+        !term ||
+        std.ad_soyad?.toLowerCase().includes(term) ||
+        std.ogrenci_no?.toLowerCase().includes(term) ||
+        std.tc_kimlik?.toLowerCase().includes(term) ||
+        std.cep_tel_no?.toLowerCase().includes(term);
+
+      const matchClass = classFilter === 'ALL' || std.sinif?.toString() === classFilter;
+      const matchEducation =
+        educationTypeFilter === 'ALL' || std.ogretim_turu === educationTypeFilter;
+      const matchStatus =
+        statusFilter === 'ALL' ||
+        (statusFilter === 'SPECIAL' &&
+          ((std.engel_durumu && std.engel_durumu !== 'YOK') ||
+            (std.kronik_hastalik_durumu && std.kronik_hastalik_durumu !== 'YOK')));
+
+      return matchSearch && matchClass && matchEducation && matchStatus;
+    });
+  }, [advisorData, searchTerm, classFilter, educationTypeFilter, statusFilter]);
 
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-24 space-y-4">
         <div className="w-10 h-10 border-4 border-slate-200 border-t-[#003366] rounded-full animate-spin"></div>
-        <div className="text-sm font-medium text-[#666666]">Danışmanlık verileri yükleniyor...</div>
+        <div className="text-base font-medium text-[#666666]">Danışmanlık verileri yükleniyor...</div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-12">
+        <div className="bg-red-50 border border-red-200 rounded-md p-6 text-center space-y-3">
+          <Icons.AlertCircle className="w-8 h-8 mx-auto text-red-600" />
+          <h2 className="text-lg font-bold text-red-800">Veriler Yüklenirken Bir Hata Oluştu</h2>
+          <p className="text-sm text-red-600 leading-relaxed">{error}</p>
+          <button
+            onClick={fetchAdvisorData}
+            className="px-5 py-2 bg-[#003366] text-white text-sm font-semibold rounded hover:bg-[#002244] transition-colors"
+          >
+            Tekrar Dene
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Danışman Profil Kartı */}
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      {/* 1. Danışman Akademik Profil Kartı */}
       <section className="bg-white rounded-md border border-slate-200 shadow-sm p-6 relative overflow-hidden">
-        <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#003366]"></div>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-start space-x-5">
+        <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#003366] rounded-t-md"></div>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="flex items-start space-x-4">
             <div className="w-16 h-16 rounded-md bg-[#003366]/10 text-[#003366] flex items-center justify-center font-bold text-2xl flex-shrink-0 border border-[#003366]/20">
               {advisorData?.ad_soyad ? advisorData.ad_soyad.charAt(0) : 'D'}
             </div>
             <div>
               <div className="flex items-center space-x-2">
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded bg-blue-50 text-[#0088CC] border border-blue-200">
-                  {advisorData?.unvan}
+                  {advisorData?.unvan || 'Dr. Öğr. Üyesi'}
                 </span>
                 <span className="text-xs bg-emerald-50 text-emerald-700 font-medium px-2 py-0.5 rounded border border-emerald-200">
                   Akademik Danışman
@@ -294,30 +504,37 @@ function AdvisorDashboard() {
               <h1 className="text-2xl font-bold text-[#003366] mt-1">
                 {advisorData?.ad_soyad}
               </h1>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[#666666] mt-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[#666666] leading-relaxed mt-2">
                 <div className="flex items-center space-x-1.5">
-                  <Icons.Building />
+                  <Icons.Building className="w-4 h-4 text-[#0088CC]" />
                   <span>
-                    {advisorData?.bolum?.fakulte?.ad} — <strong className="text-[#333333]">{advisorData?.bolum?.ad}</strong>
+                    {advisorData?.bolum?.fakulte?.ad || 'Teknoloji Fakültesi'} —{' '}
+                    <strong className="text-[#333333]">{advisorData?.bolum?.ad || 'Bilgisayar Mühendisliği'}</strong>
                   </span>
                 </div>
                 <div className="flex items-center space-x-1.5">
-                  <Icons.Door />
-                  <span>Oda: <strong>{advisorData?.oda_no || 'D-204'}</strong></span>
+                  <Icons.Door className="w-4 h-4 text-[#0088CC]" />
+                  <span>Oda: <strong className="text-[#333333]">{advisorData?.oda_no || 'D-204'}</strong></span>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center space-x-6 bg-[#F8F9FA] p-4 rounded-md border border-slate-200">
+          <div className="flex flex-wrap items-center gap-4 bg-[#F8F9FA] p-4 rounded-md border border-slate-200">
             <div className="space-y-1 text-xs text-[#666666]">
-              <div>E-Posta: <strong className="text-[#333333]">{advisorData?.eposta}</strong></div>
-              <div>Telefon: <strong className="text-[#333333]">{advisorData?.telefon}</strong></div>
+              <div className="flex items-center space-x-2">
+                <Icons.Mail className="w-3.5 h-3.5 text-[#0088CC]" />
+                <span className="text-[#333333] font-medium">{advisorData?.eposta}</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <Icons.Phone className="w-3.5 h-3.5 text-[#0088CC]" />
+                <span className="text-[#333333] font-medium">{advisorData?.telefon || '+90 332 223 3344'}</span>
+              </div>
             </div>
-            <div className="h-10 w-px bg-slate-300"></div>
-            <div className="text-center">
+            <div className="hidden sm:block h-10 w-px bg-slate-300"></div>
+            <div className="text-center px-2">
               <div className="text-2xl font-bold text-[#003366]">
-                {advisorData?.ogrenciler?.length || 0}
+                {stats.total}
               </div>
               <div className="text-[11px] font-semibold text-[#666666] uppercase">Kayıtlı Öğrenci</div>
             </div>
@@ -325,29 +542,135 @@ function AdvisorDashboard() {
         </div>
       </section>
 
-      {/* Öğrenci Tablosu */}
-      <section className="bg-white rounded-md border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* 2. Hızlı İstatistik Kartları (Yatay Grid) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="bg-white p-5 rounded-md border border-slate-200 shadow-sm flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-bold text-[#003366]">Danışmanlık Verilen Öğrenciler</h2>
-            <p className="text-xs text-[#666666] mt-0.5">
-              Öğrencinin detaylı danışmanlık ve bilgi formunu görüntülemek için satıra tıklayınız.
-            </p>
+            <div className="text-xs text-[#666666] font-medium uppercase tracking-wider">Toplam Danışmanlık</div>
+            <div className="text-2xl font-bold text-[#003366] mt-1">{stats.total}</div>
           </div>
-          <div className="relative w-full sm:w-72">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-              <Icons.Search />
-            </div>
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Öğrenci adı, no veya sınıf ile ara..."
-              className="w-full pl-10 pr-4 py-2 text-sm bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366]"
-            />
+          <div className="p-2.5 rounded-md bg-blue-50 text-[#003366]">
+            <Icons.Users className="w-6 h-6" />
           </div>
         </div>
 
+        <div className="bg-white p-5 rounded-md border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <div className="text-xs text-[#666666] font-medium uppercase tracking-wider">Öğretim Dağılımı</div>
+            <div className="mt-1 space-y-0.5 text-xs font-semibold text-[#333333]">
+              <div><span className="text-[#0088CC]">{stats.noCount}</span> Normal Öğretim</div>
+              <div><span className="text-slate-600">{stats.ioCount}</span> İkinci Öğretim</div>
+            </div>
+          </div>
+          <div className="p-2.5 rounded-md bg-slate-100 text-[#333333]">
+            <Icons.GraduationCap className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-md border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <div className="text-xs text-[#666666] font-medium uppercase tracking-wider">Sağlık & Özel Durum</div>
+            <div className="text-2xl font-bold text-[#003366] mt-1">{stats.specialNeeds}</div>
+          </div>
+          <div className="p-2.5 rounded-md bg-amber-50 text-amber-700">
+            <Icons.Heart className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-md border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <div className="text-xs text-[#666666] font-medium uppercase tracking-wider">Burs / Kredi Alanlar</div>
+            <div className="text-2xl font-bold text-[#003366] mt-1">{stats.scholarshipCount}</div>
+          </div>
+          <div className="p-2.5 rounded-md bg-emerald-50 text-emerald-700">
+            <Icons.CheckCircle className="w-6 h-6" />
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Danışmanlık Verilen Öğrenciler Tablosu ve Filtreler */}
+      <section className="bg-white rounded-md border border-slate-200 shadow-sm overflow-hidden">
+        {/* Tablo Üst Başlık & Arama Araç Çubuğu */}
+        <div className="p-6 border-b border-slate-200 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              {/* Başlık: Bold 700, #003366, Alt Başlık Çizgisi: #0088CC */}
+              <h2 className="text-xl font-bold text-[#003366]">Danışmanlık Verilen Öğrenciler</h2>
+              <div className="h-0.5 w-16 bg-[#0088CC] mt-1.5 mb-1 rounded"></div>
+              <p className="text-sm text-[#666666] leading-relaxed">
+                Öğrencinin bilgi formunu görüntülemek veya çıktısını almak için öğrenci satırına tıklayınız.
+              </p>
+            </div>
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={fetchAdvisorData}
+                title="Listeyi Yenile"
+                className="p-2 border border-[#003366] text-[#003366] hover:bg-[#F0F8FF] rounded transition-colors"
+              >
+                <Icons.RefreshCw className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Filtre ve Arama Çubuğu */}
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pt-2">
+            <div className="relative flex-1 max-w-md">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                <Icons.Search className="w-4 h-4" />
+              </div>
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Öğrenci adı, no, T.C. veya tel ile ara..."
+                className="w-full pl-9 pr-4 py-2 text-sm bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white text-[#333333] transition-colors"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Sınıf Filtresi */}
+              <div className="flex items-center space-x-1 text-xs">
+                <span className="text-[#666666] font-semibold mr-1">Sınıf:</span>
+                {['ALL', '1', '2', '3', '4'].map((cls) => (
+                  <button
+                    key={cls}
+                    onClick={() => setClassFilter(cls)}
+                    className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
+                      classFilter === cls
+                        ? 'bg-[#003366] text-white shadow-xs'
+                        : 'border border-[#003366] text-[#003366] hover:bg-[#F0F8FF]'
+                    }`}
+                  >
+                    {cls === 'ALL' ? 'Tümü' : `${cls}. Sınıf`}
+                  </button>
+                ))}
+              </div>
+
+              {/* Öğretim Türü */}
+              <select
+                value={educationTypeFilter}
+                onChange={(e) => setEducationTypeFilter(e.target.value)}
+                className="px-3 py-1.5 text-xs bg-[#F8F9FA] border border-slate-300 rounded text-[#333333] focus:outline-none focus:ring-1 focus:ring-[#003366]"
+              >
+                <option value="ALL">Öğretim Türü (Tümü)</option>
+                <option value="N.Ö.">Normal Öğretim</option>
+                <option value="İ.Ö.">İkinci Öğretim</option>
+              </select>
+
+              {/* Özel Durum */}
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="px-3 py-1.5 text-xs bg-[#F8F9FA] border border-slate-300 rounded text-[#333333] focus:outline-none focus:ring-1 focus:ring-[#003366]"
+              >
+                <option value="ALL">Özel Durum (Tümü)</option>
+                <option value="SPECIAL">Sağlık / Engel Bildirenler</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Veri Tablosu: Tablo başlıkları th #F1F5F9, satırlar zebra desenli */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm border-collapse">
             <thead>
@@ -357,223 +680,470 @@ function AdvisorDashboard() {
                 <th className="py-3.5 px-6 text-center">Sınıf</th>
                 <th className="py-3.5 px-6 text-center">Öğretim Türü</th>
                 <th className="py-3.5 px-6 text-center">Kan Grubu</th>
-                <th className="py-3.5 px-6 text-center">İletişim</th>
+                <th className="py-3.5 px-6">İletişim & İkamet</th>
+                <th className="py-3.5 px-6 text-center">Özel Durum</th>
                 <th className="py-3.5 px-6 text-right">İşlem</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {filteredStudents.length > 0 ? (
-                filteredStudents.map((std, idx) => (
-                  <tr
-                    key={std.ogrenci_no}
-                    onClick={() => handleOpenStudentDetail(std.ogrenci_no)}
-                    className={`${
-                      idx % 2 === 0 ? 'bg-white' : 'bg-[#F8F9FA]'
-                    } hover:bg-blue-50/70 transition-colors cursor-pointer group`}
-                  >
-                    <td className="py-4 px-6 font-mono font-semibold text-[#003366]">
-                      {std.ogrenci_no}
-                    </td>
-                    <td className="py-4 px-6 font-medium text-[#333333] group-hover:text-[#0088CC]">
-                      {std.ad_soyad}
-                    </td>
-                    <td className="py-4 px-6 text-center">
-                      <span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                        {std.sinif}. Sınıf
-                      </span>
-                    </td>
-                    <td className="py-4 px-6 text-center">
-                      <span className="inline-block px-2 py-0.5 rounded text-xs font-semibold bg-blue-50 text-[#0088CC] border border-blue-200">
-                        {std.ogretim_turu || 'N.Ö.'}
-                      </span>
-                    </td>
-                    <td className="py-4 px-6 text-center font-semibold text-rose-700">
-                      {std.kan_grubu || '-'}
-                    </td>
-                    <td className="py-4 px-6 text-center text-xs text-[#666666]">
-                      {std.cep_tel_no || std.telefon || '-'}
-                    </td>
-                    <td className="py-4 px-6 text-right">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenStudentDetail(std.ogrenci_no);
-                        }}
-                        className="border border-[#003366] text-[#003366] hover:bg-[#F0F8FF] text-xs font-semibold px-3 py-1.5 rounded transition-colors"
-                      >
-                        Formu Görüntüle
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                filteredStudents.map((std, idx) => {
+                  const hasSpecial =
+                    (std.engel_durumu && std.engel_durumu !== 'YOK') ||
+                    (std.kronik_hastalik_durumu && std.kronik_hastalik_durumu !== 'YOK');
+
+                  return (
+                    <tr
+                      key={std.ogrenci_no}
+                      onClick={() => handleOpenStudentDetail(std.ogrenci_no)}
+                      className={`${
+                        idx % 2 === 0 ? 'bg-white' : 'bg-[#F8F9FA]'
+                      } hover:bg-[#F0F8FF] transition-colors cursor-pointer group`}
+                    >
+                      <td className="py-4 px-6 font-mono font-bold text-[#003366]">
+                        {std.ogrenci_no}
+                      </td>
+                      <td className="py-4 px-6 font-medium text-[#333333] group-hover:text-[#0088CC]">
+                        <div className="font-semibold text-base">{std.ad_soyad}</div>
+                        <div className="text-xs text-[#666666] font-mono">T.C.: {std.tc_kimlik}</div>
+                      </td>
+                      <td className="py-4 px-6 text-center">
+                        <span className="inline-block px-2.5 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                          {std.sinif}. Sınıf
+                        </span>
+                      </td>
+                      <td className="py-4 px-6 text-center">
+                        <span className="inline-block px-2.5 py-0.5 rounded text-xs font-semibold bg-blue-50 text-[#0088CC] border border-blue-200">
+                          {formatEducationType(std.ogretim_turu)}
+                        </span>
+                      </td>
+                      <td className="py-4 px-6 text-center font-bold text-rose-700">
+                        {std.kan_grubu || '-'}
+                      </td>
+                      <td className="py-4 px-6 text-xs text-[#666666]">
+                        <div className="text-[#333333] font-medium">{std.cep_tel_no || std.telefon || '-'}</div>
+                        <div className="text-[11px] text-slate-500 truncate max-w-xs">{std.ikamet_turu || 'KYK Yurdu'}</div>
+                      </td>
+                      <td className="py-4 px-6 text-center">
+                        {hasSpecial ? (
+                          <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-300">
+                            <Icons.AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Özel Bildirim</span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 text-xs">Normal</span>
+                        )}
+                      </td>
+                      <td className="py-4 px-6 text-right">
+                        {/* İkincil Buton Kuralı: border border-[#003366] text-[#003366] hover:bg-[#F0F8FF] */}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenStudentDetail(std.ogrenci_no);
+                          }}
+                          className="border border-[#003366] text-[#003366] hover:bg-[#F0F8FF] text-xs font-semibold px-3 py-1.5 rounded transition-colors inline-flex items-center space-x-1.5"
+                        >
+                          <Icons.FileText className="w-3.5 h-3.5" />
+                          <span>Formu Aç</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
-                  <td colSpan="7" className="py-10 text-center text-[#666666]">
-                    Kayıt bulunamadı.
+                  <td colSpan="8" className="py-12 text-center text-[#666666]">
+                    <div className="flex flex-col items-center justify-center space-y-2">
+                      <Icons.Search className="w-6 h-6 text-slate-300" />
+                      <span className="text-base font-medium">Kriterlere uygun öğrenci bulunamadı.</span>
+                      <button
+                        onClick={() => {
+                          setSearchTerm('');
+                          setClassFilter('ALL');
+                          setEducationTypeFilter('ALL');
+                          setStatusFilter('ALL');
+                        }}
+                        className="text-xs text-[#0088CC] hover:underline font-semibold"
+                      >
+                        Filtreleri Temizle
+                      </button>
+                    </div>
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+
+        {/* Tablo Alt Bilgi Barı */}
+        <div className="p-4 bg-[#F8F9FA] border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between text-xs text-[#666666] gap-2">
+          <div>
+            Toplam <strong>{advisorData?.ogrenciler?.length || 0}</strong> öğrenciden{' '}
+            <strong>{filteredStudents.length}</strong> tanesi listeleniyor.
+          </div>
+          <div className="text-xs text-slate-500">
+            Selçuk Üniversitesi Teknoloji Fakültesi — Öğrenci Bilgi Formu
+          </div>
+        </div>
       </section>
 
-      {/* TF-ÖİŞL-13 Form Görüntüleme Çekmecesi */}
+      {/* 4. Öğrenci Bilgi Formu İnceleme Çekmecesi */}
       {selectedStudent && (
         <div className="fixed inset-0 z-50 overflow-hidden">
           <div
             onClick={() => setSelectedStudent(null)}
-            className="absolute inset-0 bg-black/40 backdrop-blur-xs"
+            className="absolute inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"
           ></div>
           <div className="fixed inset-y-0 right-0 pl-10 max-w-full flex">
-            <div className="w-screen max-w-3xl bg-white shadow-2xl flex flex-col border-l border-slate-200">
-              <div className="p-6 bg-[#003366] text-white flex items-center justify-between">
-                <div>
-                  <div className="text-[11px] uppercase tracking-wider text-blue-200 font-semibold">
-                    Öğrenci Bilgi ve Danışmanlık Formu
+            <div className="w-screen max-w-4xl bg-white shadow-2xl flex flex-col border-l border-slate-200">
+              {/* Çekmece Başlığı - Selçuk Laciverti: #003366, Yazılar: white */}
+              <div className="p-5 bg-[#003366] text-white flex items-center justify-between">
+                <div className="flex items-center space-x-3">
+                  <div className="w-11 h-11 p-1 bg-white rounded flex-shrink-0 flex items-center justify-center">
+                    <img
+                      src={selcukLogo}
+                      alt="Selçuk Logo"
+                      className="w-full h-full object-contain"
+                    />
                   </div>
-                  <h3 className="text-xl font-bold mt-0.5">{selectedStudent.ad_soyad}</h3>
-                  <div className="text-xs font-mono text-blue-100 mt-0.5">
-                    Öğrenci No: {selectedStudent.ogrenci_no} | T.C.: {selectedStudent.tc_kimlik}
+                  <div>
+                    <div className="text-xs uppercase tracking-wider text-blue-200 font-semibold">
+                      Öğrenci Bilgi Formu
+                    </div>
+                    <h3 className="text-xl font-bold text-white leading-tight">
+                      {selectedStudent.ad_soyad}
+                    </h3>
+                    <div className="text-xs text-blue-100">
+                      Öğrenci No: {selectedStudent.ogrenci_no} | T.C.: {selectedStudent.tc_kimlik || '-'} | {selectedStudent.sinif || '1'}. Sınıf · {formatEducationType(selectedStudent.ogretim_turu)}
+                    </div>
                   </div>
                 </div>
+
+                <div className="flex items-center space-x-2">
+                  <button
+                    onClick={() => window.print()}
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 border border-white text-white hover:bg-white/10 rounded text-xs font-semibold transition-colors"
+                    title="Formu Yazdır"
+                  >
+                    <Icons.Printer className="w-4 h-4" />
+                    <span className="hidden sm:inline">Yazdır</span>
+                  </button>
+                  <button
+                    onClick={() => setSelectedStudent(null)}
+                    className="p-1.5 rounded text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+                  >
+                    <Icons.X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Çekmece Sekme Gezintisi */}
+              <div className="bg-[#F8F9FA] border-b border-slate-200 px-6 flex space-x-6 overflow-x-auto text-xs font-semibold text-[#666666]">
                 <button
-                  onClick={() => setSelectedStudent(null)}
-                  className="p-1 rounded text-white/80 hover:text-white"
+                  onClick={() => setActiveDrawerTab('all')}
+                  className={`py-3 border-b-2 transition-colors whitespace-nowrap ${
+                    activeDrawerTab === 'all'
+                      ? 'border-[#003366] text-[#003366]'
+                      : 'border-transparent hover:text-[#003366]'
+                  }`}
                 >
-                  <Icons.X />
+                  Tüm Form Bilgileri
+                </button>
+                <button
+                  onClick={() => setActiveDrawerTab('health')}
+                  className={`py-3 border-b-2 transition-colors whitespace-nowrap ${
+                    activeDrawerTab === 'health'
+                      ? 'border-[#003366] text-[#003366]'
+                      : 'border-transparent hover:text-[#003366]'
+                  }`}
+                >
+                  Sağlık & Özel Durumlar
+                </button>
+                <button
+                  onClick={() => setActiveDrawerTab('family')}
+                  className={`py-3 border-b-2 transition-colors whitespace-nowrap ${
+                    activeDrawerTab === 'family'
+                      ? 'border-[#003366] text-[#003366]'
+                      : 'border-transparent hover:text-[#003366]'
+                  }`}
+                >
+                  Anne & Baba & Kardeşler
+                </button>
+                <button
+                  onClick={() => setActiveDrawerTab('finance')}
+                  className={`py-3 border-b-2 transition-colors whitespace-nowrap ${
+                    activeDrawerTab === 'finance'
+                      ? 'border-[#003366] text-[#003366]'
+                      : 'border-transparent hover:text-[#003366]'
+                  }`}
+                >
+                  Sosyo-Ekonomik & Burs
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs text-[#333333]">
+              {/* Çekmece İçeriği */}
+              <div className="flex-1 overflow-y-auto p-6 space-y-6 text-sm text-[#333333] leading-relaxed">
                 {drawerLoading ? (
-                  <div className="py-24 text-center text-slate-500">Form bilgileri yükleniyor...</div>
+                  <div className="py-24 text-center space-y-3">
+                    <div className="w-8 h-8 border-4 border-slate-200 border-t-[#003366] rounded-full animate-spin mx-auto"></div>
+                    <div className="text-slate-500 font-medium">Öğrenci Bilgi Formu yükleniyor...</div>
+                  </div>
                 ) : (
                   <>
-                    {/* 1. ÖBS Bilgileri */}
-                    <div className="border border-slate-200 rounded p-4 bg-slate-50">
-                      <div className="flex items-center justify-between mb-3 border-b border-slate-200 pb-2">
-                        <span className="font-bold text-[#003366] uppercase">1. ÖBS / Akademik Kayıt (Salt Okunur)</span>
-                        <span className="text-[10px] bg-blue-100 text-[#003366] px-2 py-0.5 rounded font-semibold">ÖBS Entegrasyonu</span>
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                        <div><span className="text-slate-500 block">Bölüm:</span><strong className="text-slate-800">{selectedStudent.akademik_bolum?.ad || 'Bilgisayar Mühendisliği'}</strong></div>
-                        <div><span className="text-slate-500 block">Öğretim Türü:</span><strong className="text-slate-800">{selectedStudent.ogretim_turu || 'N.Ö.'}</strong></div>
-                        <div><span className="text-slate-500 block">Sınıf:</span><strong className="text-slate-800">{selectedStudent.sinif}. Sınıf</strong></div>
-                        <div><span className="text-slate-500 block">Doğum Yeri/Tarihi:</span><strong className="text-slate-800">{selectedStudent.dogum_yeri_tarihi || '-'}</strong></div>
-                        <div><span className="text-slate-500 block">Uyruğu:</span><strong className="text-slate-800">{selectedStudent.uyruk || 'T.C.'}</strong></div>
-                        <div><span className="text-slate-500 block">Önceki Mezun Okul:</span><strong className="text-slate-800">{selectedStudent.onceki_mezun_okul || '-'}</strong></div>
-                      </div>
-                    </div>
-
-                    {/* 2. Kişisel & İletişim */}
-                    <div className="border border-slate-200 rounded p-4 bg-white">
-                      <div className="font-bold text-[#003366] uppercase mb-3 border-b border-slate-200 pb-2">
-                        2. İletişim & İkametgah Bilgileri
-                      </div>
-                      <div className="grid grid-cols-2 gap-3 mb-2">
-                        <div><span className="text-slate-500 block">Kan Grubu:</span><strong className="text-rose-700">{selectedStudent.kan_grubu || '-'}</strong></div>
-                        <div><span className="text-slate-500 block">Cep Tel No:</span><strong>{selectedStudent.cep_tel_no || selectedStudent.telefon}</strong></div>
-                        <div><span className="text-slate-500 block">E-Posta:</span><strong>{selectedStudent.eposta}</strong></div>
-                        <div><span className="text-slate-500 block">İkamet Türü:</span><strong>{selectedStudent.ikamet_turu}</strong></div>
-                      </div>
-                      <div className="space-y-1 mt-2">
-                        <div><span className="text-slate-500 block">Öğrenci Adresi:</span><span className="bg-slate-50 p-2 rounded block">{selectedStudent.adres}</span></div>
-                        <div><span className="text-slate-500 block">Ailenin Oturduğu Ev Adresi & Tel:</span><span className="bg-slate-50 p-2 rounded block">{selectedStudent.aile_adres_telefon}</span></div>
-                      </div>
-                    </div>
-
-                    {/* 3. Özel Durumlar */}
-                    <div className="border border-slate-200 rounded p-4 bg-white">
-                      <div className="font-bold text-[#003366] uppercase mb-3 border-b border-slate-200 pb-2">
-                        3. Özel & Sağlık Durumları
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div><span className="text-slate-500 block">Engel Durumu:</span><strong>{selectedStudent.engel_durumu} {selectedStudent.engel_orani ? `(%${selectedStudent.engel_orani})` : ''}</strong> {selectedStudent.engel_aciklama && `— ${selectedStudent.engel_aciklama}`}</div>
-                        <div><span className="text-slate-500 block">Kronik Hastalık:</span><strong>{selectedStudent.kronik_hastalik_durumu}</strong> {selectedStudent.kronik_hastalik_aciklama && `— ${selectedStudent.kronik_hastalik_aciklama}`}</div>
-                        <div><span className="text-slate-500 block">Şehit/Gazi Çocuğu:</span><strong>{selectedStudent.sehit_gazi_cocugu}</strong></div>
-                        <div><span className="text-slate-500 block">Yetiştirme Yurdu:</span><strong>{selectedStudent.yetistirme_yurdu}</strong></div>
-                      </div>
-                    </div>
-
-                    {/* 4. Anne & Baba Bilgileri */}
-                    <div className="border border-slate-200 rounded p-4 bg-white">
-                      <div className="font-bold text-[#003366] uppercase mb-3 border-b border-slate-200 pb-2">
-                        4. Anne ve Baba Bilgileri
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="bg-slate-50 p-3 rounded">
-                          <span className="font-bold text-[#003366] block mb-2">ANNE</span>
-                          <p><strong>Ad Soyad:</strong> {selectedStudent.anne_ad_soyad}</p>
-                          <p><strong>Tel:</strong> {selectedStudent.anne_tel}</p>
-                          <p><strong>Meslek:</strong> {selectedStudent.anne_meslek}</p>
-                          <p><strong>Sosyal Güvence:</strong> {selectedStudent.anne_sosyal_guvence}</p>
-                          <p><strong>İşyeri:</strong> {selectedStudent.anne_isyeri}</p>
-                          <p><strong>Aylık Gelir:</strong> {selectedStudent.anne_aylik_gelir} TL</p>
-                          <p><strong>Öğrenim:</strong> {selectedStudent.anne_ogrenim_durumu}</p>
-                          <p><strong>Hayatta:</strong> {selectedStudent.anne_hayatta} {selectedStudent.anne_vefat_yili ? `(${selectedStudent.anne_vefat_yili})` : ''}</p>
+                    {/* 1. ÖBS Bilgileri (Salt Okunur) */}
+                    {(activeDrawerTab === 'all' || activeDrawerTab === 'academic') && (
+                      <div className="border border-slate-200 rounded-md p-5 bg-slate-50/70 shadow-xs">
+                        <div className="flex items-center justify-between mb-3 border-b border-slate-200 pb-2">
+                          <span className="font-bold text-[#003366] uppercase text-sm flex items-center space-x-1.5">
+                            <Icons.ShieldCheck className="w-4 h-4 text-[#0088CC]" />
+                            <span>1. ÖBS / Akademik Kayıt Bilgileri (Salt Okunur)</span>
+                          </span>
+                          <span className="text-[11px] bg-blue-100 text-[#003366] px-2 py-0.5 rounded font-semibold">
+                            ÖBS Kontrollü
+                          </span>
                         </div>
-
-                        <div className="bg-slate-50 p-3 rounded">
-                          <span className="font-bold text-[#003366] block mb-2">BABA</span>
-                          <p><strong>Ad Soyad:</strong> {selectedStudent.baba_ad_soyad}</p>
-                          <p><strong>Tel:</strong> {selectedStudent.baba_tel}</p>
-                          <p><strong>Meslek:</strong> {selectedStudent.baba_meslek}</p>
-                          <p><strong>Sosyal Güvence:</strong> {selectedStudent.baba_sosyal_guvence}</p>
-                          <p><strong>İşyeri:</strong> {selectedStudent.baba_isyeri}</p>
-                          <p><strong>Aylık Gelir:</strong> {selectedStudent.baba_aylik_gelir} TL</p>
-                          <p><strong>Öğrenim:</strong> {selectedStudent.baba_ogrenim_durumu}</p>
-                          <p><strong>Hayatta:</strong> {selectedStudent.baba_hayatta} {selectedStudent.baba_vefat_yili ? `(${selectedStudent.baba_vefat_yili})` : ''}</p>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                          <div>
+                            <span className="text-[#666666] block">Bölüm:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.akademik_bolum?.ad || 'Bilgisayar Mühendisliği'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Öğretim Türü:</span>
+                            <strong className="text-[#333333] text-sm">{formatEducationType(selectedStudent.ogretim_turu)}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Sınıf:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.sinif}. Sınıf</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Doğum Yeri/Tarihi:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.dogum_yeri_tarihi || '-'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Uyruğu:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.uyruk || 'T.C.'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Önceki Mezun Okul:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.onceki_mezun_okul || '-'}</strong>
+                          </div>
                         </div>
                       </div>
-                    </div>
+                    )}
 
-                    {/* 5. Sosyo-Ekonomik Durum, Mülkler & Kardeşler */}
-                    <div className="border border-slate-200 rounded p-4 bg-white">
-                      <div className="font-bold text-[#003366] uppercase mb-3 border-b border-slate-200 pb-2">
-                        5. Aile Sosyo-Ekonomik Durumu & Kardeşler
-                      </div>
-                      <div className="grid grid-cols-2 gap-3 mb-3">
-                        <div><span className="text-slate-500 block">Anne-Baba Birlikteliği:</span><strong>{selectedStudent.anne_baba_birlikte_mi}</strong></div>
-                        <div><span className="text-slate-500 block">Ailede Engelli Birey:</span><strong>{selectedStudent.ailede_engelli_birey}</strong> {selectedStudent.ailede_engelli_aciklama && `(${selectedStudent.ailede_engelli_aciklama})`}</div>
-                        <div><span className="text-slate-500 block">Ailenin Ortalama Aylık Geliri:</span><strong>{selectedStudent.aile_aylik_gelir} TL</strong></div>
-                        <div><span className="text-slate-500 block">Ailenin Oturduğu Ev:</span><strong>{selectedStudent.aile_oturdugu_ev}</strong></div>
-                        <div className="col-span-2"><span className="text-slate-500 block">Ailenin Sahip Olduğu Mülkler:</span><strong>{selectedStudent.aile_mulkleri || 'Belirtilmedi'}</strong></div>
-                      </div>
-                      <div className="bg-slate-50 p-3 rounded">
-                        <span className="font-bold text-slate-700 block mb-1">Okuyan Kardeş Sayıları</span>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                          <div>Okul Öncesi/İlk/Orta: <strong>{selectedStudent.kardes_okul_oncesi_ilkogretim}</strong></div>
-                          <div>Lise/Açık: <strong>{selectedStudent.kardes_lise}</strong></div>
-                          <div>Üniversite (Kent İçi): <strong>{selectedStudent.kardes_uni_kent_ici}</strong></div>
-                          <div>Üniversite (Kent Dışı): <strong>{selectedStudent.kardes_uni_kent_disi}</strong></div>
+                    {/* 2. Kişisel & İletişim Bilgileri */}
+                    {(activeDrawerTab === 'all' || activeDrawerTab === 'contact') && (
+                      <div className="border border-slate-200 rounded-md p-5 bg-white shadow-xs">
+                        <div className="font-bold text-[#003366] uppercase mb-3 border-b-2 border-[#0088CC] pb-1.5 flex items-center space-x-1.5 text-sm">
+                          <Icons.User className="w-4 h-4 text-[#0088CC]" />
+                          <span>2. İletişim & İkametgah Bilgileri</span>
                         </div>
-                        <div className="mt-2 text-right font-bold text-[#003366]">Toplam Kardeş Sayısı: {selectedStudent.toplam_kardes_sayisi}</div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-3 text-xs">
+                          <div>
+                            <span className="text-[#666666] block">Kan Grubu:</span>
+                            <strong className="text-rose-700 text-base">{selectedStudent.kan_grubu || '-'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Cep Tel No:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.cep_tel_no || selectedStudent.telefon || '-'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">E-Posta:</span>
+                            <strong className="text-[#333333] text-sm truncate block">{selectedStudent.eposta || '-'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">İkamet Türü:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.ikamet_turu || '-'}</strong>
+                          </div>
+                        </div>
+                        <div className="space-y-2 mt-2 text-xs">
+                          <div>
+                            <span className="text-[#666666] block mb-1">Öğrencinin Konya'daki İkamet Adresi:</span>
+                            <span className="bg-[#F8F9FA] p-2.5 rounded block border border-slate-200 text-[#333333]">{selectedStudent.adres || 'Belirtilmedi'}</span>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block mb-1">Ailenin Halen Oturmakta Olduğu Adres ve Tel:</span>
+                            <span className="bg-[#F8F9FA] p-2.5 rounded block border border-slate-200 text-[#333333]">{selectedStudent.aile_adres_telefon || 'Belirtilmedi'}</span>
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    )}
 
-                    {/* 6. Burs, Kredi & Çalışma */}
-                    <div className="border border-slate-200 rounded p-4 bg-white">
-                      <div className="font-bold text-[#003366] uppercase mb-3 border-b border-slate-200 pb-2">
-                        6. Burs, Kredi ve Çalışma Durumu
+                    {/* 3. Özel & Sağlık Durumları */}
+                    {(activeDrawerTab === 'all' || activeDrawerTab === 'health') && (
+                      <div className="border border-slate-200 rounded-md p-5 bg-white shadow-xs">
+                        <div className="font-bold text-[#003366] uppercase mb-3 border-b-2 border-[#0088CC] pb-1.5 flex items-center space-x-1.5 text-sm">
+                          <Icons.Heart className="w-4 h-4 text-[#0088CC]" />
+                          <span>3. Özel & Sağlık Durumları</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4 text-xs">
+                          <div className="p-3 bg-[#F8F9FA] rounded border border-slate-200">
+                            <span className="text-[#666666] block">Engel Durumu:</span>
+                            <strong className="text-[#003366] text-sm">{selectedStudent.engel_durumu || 'YOK'}</strong>
+                            {selectedStudent.engel_orani && <span className="ml-1 text-slate-700 font-semibold">(%{selectedStudent.engel_orani})</span>}
+                            {selectedStudent.engel_aciklama && <div className="text-xs text-slate-700 mt-1 italic">"{selectedStudent.engel_aciklama}"</div>}
+                          </div>
+                          <div className="p-3 bg-[#F8F9FA] rounded border border-slate-200">
+                            <span className="text-[#666666] block">Kronik Hastalık Durumu:</span>
+                            <strong className="text-[#003366] text-sm">{selectedStudent.kronik_hastalik_durumu || 'YOK'}</strong>
+                            {selectedStudent.kronik_hastalik_aciklama && <div className="text-xs text-slate-700 mt-1 italic">"{selectedStudent.kronik_hastalik_aciklama}"</div>}
+                          </div>
+                          <div className="p-3 bg-[#F8F9FA] rounded border border-slate-200">
+                            <span className="text-[#666666] block">Şehit / Gazi Çocuğu:</span>
+                            <strong className="text-[#003366] text-sm">{selectedStudent.sehit_gazi_cocugu || 'HAYIR'}</strong>
+                          </div>
+                          <div className="p-3 bg-[#F8F9FA] rounded border border-slate-200">
+                            <span className="text-[#666666] block">Yetiştirme Yurdunda Kalma:</span>
+                            <strong className="text-[#003366] text-sm">{selectedStudent.yetistirme_yurdu || 'HAYIR'}</strong>
+                          </div>
+                        </div>
                       </div>
-                      <div className="grid grid-cols-3 gap-3">
-                        <div><span className="text-slate-500 block">Burs:</span><strong>{selectedStudent.burs_aliyor_mu}</strong> {selectedStudent.burs_aliyor_mu === 'EVET' && `(${selectedStudent.burs_miktari} TL)`}</div>
-                        <div><span className="text-slate-500 block">Öğrenim Kredisi:</span><strong>{selectedStudent.ogrenim_kredisi_aliyor_mu}</strong> {selectedStudent.ogrenim_kredisi_aliyor_mu === 'EVET' && `(${selectedStudent.ogrenim_kredisi_miktari} TL)`}</div>
-                        <div><span className="text-slate-500 block">Çalışıyor mu:</span><strong>{selectedStudent.calisiyor_musunuz}</strong> {selectedStudent.calisiyor_musunuz === 'EVET' && `(${selectedStudent.calisma_gelir_miktari} TL)`}</div>
+                    )}
+
+                    {/* 4. Anne ve Baba Bilgileri */}
+                    {(activeDrawerTab === 'all' || activeDrawerTab === 'family') && (
+                      <div className="border border-slate-200 rounded-md p-5 bg-white shadow-xs">
+                        <div className="font-bold text-[#003366] uppercase mb-3 border-b-2 border-[#0088CC] pb-1.5 flex items-center space-x-1.5 text-sm">
+                          <Icons.Users className="w-4 h-4 text-[#0088CC]" />
+                          <span>4. Anne ve Baba Bilgileri</span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                          <div className="bg-[#F8F9FA] p-4 rounded border border-slate-200 space-y-1.5">
+                            <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+                              <span className="font-bold text-[#003366] text-sm">ANNE BİLGİLERİ</span>
+                              <span className={`text-[10px] px-2 py-0.5 rounded font-semibold ${selectedStudent.anne_hayatta === 'SAĞ' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-700'}`}>
+                                {selectedStudent.anne_hayatta || 'SAĞ'} {selectedStudent.anne_vefat_yili ? `(${selectedStudent.anne_vefat_yili})` : ''}
+                              </span>
+                            </div>
+                            <p><strong>Ad Soyad:</strong> {selectedStudent.anne_ad_soyad || '-'}</p>
+                            <p><strong>Telefon:</strong> {selectedStudent.anne_tel || '-'}</p>
+                            <p><strong>Meslek:</strong> {selectedStudent.anne_meslek || '-'}</p>
+                            <p><strong>İşyeri:</strong> {selectedStudent.anne_isyeri || '-'}</p>
+                            <p><strong>Öğrenim:</strong> {selectedStudent.anne_ogrenim_durumu || '-'}</p>
+                            <p><strong>Sosyal Güvence:</strong> {selectedStudent.anne_sosyal_guvence || '-'}</p>
+                            <p><strong>Aylık Gelir:</strong> {selectedStudent.anne_aylik_gelir ? `${selectedStudent.anne_aylik_gelir} TL` : '0 TL'}</p>
+                          </div>
+
+                          <div className="bg-[#F8F9FA] p-4 rounded border border-slate-200 space-y-1.5">
+                            <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+                              <span className="font-bold text-[#003366] text-sm">BABA BİLGİLERİ</span>
+                              <span className={`text-[10px] px-2 py-0.5 rounded font-semibold ${selectedStudent.baba_hayatta === 'SAĞ' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-700'}`}>
+                                {selectedStudent.baba_hayatta || 'SAĞ'} {selectedStudent.baba_vefat_yili ? `(${selectedStudent.baba_vefat_yili})` : ''}
+                              </span>
+                            </div>
+                            <p><strong>Ad Soyad:</strong> {selectedStudent.baba_ad_soyad || '-'}</p>
+                            <p><strong>Telefon:</strong> {selectedStudent.baba_tel || '-'}</p>
+                            <p><strong>Meslek:</strong> {selectedStudent.baba_meslek || '-'}</p>
+                            <p><strong>İşyeri:</strong> {selectedStudent.baba_isyeri || '-'}</p>
+                            <p><strong>Öğrenim:</strong> {selectedStudent.baba_ogrenim_durumu || '-'}</p>
+                            <p><strong>Sosyal Güvence:</strong> {selectedStudent.baba_sosyal_guvence || '-'}</p>
+                            <p><strong>Aylık Gelir:</strong> {selectedStudent.baba_aylik_gelir ? `${selectedStudent.baba_aylik_gelir} TL` : '0 TL'}</p>
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    )}
+
+                    {/* 5. Sosyo-Ekonomik Durum & Kardeşler */}
+                    {(activeDrawerTab === 'all' || activeDrawerTab === 'family' || activeDrawerTab === 'finance') && (
+                      <div className="border border-slate-200 rounded-md p-5 bg-white shadow-xs">
+                        <div className="font-bold text-[#003366] uppercase mb-3 border-b-2 border-[#0088CC] pb-1.5 flex items-center space-x-1.5 text-sm">
+                          <Icons.Building className="w-4 h-4 text-[#0088CC]" />
+                          <span>5. Aile Sosyo-Ekonomik Durumu & Kardeşler</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 mb-3 text-xs">
+                          <div>
+                            <span className="text-[#666666] block">Anne-Baba Birlikteliği:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.anne_baba_birlikte_mi || 'BİRLİKTE'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Ailede Engelli Birey:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.ailede_engelli_birey || 'YOK'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Ailenin Ortalama Aylık Geliri:</span>
+                            <strong className="text-emerald-700 text-sm">{selectedStudent.aile_aylik_gelir ? `${selectedStudent.aile_aylik_gelir} TL` : '-'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Ailenin Oturduğu Ev:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.aile_oturdugu_ev || 'KENDİ EVİ'}</strong>
+                          </div>
+                          <div className="col-span-2">
+                            <span className="text-[#666666] block">Ailenin Sahip Olduğu Mülkler:</span>
+                            <span className="bg-[#F8F9FA] p-2 rounded block border border-slate-200 text-[#333333]">{selectedStudent.aile_mulkleri || 'Belirtilmedi'}</span>
+                          </div>
+                        </div>
+
+                        <div className="bg-[#F8F9FA] p-3 rounded border border-slate-200">
+                          <span className="font-bold text-slate-700 block mb-1 text-xs">Okuyan Kardeş Durumu</span>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                            <div>Okul Öncesi / İlk: <strong>{selectedStudent.kardes_okul_oncesi_ilkogretim || 0}</strong></div>
+                            <div>Lise / Açık: <strong>{selectedStudent.kardes_lise || 0}</strong></div>
+                            <div>Üniversite (Kent İçi): <strong>{selectedStudent.kardes_uni_kent_ici || 0}</strong></div>
+                            <div>Üniversite (Kent Dışı): <strong>{selectedStudent.kardes_uni_kent_disi || 0}</strong></div>
+                          </div>
+                          <div className="mt-2 text-right font-bold text-[#003366] text-sm">
+                            Toplam Kardeş Sayısı: {selectedStudent.toplam_kardes_sayisi || 0}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 6. Burs, Kredi ve Çalışma Durumu */}
+                    {(activeDrawerTab === 'all' || activeDrawerTab === 'finance') && (
+                      <div className="border border-slate-200 rounded-md p-5 bg-white shadow-xs">
+                        <div className="font-bold text-[#003366] uppercase mb-3 border-b-2 border-[#0088CC] pb-1.5 flex items-center space-x-1.5 text-sm">
+                          <Icons.FileText className="w-4 h-4 text-[#0088CC]" />
+                          <span>6. Burs, Kredi ve Çalışma Durumu</span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                          <div className="p-3 bg-[#F8F9FA] rounded border border-slate-200">
+                            <span className="text-[#666666] block">Burs Durumu:</span>
+                            <strong className="text-[#003366] text-sm">{selectedStudent.burs_aliyor_mu || 'HAYIR'}</strong>
+                            {selectedStudent.burs_aliyor_mu === 'EVET' && (
+                              <div className="text-emerald-700 font-semibold mt-0.5">{selectedStudent.burs_miktari} TL / Ay</div>
+                            )}
+                          </div>
+                          <div className="p-3 bg-[#F8F9FA] rounded border border-slate-200">
+                            <span className="text-[#666666] block">Öğrenim Kredisi:</span>
+                            <strong className="text-[#003366] text-sm">{selectedStudent.ogrenim_kredisi_aliyor_mu || 'HAYIR'}</strong>
+                            {selectedStudent.ogrenim_kredisi_aliyor_mu === 'EVET' && (
+                              <div className="text-blue-700 font-semibold mt-0.5">{selectedStudent.ogrenim_kredisi_miktari} TL / Ay</div>
+                            )}
+                          </div>
+                          <div className="p-3 bg-[#F8F9FA] rounded border border-slate-200">
+                            <span className="text-[#666666] block">Çalışma Durumu:</span>
+                            <strong className="text-[#003366] text-sm">{selectedStudent.calisiyor_musunuz || 'HAYIR'}</strong>
+                            {selectedStudent.calisiyor_musunuz === 'EVET' && (
+                              <div className="text-slate-700 font-semibold mt-0.5">Gelir: {selectedStudent.calisma_gelir_miktari} TL / Ay</div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
 
-              <div className="p-4 bg-[#F8F9FA] border-t border-slate-200 flex justify-end">
-                <button
-                  onClick={() => setSelectedStudent(null)}
-                  className="px-4 py-2 text-xs font-semibold border border-[#003366] text-[#003366] rounded hover:bg-blue-50"
-                >
-                  Kapat
-                </button>
+              {/* Çekmece Alt Eylem Çubuğu: Kurumsal Butonlar */}
+              <div className="p-4 bg-[#F8F9FA] border-t border-slate-200 flex items-center justify-between">
+                <div className="text-xs text-[#666666]">
+                  Öğrenci Bilgi Formu | Selçuk Üniversitesi
+                </div>
+                <div className="flex items-center space-x-2">
+                  <button
+                    onClick={() => window.print()}
+                    className="border border-[#003366] text-[#003366] hover:bg-[#F0F8FF] text-xs font-semibold px-4 py-2 rounded transition-colors inline-flex items-center space-x-1.5"
+                  >
+                    <Icons.Printer className="w-3.5 h-3.5" />
+                    <span>Yazdır</span>
+                  </button>
+                  <button
+                    onClick={() => setSelectedStudent(null)}
+                    className="bg-[#003366] text-white hover:bg-[#002244] text-xs font-semibold px-4 py-2 rounded transition-colors"
+                  >
+                    Kapat
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -584,8 +1154,23 @@ function AdvisorDashboard() {
 }
 
 // ==============================================================================
-// 3. ÖĞRENCİ PORTALI (TF-ÖİŞL-13 BİLGİ FORMU DOLDURMA & GÜNCELLEME)
+// 3. ÖĞRENCİ PORTALI (BİLGİ FORMU)
 // ==============================================================================
+function ReadOnlyField({ label, value, highlight = false }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3">
+      <dt className="text-[11px] font-medium tracking-wide text-slate-500">{label}</dt>
+      <dd
+        className={`mt-1 select-none break-words text-sm font-semibold tracking-[0.01em] cursor-default ${
+          highlight ? 'text-[#003366] tracking-[0.04em]' : 'text-slate-800'
+        }`}
+      >
+        {value ?? '—'}
+      </dd>
+    </div>
+  );
+}
+
 function StudentPortal() {
   const { token } = useAuth();
   const [formData, setFormData] = useState(null);
@@ -593,6 +1178,10 @@ function StudentPortal() {
   const [error, setError] = useState(null);
   const [saveLoading, setSaveLoading] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [declarationAccepted, setDeclarationAccepted] = useState(true);
+
+  // Aktif Sekme (Öğrencinin form bölümlerini kolayca yatay sekmelerle gezebilmesi için)
+  const [activeTab, setActiveTab] = useState('ALL');
 
   const fetchStudentData = async () => {
     setLoading(true);
@@ -606,7 +1195,7 @@ function StudentPortal() {
       if (data.success) {
         setFormData(data.data);
       } else {
-        throw new Error(data.error);
+        throw new Error(data.error || 'Veri yüklenemedi.');
       }
     } catch (err) {
       setError(err.message);
@@ -620,12 +1209,19 @@ function StudentPortal() {
   }, []);
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    const { name, value, type } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: type === 'number' ? (value === '' ? 0 : Number(value)) : value
+    }));
   };
 
   const handleSaveForm = async (e) => {
     e.preventDefault();
+    if (!declarationAccepted) {
+      alert('Lütfen formun altındaki beyan metnini onaylayınız.');
+      return;
+    }
     setSaveLoading(true);
     setSaveSuccess(false);
     setError(null);
@@ -654,892 +1250,970 @@ function StudentPortal() {
     }
   };
 
+  // Form Doluluk Oranı
+  const completionPercentage = useMemo(() => {
+    if (!formData) return 0;
+    const fields = [
+      formData.kan_grubu,
+      formData.cep_tel_no,
+      formData.eposta,
+      formData.ikamet_turu,
+      formData.adres,
+      formData.aile_adres_telefon,
+      formData.anne_ad_soyad,
+      formData.anne_tel,
+      formData.baba_ad_soyad,
+      formData.baba_tel,
+      formData.aile_oturdugu_ev
+    ];
+    const filled = fields.filter((f) => f && f.toString().trim().length > 0).length;
+    return Math.round((filled / fields.length) * 100);
+  }, [formData]);
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-24 space-y-4">
         <div className="w-10 h-10 border-4 border-slate-200 border-t-[#003366] rounded-full animate-spin"></div>
-        <div className="text-sm font-medium text-[#666666]">Öğrenci Bilgi Formu yükleniyor...</div>
+        <div className="text-base font-medium text-[#666666]">Bilgiler yükleniyor...</div>
       </div>
     );
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      {/* Üniversite Form Başlığı */}
-      <div className="bg-white border border-slate-200 rounded p-6 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4 border-t-4 border-t-[#003366]">
-        <div>
-          <div className="text-xs uppercase text-slate-500 font-semibold tracking-wider">
-            T.C. SELÇUK ÜNİVERSİTESİ REKTÖRLÜĞÜ
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-5">
+      <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">Öğrenci Bilgi Formu</h1>
+            <p className="mt-1 text-sm text-slate-500">Merhaba, {formData?.ad_soyad}</p>
           </div>
-          <h1 className="text-xl font-bold text-[#003366] mt-0.5">
-            ÖĞRENCİ BİLGİ VE DANIŞMANLIK FORMU
-          </h1>
-          <p className="text-xs text-slate-600 mt-1">
-            ÖBS'den gelen kimlik ve bölüm bilgileriniz kilitlidir; kişisel ve ailevi bilgilerinizi eksiksiz güncelleyebilirsiniz.
-          </p>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <span className="rounded-lg bg-slate-50 px-3 py-2 font-medium text-slate-600">
+              No: <strong className="font-semibold text-slate-800">{formData?.ogrenci_no}</strong>
+            </span>
+            <span className="rounded-lg bg-[#FFF7D6] px-3 py-2 font-medium text-[#6B5300]">
+              <strong className="font-semibold text-slate-800">{formData?.sinif}. Sınıf</strong>
+              <span className="ml-1">· {formatEducationType(formData?.ogretim_turu)}</span>
+            </span>
+          </div>
         </div>
-        <div className="text-right text-xs bg-slate-50 p-3 rounded border border-slate-200 space-y-0.5">
-          <div>Öğrenci: <strong className="text-[#003366]">{formData?.ad_soyad}</strong></div>
-          <div>Fakülte: <strong className="text-slate-700">{formData?.akademik_bolum?.fakulte || 'Selçuk Üniversitesi'}</strong></div>
-          <div>Bölüm: <strong className="text-slate-700">{formData?.akademik_bolum?.ad || 'Öğrenci Bilgi Sistemi'}</strong></div>
+
+        <div className="mt-5">
+          <div className="mb-2 flex items-center justify-between text-sm">
+            <span className="font-medium text-slate-600">Form durumu</span>
+            <span className="font-semibold text-[#31569a]">%{completionPercentage}</span>
+          </div>
+          <div
+            className="h-2 overflow-hidden rounded-full bg-slate-100"
+            role="progressbar"
+            aria-label="Form tamamlanma oranı"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow={completionPercentage}
+          >
+            <div
+              className="h-full rounded-full bg-[#F2C94C] transition-all duration-500"
+              style={{ width: `${completionPercentage}%` }}
+            ></div>
+          </div>
         </div>
-      </div>
+
+        <nav className="mt-5 overflow-x-auto border-t border-slate-100 pt-4" aria-label="Form bölümleri">
+          <div className="flex min-w-max items-center gap-2">
+            {[
+              { id: 'ALL', label: 'Tümü' },
+              { id: '1', label: 'Akademik' },
+              { id: '2', label: 'İletişim' },
+              { id: '3', label: 'Sağlık' },
+              { id: '4', label: 'Aile' },
+              { id: '5', label: 'Sosyo-ekonomik' },
+              { id: '6', label: 'Burs ve çalışma' }
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                aria-pressed={activeTab === tab.id}
+                className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  activeTab === tab.id
+                    ? 'bg-[#FFF4CC] text-[#003366]'
+                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </nav>
+      </section>
 
       {saveSuccess && (
-        <div className="p-4 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded text-xs flex items-center space-x-2">
-          <Icons.CheckCircle />
-          <span className="font-semibold">Öğrenci Bilgi Formunuz başarıyla kaydedildi ve danışman sistemine işlendi.</span>
+        <div className="p-4 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-md text-sm flex items-center space-x-2">
+          <Icons.CheckCircle className="w-5 h-5 flex-shrink-0 text-emerald-600" />
+          <span className="font-semibold">
+            Bilgi formunuz başarıyla kaydedildi ve danışman sistemine aktarıldı.
+          </span>
         </div>
       )}
 
       {error && (
-        <div className="p-4 bg-red-50 border border-red-300 text-red-700 rounded text-xs">
-          {error}
+        <div className="p-4 bg-red-50 border border-red-300 text-red-700 rounded-md text-sm flex items-center space-x-2">
+          <Icons.AlertCircle className="w-5 h-5 flex-shrink-0 text-red-600" />
+          <span>{error}</span>
         </div>
       )}
 
-      <form onSubmit={handleSaveForm} className="space-y-6">
+      <form onSubmit={handleSaveForm} className="space-y-4 sm:space-y-6">
         {/* ==================================================================== */}
-        {/* 1. ÖBS BİLGİLERİ (SALT OKUNUR - DEĞİŞTİRİLEMEZ) */}
+        {/* 1. AKADEMİK KAYITLAR (DEĞİŞTİRİLEMEZ) */}
         {/* ==================================================================== */}
-        <section className="bg-white rounded border border-slate-200 p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-2">
-            <h2 className="text-sm font-bold text-[#003366] flex items-center space-x-2">
-              <Icons.ShieldCheck />
-              <span>1. ÖBS Kayıt Bilgileri (Değiştirilemez / Salt Okunur)</span>
-            </h2>
-            <span className="text-[10px] bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded font-medium">
-              Rektörlük / ÖBS Kontrollü
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-            <div>
-              <span className="text-slate-500 block">Adı Soyadı</span>
-              <input
-                type="text"
-                value={formData?.ad_soyad || ''}
-                readOnly
-                className="w-full mt-1 px-3 py-1.5 bg-slate-100 border border-slate-200 rounded text-slate-700 cursor-not-allowed font-medium"
-              />
+        {(activeTab === 'ALL' || activeTab === '1') && (
+          <section className="bg-white rounded-md border border-slate-200 p-4 shadow-sm space-y-4 sm:p-6">
+            <div className="border-b-2 border-[#F2C94C] pb-2">
+              <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-[#003366] sm:text-lg">
+                <Icons.ShieldCheck className="h-5 w-5 shrink-0 text-[#B08A00]" />
+                <span>1. Akademik Kayıt Bilgileri (Değiştirilemez)</span>
+              </h2>
             </div>
 
-            <div>
-              <span className="text-slate-500 block">T.C. Kimlik No</span>
-              <input
-                type="text"
-                value={formData?.tc_kimlik || ''}
-                readOnly
-                className="w-full mt-1 px-3 py-1.5 bg-slate-100 border border-slate-200 rounded text-slate-700 cursor-not-allowed font-mono"
-              />
-            </div>
-
-            <div>
-              <span className="text-slate-500 block">Öğrenci No</span>
-              <input
-                type="text"
-                value={formData?.ogrenci_no || ''}
-                readOnly
-                className="w-full mt-1 px-3 py-1.5 bg-slate-100 border border-slate-200 rounded text-slate-700 cursor-not-allowed font-mono font-bold"
-              />
-            </div>
-
-            <div>
-              <span className="text-slate-500 block">Bölümü</span>
-              <input
-                type="text"
-                value={formData?.akademik_bolum?.ad || 'Bilgisayar Mühendisliği'}
-                readOnly
-                className="w-full mt-1 px-3 py-1.5 bg-slate-100 border border-slate-200 rounded text-slate-700 cursor-not-allowed"
-              />
-            </div>
-
-            <div>
-              <span className="text-slate-500 block">Öğretim Türü</span>
-              <input
-                type="text"
-                value={formData?.ogretim_turu || 'N.Ö.'}
-                readOnly
-                className="w-full mt-1 px-3 py-1.5 bg-slate-100 border border-slate-200 rounded text-slate-700 cursor-not-allowed font-semibold"
-              />
-            </div>
-
-            <div>
-              <span className="text-slate-500 block">Doğum Yeri / Tarihi</span>
-              <input
-                type="text"
-                value={formData?.dogum_yeri_tarihi || 'Konya / 2002'}
-                readOnly
-                className="w-full mt-1 px-3 py-1.5 bg-slate-100 border border-slate-200 rounded text-slate-700 cursor-not-allowed"
-              />
-            </div>
-
-            <div>
-              <span className="text-slate-500 block">Uyruğu</span>
-              <input
-                type="text"
-                value={formData?.uyruk || 'T.C.'}
-                readOnly
-                className="w-full mt-1 px-3 py-1.5 bg-slate-100 border border-slate-200 rounded text-slate-700 cursor-not-allowed"
-              />
-            </div>
-
-            <div>
-              <span className="text-slate-500 block">Önceki Mezun Olduğu Okul</span>
-              <input
-                type="text"
-                value={formData?.onceki_mezun_okul || 'Konya Lisesi'}
-                readOnly
-                className="w-full mt-1 px-3 py-1.5 bg-slate-100 border border-slate-200 rounded text-slate-700 cursor-not-allowed"
-              />
-            </div>
-          </div>
-        </section>
+            <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 md:grid-cols-4">
+              <ReadOnlyField label="Adı Soyadı" value={formData?.ad_soyad} />
+              <ReadOnlyField label="T.C. Kimlik No" value={formData?.tc_kimlik} />
+              <ReadOnlyField label="Öğrenci No" value={formData?.ogrenci_no} highlight />
+              <ReadOnlyField label="Bölümü" value={formData?.akademik_bolum?.ad || 'Bilgisayar Mühendisliği'} />
+              <ReadOnlyField label="Öğretim Türü" value={formatEducationType(formData?.ogretim_turu)} />
+              <ReadOnlyField label="Doğum Yeri / Tarihi" value={formData?.dogum_yeri_tarihi || 'Konya / 2002'} />
+              <ReadOnlyField label="Uyruğu" value={formData?.uyruk || 'T.C.'} />
+              <ReadOnlyField label="Önceki Mezun Olduğu Okul" value={formData?.onceki_mezun_okul || 'Konya Meram Fen Lisesi'} />
+            </dl>
+          </section>
+        )}
 
         {/* ==================================================================== */}
-        {/* 2. KİŞİSEL & İLETİŞİM BİLGİLERİ (GÜNCELLENEBİLİR) */}
+        {/* 2. KİŞİSEL & İKAMETGAH BİLGİLERİ */}
         {/* ==================================================================== */}
-        <section className="bg-white rounded border border-slate-200 p-5 shadow-sm space-y-4">
-          <h2 className="text-sm font-bold text-[#003366] border-b border-slate-100 pb-2">
-            2. Kişisel & İkametgah Bilgileri (Güncellenebilir)
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-            <div>
-              <label className="block text-slate-600 mb-1">Kan Grubu</label>
-              <select
-                name="kan_grubu"
-                value={formData?.kan_grubu || 'A Rh+'}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-[#F8F9FA] border border-slate-300 rounded font-bold text-rose-700 focus:ring-2 focus:ring-[#003366]"
-              >
-                <option value="A Rh+">A Rh(+)</option>
-                <option value="A Rh-">A Rh(-)</option>
-                <option value="B Rh+">B Rh(+)</option>
-                <option value="B Rh-">B Rh(-)</option>
-                <option value="AB Rh+">AB Rh(+)</option>
-                <option value="AB Rh-">AB Rh(-)</option>
-                <option value="0 Rh+">0 Rh(+)</option>
-                <option value="0 Rh-">0 Rh(-)</option>
-              </select>
+        {(activeTab === 'ALL' || activeTab === '2') && (
+          <section className="bg-white rounded-md border border-slate-200 p-4 shadow-sm space-y-4 sm:p-6">
+            <div className="border-b-2 border-[#F2C94C] pb-2">
+              <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-[#003366] sm:text-lg">
+                <Icons.User className="h-5 w-5 shrink-0 text-[#B08A00]" />
+                <span>2. Kişisel & İkametgah Bilgileri</span>
+              </h2>
             </div>
 
-            <div>
-              <label className="block text-slate-600 mb-1">Cep Telefonu</label>
-              <input
-                type="text"
-                name="cep_tel_no"
-                value={formData?.cep_tel_no || ''}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-[#F8F9FA] border border-slate-300 rounded focus:ring-2 focus:ring-[#003366]"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-slate-600 mb-1">E-Posta Adresi</label>
-              <input
-                type="email"
-                name="eposta"
-                value={formData?.eposta || ''}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-[#F8F9FA] border border-slate-300 rounded focus:ring-2 focus:ring-[#003366]"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-            <div>
-              <label className="block text-slate-600 mb-1">İkametgah Türü</label>
-              <select
-                name="ikamet_turu"
-                value={formData?.ikamet_turu || 'KYK Yurdu'}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-[#F8F9FA] border border-slate-300 rounded focus:ring-2 focus:ring-[#003366]"
-              >
-                <option value="Ev">Ev</option>
-                <option value="KYK Yurdu">KYK Yurdu</option>
-                <option value="Özel Yurt">Özel Yurt</option>
-                <option value="Diğer">Diğer</option>
-              </select>
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-slate-600 mb-1">Öğrencinin İkametgah Adresi</label>
-              <input
-                type="text"
-                name="adres"
-                value={formData?.adres || ''}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-[#F8F9FA] border border-slate-300 rounded focus:ring-2 focus:ring-[#003366]"
-              />
-            </div>
-          </div>
-
-          <div className="text-xs">
-            <label className="block text-slate-600 mb-1">
-              Ailenizin Halen Oturmakta Olduğu Ev Adresi ve Telefon Numarası
-            </label>
-            <input
-              type="text"
-              name="aile_adres_telefon"
-              value={formData?.aile_adres_telefon || ''}
-              onChange={handleChange}
-              placeholder="Adres ve sabit/cep telefon numarası"
-              className="w-full px-3 py-2 bg-[#F8F9FA] border border-slate-300 rounded focus:ring-2 focus:ring-[#003366]"
-            />
-          </div>
-        </section>
-
-        {/* ==================================================================== */}
-        {/* 3. ÖZEL & SAĞLIK DURUMLARI (GÜNCELLENEBİLİR) */}
-        {/* ==================================================================== */}
-        <section className="bg-white rounded border border-slate-200 p-5 shadow-sm space-y-4">
-          <h2 className="text-sm font-bold text-[#003366] border-b border-slate-100 pb-2">
-            3. Özel & Sağlık Durumları (Güncellenebilir)
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded space-y-2">
-              <label className="block font-semibold text-slate-700">Engel Durumu</label>
-              <div className="flex items-center space-x-4">
-                <label className="inline-flex items-center space-x-1.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="engel_durumu"
-                    value="YOK"
-                    checked={formData?.engel_durumu === 'YOK'}
-                    onChange={handleChange}
-                  />
-                  <span>Yok</span>
-                </label>
-                <label className="inline-flex items-center space-x-1.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="engel_durumu"
-                    value="VAR"
-                    checked={formData?.engel_durumu === 'VAR'}
-                    onChange={handleChange}
-                  />
-                  <span>Var</span>
-                </label>
-              </div>
-              {formData?.engel_durumu === 'VAR' && (
-                <div className="grid grid-cols-2 gap-2 mt-2">
-                  <input
-                    type="text"
-                    name="engel_orani"
-                    value={formData?.engel_orani || ''}
-                    onChange={handleChange}
-                    placeholder="Oran (% örn: 40)"
-                    className="px-2 py-1 bg-white border border-slate-300 rounded"
-                  />
-                  <input
-                    type="text"
-                    name="engel_aciklama"
-                    value={formData?.engel_aciklama || ''}
-                    onChange={handleChange}
-                    placeholder="Engelli olunan durum"
-                    className="px-2 py-1 bg-white border border-slate-300 rounded"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded space-y-2">
-              <label className="block font-semibold text-slate-700">Kronik Hastalık Durumu</label>
-              <div className="flex items-center space-x-4">
-                <label className="inline-flex items-center space-x-1.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="kronik_hastalik_durumu"
-                    value="YOK"
-                    checked={formData?.kronik_hastalik_durumu === 'YOK'}
-                    onChange={handleChange}
-                  />
-                  <span>Yok</span>
-                </label>
-                <label className="inline-flex items-center space-x-1.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="kronik_hastalik_durumu"
-                    value="VAR"
-                    checked={formData?.kronik_hastalik_durumu === 'VAR'}
-                    onChange={handleChange}
-                  />
-                  <span>Var</span>
-                </label>
-              </div>
-              {formData?.kronik_hastalik_durumu === 'VAR' && (
-                <input
-                  type="text"
-                  name="kronik_hastalik_aciklama"
-                  value={formData?.kronik_hastalik_aciklama || ''}
-                  onChange={handleChange}
-                  placeholder="Hastalık türü (Astım, Diyabet vb.)"
-                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded mt-2"
-                />
-              )}
-            </div>
-
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded space-y-1">
-              <label className="block font-semibold text-slate-700">Şehit veya Gazi Çocuğu musunuz?</label>
-              <div className="flex items-center space-x-4 pt-1">
-                <label className="inline-flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="sehit_gazi_cocugu"
-                    value="EVET"
-                    checked={formData?.sehit_gazi_cocugu === 'EVET'}
-                    onChange={handleChange}
-                  />
-                  <span>Evet</span>
-                </label>
-                <label className="inline-flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="sehit_gazi_cocugu"
-                    value="HAYIR"
-                    checked={formData?.sehit_gazi_cocugu === 'HAYIR'}
-                    onChange={handleChange}
-                  />
-                  <span>Hayır</span>
-                </label>
-              </div>
-            </div>
-
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded space-y-1">
-              <label className="block font-semibold text-slate-700">Yetiştirme Yurdunda Kaldınız mı?</label>
-              <div className="flex items-center space-x-4 pt-1">
-                <label className="inline-flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="yetistirme_yurdu"
-                    value="EVET"
-                    checked={formData?.yetistirme_yurdu === 'EVET'}
-                    onChange={handleChange}
-                  />
-                  <span>Evet</span>
-                </label>
-                <label className="inline-flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="yetistirme_yurdu"
-                    value="HAYIR"
-                    checked={formData?.yetistirme_yurdu === 'HAYIR'}
-                    onChange={handleChange}
-                  />
-                  <span>Hayır</span>
-                </label>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ==================================================================== */}
-        {/* 4. ANNE & BABA BİLGİLERİ (GÜNCELLENEBİLİR) */}
-        {/* ==================================================================== */}
-        <section className="bg-white rounded border border-slate-200 p-5 shadow-sm space-y-5">
-          <h2 className="text-sm font-bold text-[#003366] border-b border-slate-100 pb-2">
-            4. Anne ve Baba Bilgileri (Güncellenebilir)
-          </h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
-            {/* Anne Formu */}
-            <div className="bg-[#F8F9FA] p-4 rounded border border-slate-200 space-y-3">
-              <h3 className="font-bold text-[#003366] text-xs uppercase border-b pb-1">ANNE BİLGİLERİ</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-slate-600 mb-0.5">Adı Soyadı</label>
-                <input
-                  type="text"
-                  name="anne_ad_soyad"
-                  value={formData?.anne_ad_soyad || ''}
+                <label className="block text-sm font-semibold text-[#333333] mb-1">Kan Grubu</label>
+                <select
+                  name="kan_grubu"
+                  value={formData?.kan_grubu || 'A Rh+'}
                   onChange={handleChange}
-                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                />
+                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded font-bold text-rose-700 focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
+                >
+                  <option value="A Rh+">A Rh(+)</option>
+                  <option value="A Rh-">A Rh(-)</option>
+                  <option value="B Rh+">B Rh(+)</option>
+                  <option value="B Rh-">B Rh(-)</option>
+                  <option value="AB Rh+">AB Rh(+)</option>
+                  <option value="AB Rh-">AB Rh(-)</option>
+                  <option value="0 Rh+">0 Rh(+)</option>
+                  <option value="0 Rh-">0 Rh(-)</option>
+                </select>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Cep Tel No</label>
-                  <input
-                    type="text"
-                    name="anne_tel"
-                    value={formData?.anne_tel || ''}
-                    onChange={handleChange}
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Mesleği</label>
-                  <input
-                    type="text"
-                    name="anne_meslek"
-                    value={formData?.anne_meslek || ''}
-                    onChange={handleChange}
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Sosyal Güvence</label>
-                  <select
-                    name="anne_sosyal_guvence"
-                    value={formData?.anne_sosyal_guvence || 'VAR'}
-                    onChange={handleChange}
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                  >
-                    <option value="VAR">Var</option>
-                    <option value="YOK">Yok</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Aylık Geliri (TL)</label>
-                  <input
-                    type="number"
-                    name="anne_aylik_gelir"
-                    value={formData?.anne_aylik_gelir || 0}
-                    onChange={handleChange}
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                  />
-                </div>
-              </div>
+
               <div>
-                <label className="block text-slate-600 mb-0.5">İş Yerinin Adı</label>
+                <label className="block text-sm font-semibold text-[#333333] mb-1">Cep Telefonu</label>
                 <input
                   type="text"
-                  name="anne_isyeri"
-                  value={formData?.anne_isyeri || ''}
+                  name="cep_tel_no"
+                  value={formData?.cep_tel_no || ''}
                   onChange={handleChange}
-                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
+                  placeholder="+90 555 000 0000"
+                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white text-[#333333] transition-colors"
+                  required
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Öğrenim Durumu</label>
-                  <input
-                    type="text"
-                    name="anne_ogrenim_durumu"
-                    value={formData?.anne_ogrenim_durumu || ''}
-                    onChange={handleChange}
-                    placeholder="İlkokul, Lise vb."
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Hayatta Olma Durumu</label>
-                  <select
-                    name="anne_hayatta"
-                    value={formData?.anne_hayatta || 'SAĞ'}
-                    onChange={handleChange}
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-semibold"
-                  >
-                    <option value="SAĞ">Sağ</option>
-                    <option value="VEFAT">Vefat Etti</option>
-                  </select>
-                </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-[#333333] mb-1">E-Posta Adresi</label>
+                <input
+                  type="email"
+                  name="eposta"
+                  value={formData?.eposta || ''}
+                  onChange={handleChange}
+                  placeholder="ogrenci@ogr.selcuk.edu.tr"
+                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white text-[#333333] transition-colors"
+                  required
+                />
               </div>
-              {formData?.anne_hayatta === 'VEFAT' && (
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Vefat Yılı</label>
-                  <input
-                    type="text"
-                    name="anne_vefat_yili"
-                    value={formData?.anne_vefat_yili || ''}
-                    onChange={handleChange}
-                    placeholder="Örn: 2018"
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                  />
-                </div>
-              )}
             </div>
 
-            {/* Baba Formu */}
-            <div className="bg-[#F8F9FA] p-4 rounded border border-slate-200 space-y-3">
-              <h3 className="font-bold text-[#003366] text-xs uppercase border-b pb-1">BABA BİLGİLERİ</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-slate-600 mb-0.5">Adı Soyadı</label>
+                <label className="block text-sm font-semibold text-[#333333] mb-1">İkametgah Türü</label>
+                <select
+                  name="ikamet_turu"
+                  value={formData?.ikamet_turu || 'KYK Yurdu'}
+                  onChange={handleChange}
+                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
+                >
+                  <option value="Ev">Kendi / Öğrenci Evi</option>
+                  <option value="KYK Yurdu">KYK Devlet Yurdu</option>
+                  <option value="Özel Yurt">Özel Yurt / Apart</option>
+                  <option value="Ailesiyle">Ailesiyle Birlikte</option>
+                  <option value="Diğer">Diğer</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-sm font-semibold text-[#333333] mb-1">Öğrencinin Konya'daki İkametgah Adresi</label>
                 <input
                   type="text"
-                  name="baba_ad_soyad"
-                  value={formData?.baba_ad_soyad || ''}
+                  name="adres"
+                  value={formData?.adres || ''}
                   onChange={handleChange}
-                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
+                  placeholder="Mahalle, cadde, sokak, no, ilçe / KONYA"
+                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Cep Tel No</label>
-                  <input
-                    type="text"
-                    name="baba_tel"
-                    value={formData?.baba_tel || ''}
-                    onChange={handleChange}
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Mesleği</label>
-                  <input
-                    type="text"
-                    name="baba_meslek"
-                    value={formData?.baba_meslek || ''}
-                    onChange={handleChange}
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Sosyal Güvence</label>
-                  <select
-                    name="baba_sosyal_guvence"
-                    value={formData?.baba_sosyal_guvence || 'VAR'}
-                    onChange={handleChange}
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                  >
-                    <option value="VAR">Var</option>
-                    <option value="YOK">Yok</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Aylık Geliri (TL)</label>
-                  <input
-                    type="number"
-                    name="baba_aylik_gelir"
-                    value={formData?.baba_aylik_gelir || 0}
-                    onChange={handleChange}
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-slate-600 mb-0.5">İş Yerinin Adı</label>
-                <input
-                  type="text"
-                  name="baba_isyeri"
-                  value={formData?.baba_isyeri || ''}
-                  onChange={handleChange}
-                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Öğrenim Durumu</label>
-                  <input
-                    type="text"
-                    name="baba_ogrenim_durumu"
-                    value={formData?.baba_ogrenim_durumu || ''}
-                    onChange={handleChange}
-                    placeholder="İlkokul, Lisans vb."
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Hayatta Olma Durumu</label>
-                  <select
-                    name="baba_hayatta"
-                    value={formData?.baba_hayatta || 'SAĞ'}
-                    onChange={handleChange}
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-semibold"
-                  >
-                    <option value="SAĞ">Sağ</option>
-                    <option value="VEFAT">Vefat Etti</option>
-                  </select>
-                </div>
-              </div>
-              {formData?.baba_hayatta === 'VEFAT' && (
-                <div>
-                  <label className="block text-slate-600 mb-0.5">Vefat Yılı</label>
-                  <input
-                    type="text"
-                    name="baba_vefat_yili"
-                    value={formData?.baba_vefat_yili || ''}
-                    onChange={handleChange}
-                    placeholder="Örn: 2015"
-                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-                  />
-                </div>
-              )}
             </div>
-          </div>
-        </section>
+
+            <div>
+              <label className="block text-sm font-semibold text-[#333333] mb-1">
+                Ailenizin Halen Oturmakta Olduğu Ev Adresi ve Telefon Numarası
+              </label>
+              <input
+                type="text"
+                name="aile_adres_telefon"
+                value={formData?.aile_adres_telefon || ''}
+                onChange={handleChange}
+                placeholder="Adres ve sabit/cep telefon numarası"
+                className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
+              />
+            </div>
+          </section>
+        )}
+
+        {/* ==================================================================== */}
+        {/* 3. ÖZEL & SAĞLIK DURUMLARI */}
+        {/* ==================================================================== */}
+        {(activeTab === 'ALL' || activeTab === '3') && (
+          <section className="bg-white rounded-md border border-slate-200 p-4 shadow-sm space-y-4 sm:p-6">
+            <div className="border-b-2 border-[#F2C94C] pb-2">
+              <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-[#003366] sm:text-lg">
+                <Icons.Heart className="h-5 w-5 shrink-0 text-[#B08A00]" />
+                <span>3. Özel & Sağlık Durumları</span>
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="p-4 bg-[#F8F9FA] border border-slate-200 rounded-md space-y-2">
+                <label className="block font-semibold text-sm text-[#333333]">Engel Durumu</label>
+                <div className="flex items-center space-x-6 pt-1">
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="engel_durumu"
+                      value="YOK"
+                      checked={formData?.engel_durumu === 'YOK'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Yok</span>
+                  </label>
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="engel_durumu"
+                      value="VAR"
+                      checked={formData?.engel_durumu === 'VAR'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Var</span>
+                  </label>
+                </div>
+                {formData?.engel_durumu === 'VAR' && (
+                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      name="engel_orani"
+                      value={formData?.engel_orani || ''}
+                      onChange={handleChange}
+                      placeholder="Oran (% örn: 40)"
+                      className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                    <input
+                      type="text"
+                      name="engel_aciklama"
+                      value={formData?.engel_aciklama || ''}
+                      onChange={handleChange}
+                      placeholder="Engelli olunan durum"
+                      className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="p-4 bg-[#F8F9FA] border border-slate-200 rounded-md space-y-2">
+                <label className="block font-semibold text-sm text-[#333333]">Kronik Hastalık Durumu</label>
+                <div className="flex items-center space-x-6 pt-1">
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="kronik_hastalik_durumu"
+                      value="YOK"
+                      checked={formData?.kronik_hastalik_durumu === 'YOK'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Yok</span>
+                  </label>
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="kronik_hastalik_durumu"
+                      value="VAR"
+                      checked={formData?.kronik_hastalik_durumu === 'VAR'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Var</span>
+                  </label>
+                </div>
+                {formData?.kronik_hastalik_durumu === 'VAR' && (
+                  <input
+                    type="text"
+                    name="kronik_hastalik_aciklama"
+                    value={formData?.kronik_hastalik_aciklama || ''}
+                    onChange={handleChange}
+                    placeholder="Hastalık türü (Astım, Diyabet, Kalp vb.)"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded mt-2 text-sm"
+                  />
+                )}
+              </div>
+
+              <div className="p-4 bg-[#F8F9FA] border border-slate-200 rounded-md space-y-1">
+                <label className="block font-semibold text-sm text-[#333333]">Şehit veya Gazi Çocuğu musunuz?</label>
+                <div className="flex items-center space-x-6 pt-1">
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="sehit_gazi_cocugu"
+                      value="EVET"
+                      checked={formData?.sehit_gazi_cocugu === 'EVET'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Evet</span>
+                  </label>
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="sehit_gazi_cocugu"
+                      value="HAYIR"
+                      checked={formData?.sehit_gazi_cocugu === 'HAYIR'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Hayır</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="p-4 bg-[#F8F9FA] border border-slate-200 rounded-md space-y-1">
+                <label className="block font-semibold text-sm text-[#333333]">Yetiştirme Yurdunda Kaldınız mı?</label>
+                <div className="flex items-center space-x-6 pt-1">
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="yetistirme_yurdu"
+                      value="EVET"
+                      checked={formData?.yetistirme_yurdu === 'EVET'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Evet</span>
+                  </label>
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="yetistirme_yurdu"
+                      value="HAYIR"
+                      checked={formData?.yetistirme_yurdu === 'HAYIR'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Hayır</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* ==================================================================== */}
+        {/* 4. ANNE & BABA BİLGİLERİ */}
+        {/* ==================================================================== */}
+        {(activeTab === 'ALL' || activeTab === '4') && (
+          <section className="bg-white rounded-md border border-slate-200 p-4 shadow-sm space-y-5 sm:p-6">
+            <div className="border-b-2 border-[#F2C94C] pb-2">
+              <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-[#003366] sm:text-lg">
+                <Icons.Users className="h-5 w-5 shrink-0 text-[#B08A00]" />
+                <span>4. Anne ve Baba Bilgileri</span>
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Anne Formu */}
+              <div className="bg-[#F8F9FA] p-4 sm:p-5 rounded-md border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                  <h3 className="font-bold text-[#003366] text-sm uppercase">ANNE BİLGİLERİ</h3>
+                  <div className="flex items-center space-x-2">
+                    <label className="text-xs text-[#666666]">Durum:</label>
+                    <select
+                      name="anne_hayatta"
+                      value={formData?.anne_hayatta || 'SAĞ'}
+                      onChange={handleChange}
+                      className="px-2.5 py-1 bg-white border border-slate-300 rounded font-semibold text-xs"
+                    >
+                      <option value="SAĞ">Sağ</option>
+                      <option value="VEFAT">Vefat Etti</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#666666] mb-1">Adı Soyadı</label>
+                  <input
+                    type="text"
+                    name="anne_ad_soyad"
+                    value={formData?.anne_ad_soyad || ''}
+                    onChange={handleChange}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">Cep Tel No</label>
+                    <input
+                      type="text"
+                      name="anne_tel"
+                      value={formData?.anne_tel || ''}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">Mesleği</label>
+                    <input
+                      type="text"
+                      name="anne_meslek"
+                      value={formData?.anne_meslek || ''}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">Sosyal Güvence</label>
+                    <select
+                      name="anne_sosyal_guvence"
+                      value={formData?.anne_sosyal_guvence || 'VAR'}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    >
+                      <option value="VAR">Var (SGK/Bağkur)</option>
+                      <option value="YOK">Yok</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">Aylık Geliri (TL)</label>
+                    <input
+                      type="number"
+                      name="anne_aylik_gelir"
+                      value={formData?.anne_aylik_gelir || 0}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">İş Yerinin Adı</label>
+                    <input
+                      type="text"
+                      name="anne_isyeri"
+                      value={formData?.anne_isyeri || ''}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">Öğrenim Durumu</label>
+                    <input
+                      type="text"
+                      name="anne_ogrenim_durumu"
+                      value={formData?.anne_ogrenim_durumu || ''}
+                      onChange={handleChange}
+                      placeholder="İlkokul, Lise vb."
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                </div>
+
+                {formData?.anne_hayatta === 'VEFAT' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">Vefat Yılı</label>
+                    <input
+                      type="text"
+                      name="anne_vefat_yili"
+                      value={formData?.anne_vefat_yili || ''}
+                      onChange={handleChange}
+                      placeholder="Örn: 2018"
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Baba Formu */}
+              <div className="bg-[#F8F9FA] p-4 sm:p-5 rounded-md border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                  <h3 className="font-bold text-[#003366] text-sm uppercase">BABA BİLGİLERİ</h3>
+                  <div className="flex items-center space-x-2">
+                    <label className="text-xs text-[#666666]">Durum:</label>
+                    <select
+                      name="baba_hayatta"
+                      value={formData?.baba_hayatta || 'SAĞ'}
+                      onChange={handleChange}
+                      className="px-2.5 py-1 bg-white border border-slate-300 rounded font-semibold text-xs"
+                    >
+                      <option value="SAĞ">Sağ</option>
+                      <option value="VEFAT">Vefat Etti</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#666666] mb-1">Adı Soyadı</label>
+                  <input
+                    type="text"
+                    name="baba_ad_soyad"
+                    value={formData?.baba_ad_soyad || ''}
+                    onChange={handleChange}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">Cep Tel No</label>
+                    <input
+                      type="text"
+                      name="baba_tel"
+                      value={formData?.baba_tel || ''}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">Mesleği</label>
+                    <input
+                      type="text"
+                      name="baba_meslek"
+                      value={formData?.baba_meslek || ''}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">Sosyal Güvence</label>
+                    <select
+                      name="baba_sosyal_guvence"
+                      value={formData?.baba_sosyal_guvence || 'VAR'}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    >
+                      <option value="VAR">Var (SGK/Bağkur)</option>
+                      <option value="YOK">Yok</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">Aylık Geliri (TL)</label>
+                    <input
+                      type="number"
+                      name="baba_aylik_gelir"
+                      value={formData?.baba_aylik_gelir || 0}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">İş Yerinin Adı</label>
+                    <input
+                      type="text"
+                      name="baba_isyeri"
+                      value={formData?.baba_isyeri || ''}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">Öğrenim Durumu</label>
+                    <input
+                      type="text"
+                      name="baba_ogrenim_durumu"
+                      value={formData?.baba_ogrenim_durumu || ''}
+                      onChange={handleChange}
+                      placeholder="İlkokul, Lisans vb."
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                </div>
+
+                {formData?.baba_hayatta === 'VEFAT' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#666666] mb-1">Vefat Yılı</label>
+                    <input
+                      type="text"
+                      name="baba_vefat_yili"
+                      value={formData?.baba_vefat_yili || ''}
+                      onChange={handleChange}
+                      placeholder="Örn: 2015"
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* ==================================================================== */}
         {/* 5. AİLE SOSYO-EKONOMİK DURUMU & KARDEŞLER */}
         {/* ==================================================================== */}
-        <section className="bg-white rounded border border-slate-200 p-5 shadow-sm space-y-4">
-          <h2 className="text-sm font-bold text-[#003366] border-b border-slate-100 pb-2">
-            5. Aile Sosyo-Ekonomik Durumu & Kardeşler (Güncellenebilir)
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-            <div>
-              <label className="block text-slate-600 mb-1">Anne-Baba Birlikte mi Yaşıyor?</label>
-              <select
-                name="anne_baba_birlikte_mi"
-                value={formData?.anne_baba_birlikte_mi || 'BİRLİKTE'}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-[#F8F9FA] border border-slate-300 rounded focus:ring-2 focus:ring-[#003366]"
-              >
-                <option value="BİRLİKTE">Birlikte</option>
-                <option value="BOŞANMIŞ">Boşanmış</option>
-                <option value="AYRI">Ayrı</option>
-              </select>
+        {(activeTab === 'ALL' || activeTab === '5') && (
+          <section className="bg-white rounded-md border border-slate-200 p-4 shadow-sm space-y-4 sm:p-6">
+            <div className="border-b-2 border-[#F2C94C] pb-2">
+              <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-[#003366] sm:text-lg">
+                <Icons.Building className="h-5 w-5 shrink-0 text-[#B08A00]" />
+                <span>5. Aile Sosyo-Ekonomik Durumu & Kardeşler</span>
+              </h2>
             </div>
 
-            <div>
-              <label className="block text-slate-600 mb-1">Ailede Engelli Birey Var mı?</label>
-              <select
-                name="ailede_engelli_birey"
-                value={formData?.ailede_engelli_birey || 'YOK'}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-[#F8F9FA] border border-slate-300 rounded focus:ring-2 focus:ring-[#003366]"
-              >
-                <option value="YOK">Yok</option>
-                <option value="ANNE">Anne</option>
-                <option value="BABA">Baba</option>
-                <option value="KARDEŞ">Kardeş</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-slate-600 mb-1">Ailenin Ortalama Aylık Geliri (TL)</label>
-              <input
-                type="number"
-                name="aile_aylik_gelir"
-                value={formData?.aile_aylik_gelir || 0}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-[#F8F9FA] border border-slate-300 rounded focus:ring-2 focus:ring-[#003366]"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div>
-              <label className="block text-slate-600 mb-1">Ailenizin Oturduğu Ev</label>
-              <select
-                name="aile_oturdugu_ev"
-                value={formData?.aile_oturdugu_ev || 'KENDİ EVİ'}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-[#F8F9FA] border border-slate-300 rounded focus:ring-2 focus:ring-[#003366]"
-              >
-                <option value="KENDİ EVİ">Kendi Evi</option>
-                <option value="LOJMAN">Lojman, Kira Ödemeden Oturulan Yakının Evi</option>
-                <option value="KREDİ ÖDEMELİ KENDİ EVİ">Kredi Ödemeli Kendi Evi</option>
-                <option value="KİRA">Kira</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-slate-600 mb-1">
-                Ailenizin Sahip Olduğu Mülkler (Yazlık, Dükkân, Araba vb.)
-              </label>
-              <input
-                type="text"
-                name="aile_mulkleri"
-                value={formData?.aile_mulkleri || ''}
-                onChange={handleChange}
-                placeholder="Örn: Araba, Yazlık Ev, Dükkân"
-                className="w-full px-3 py-2 bg-[#F8F9FA] border border-slate-300 rounded focus:ring-2 focus:ring-[#003366]"
-              />
-            </div>
-          </div>
-
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded text-xs space-y-3">
-            <span className="font-bold text-[#003366] block">Okuyan Kardeş Sayıları</span>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-slate-500 mb-1">Okul Öncesi, İlk & Orta</label>
-                <input
-                  type="number"
-                  name="kardes_okul_oncesi_ilkogretim"
-                  value={formData?.kardes_okul_oncesi_ilkogretim || 0}
+                <label className="block text-sm font-semibold text-[#333333] mb-1">Anne-Baba Birlikte mi Yaşıyor?</label>
+                <select
+                  name="anne_baba_birlikte_mi"
+                  value={formData?.anne_baba_birlikte_mi || 'BİRLİKTE'}
                   onChange={handleChange}
-                  className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded"
-                />
+                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
+                >
+                  <option value="BİRLİKTE">Birlikte</option>
+                  <option value="BOŞANMIŞ">Boşanmış</option>
+                  <option value="AYRI">Ayrı Yaşıyor</option>
+                </select>
               </div>
 
               <div>
-                <label className="block text-slate-500 mb-1">Lise ve Açık Öğretim</label>
-                <input
-                  type="number"
-                  name="kardes_lise"
-                  value={formData?.kardes_lise || 0}
+                <label className="block text-sm font-semibold text-[#333333] mb-1">Ailede Engelli Birey Var mı?</label>
+                <select
+                  name="ailede_engelli_birey"
+                  value={formData?.ailede_engelli_birey || 'YOK'}
                   onChange={handleChange}
-                  className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded"
-                />
+                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
+                >
+                  <option value="YOK">Yok</option>
+                  <option value="ANNE">Anne</option>
+                  <option value="BABA">Baba</option>
+                  <option value="KARDEŞ">Kardeş</option>
+                  <option value="BİRDEN FAZLA">Birden Fazla</option>
+                </select>
               </div>
 
               <div>
-                <label className="block text-slate-500 mb-1">Üniversite (Kent İçi)</label>
+                <label className="block text-sm font-semibold text-[#333333] mb-1">Ailenin Ortalama Aylık Geliri (TL)</label>
                 <input
                   type="number"
-                  name="kardes_uni_kent_ici"
-                  value={formData?.kardes_uni_kent_ici || 0}
+                  name="aile_aylik_gelir"
+                  value={formData?.aile_aylik_gelir || 0}
                   onChange={handleChange}
-                  className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded"
+                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
                 />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-[#333333] mb-1">Ailenizin Oturduğu Ev</label>
+                <select
+                  name="aile_oturdugu_ev"
+                  value={formData?.aile_oturdugu_ev || 'KENDİ EVİ'}
+                  onChange={handleChange}
+                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
+                >
+                  <option value="KENDİ EVİ">Kendi Evi (Borçsuz)</option>
+                  <option value="KREDİ ÖDEMELİ KENDİ EVİ">Kredi Ödemeli Kendi Evi</option>
+                  <option value="KİRA">Kira</option>
+                  <option value="LOJMAN">Lojman / Yakının Evi (Kira Ödenmiyor)</option>
+                </select>
               </div>
 
               <div>
-                <label className="block text-slate-500 mb-1">Üniversite (Kent Dışı)</label>
+                <label className="block text-sm font-semibold text-[#333333] mb-1">
+                  Ailenizin Sahip Olduğu Mülkler (Yazlık, Dükkân, Araba vb.)
+                </label>
                 <input
-                  type="number"
-                  name="kardes_uni_kent_disi"
-                  value={formData?.kardes_uni_kent_disi || 0}
+                  type="text"
+                  name="aile_mulkleri"
+                  value={formData?.aile_mulkleri || ''}
                   onChange={handleChange}
-                  className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded"
+                  placeholder="Örn: Araba, Yazlık Ev, Dükkân"
+                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
                 />
               </div>
             </div>
-            <div className="flex justify-end pt-2">
-              <div className="w-48 text-right">
-                <label className="text-slate-600 font-semibold mr-2">Toplam Kardeş Sayısı:</label>
-                <input
-                  type="number"
-                  name="toplam_kardes_sayisi"
-                  value={formData?.toplam_kardes_sayisi || 0}
-                  onChange={handleChange}
-                  className="w-16 px-2 py-1 bg-white border border-slate-300 rounded text-center font-bold"
-                />
+
+            <div className="p-4 bg-[#F8F9FA] border border-slate-200 rounded-md text-sm space-y-3">
+              <span className="inline-flex items-center gap-2 font-bold text-[#003366]">
+                <span className="h-2 w-2 rounded-full bg-[#F2C94C]"></span>
+                Okuyan Kardeş Sayıları
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#666666] mb-1">Okul Öncesi, İlk & Orta</label>
+                  <input
+                    type="number"
+                    name="kardes_okul_oncesi_ilkogretim"
+                    value={formData?.kardes_okul_oncesi_ilkogretim || 0}
+                    onChange={handleChange}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-center text-sm font-semibold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#666666] mb-1">Lise ve Açık Öğretim</label>
+                  <input
+                    type="number"
+                    name="kardes_lise"
+                    value={formData?.kardes_lise || 0}
+                    onChange={handleChange}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-center text-sm font-semibold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#666666] mb-1">Üniversite (Kent İçi)</label>
+                  <input
+                    type="number"
+                    name="kardes_uni_kent_ici"
+                    value={formData?.kardes_uni_kent_ici || 0}
+                    onChange={handleChange}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-center text-sm font-semibold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#666666] mb-1">Üniversite (Kent Dışı)</label>
+                  <input
+                    type="number"
+                    name="kardes_uni_kent_disi"
+                    value={formData?.kardes_uni_kent_disi || 0}
+                    onChange={handleChange}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-center text-sm font-semibold"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end pt-2 border-t border-slate-200">
+                <div className="flex items-center space-x-2">
+                  <label className="text-sm text-[#666666] font-semibold">Toplam Kardeş Sayısı:</label>
+                  <input
+                    type="number"
+                    name="toplam_kardes_sayisi"
+                    value={formData?.toplam_kardes_sayisi || 0}
+                    onChange={handleChange}
+                    className="w-20 px-3 py-1.5 bg-white border border-slate-300 rounded text-center font-bold text-base text-[#003366]"
+                  />
+                </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* ==================================================================== */}
         {/* 6. BURS, KREDİ & ÇALIŞMA DURUMU */}
         {/* ==================================================================== */}
-        <section className="bg-white rounded border border-slate-200 p-5 shadow-sm space-y-4">
-          <h2 className="text-sm font-bold text-[#003366] border-b border-slate-100 pb-2">
-            6. Burs, Kredi ve Çalışma Durumu (Güncellenebilir)
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded space-y-2">
-              <label className="block font-semibold text-slate-700">Burs Alıyor musunuz?</label>
-              <div className="flex items-center space-x-3">
-                <label className="inline-flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="burs_aliyor_mu"
-                    value="EVET"
-                    checked={formData?.burs_aliyor_mu === 'EVET'}
-                    onChange={handleChange}
-                  />
-                  <span>Evet</span>
-                </label>
-                <label className="inline-flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="burs_aliyor_mu"
-                    value="HAYIR"
-                    checked={formData?.burs_aliyor_mu === 'HAYIR'}
-                    onChange={handleChange}
-                  />
-                  <span>Hayır</span>
-                </label>
-              </div>
-              {formData?.burs_aliyor_mu === 'EVET' && (
-                <input
-                  type="number"
-                  name="burs_miktari"
-                  value={formData?.burs_miktari || 0}
-                  onChange={handleChange}
-                  placeholder="Miktar (TL)"
-                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded mt-1"
-                />
-              )}
+        {(activeTab === 'ALL' || activeTab === '6') && (
+          <section className="bg-white rounded-md border border-slate-200 p-4 shadow-sm space-y-4 sm:p-6">
+            <div className="border-b-2 border-[#F2C94C] pb-2">
+              <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-[#003366] sm:text-lg">
+                <Icons.FileText className="h-5 w-5 shrink-0 text-[#B08A00]" />
+                <span>6. Burs, Kredi ve Çalışma Durumu</span>
+              </h2>
             </div>
 
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded space-y-2">
-              <label className="block font-semibold text-slate-700">Öğrenim Kredisi Alıyor musunuz?</label>
-              <div className="flex items-center space-x-3">
-                <label className="inline-flex items-center space-x-1 cursor-pointer">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="p-4 bg-[#F8F9FA] border border-slate-200 rounded-md space-y-2">
+                <label className="block font-semibold text-sm text-[#333333]">Burs Alıyor musunuz?</label>
+                <div className="flex items-center space-x-6 pt-1">
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="burs_aliyor_mu"
+                      value="EVET"
+                      checked={formData?.burs_aliyor_mu === 'EVET'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Evet</span>
+                  </label>
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="burs_aliyor_mu"
+                      value="HAYIR"
+                      checked={formData?.burs_aliyor_mu === 'HAYIR'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Hayır</span>
+                  </label>
+                </div>
+                {formData?.burs_aliyor_mu === 'EVET' && (
                   <input
-                    type="radio"
-                    name="ogrenim_kredisi_aliyor_mu"
-                    value="EVET"
-                    checked={formData?.ogrenim_kredisi_aliyor_mu === 'EVET'}
+                    type="number"
+                    name="burs_miktari"
+                    value={formData?.burs_miktari || 0}
                     onChange={handleChange}
+                    placeholder="Miktar (TL/Ay)"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded mt-1 text-sm"
                   />
-                  <span>Evet</span>
-                </label>
-                <label className="inline-flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="ogrenim_kredisi_aliyor_mu"
-                    value="HAYIR"
-                    checked={formData?.ogrenim_kredisi_aliyor_mu === 'HAYIR'}
-                    onChange={handleChange}
-                  />
-                  <span>Hayır</span>
-                </label>
+                )}
               </div>
-              {formData?.ogrenim_kredisi_aliyor_mu === 'EVET' && (
-                <input
-                  type="number"
-                  name="ogrenim_kredisi_miktari"
-                  value={formData?.ogrenim_kredisi_miktari || 0}
-                  onChange={handleChange}
-                  placeholder="Miktar (TL)"
-                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded mt-1"
-                />
-              )}
-            </div>
 
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded space-y-2">
-              <label className="block font-semibold text-slate-700">Çalışıyor musunuz?</label>
-              <div className="flex items-center space-x-3">
-                <label className="inline-flex items-center space-x-1 cursor-pointer">
+              <div className="p-4 bg-[#F8F9FA] border border-slate-200 rounded-md space-y-2">
+                <label className="block font-semibold text-sm text-[#333333]">Öğrenim Kredisi Alıyor musunuz?</label>
+                <div className="flex items-center space-x-6 pt-1">
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="ogrenim_kredisi_aliyor_mu"
+                      value="EVET"
+                      checked={formData?.ogrenim_kredisi_aliyor_mu === 'EVET'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Evet</span>
+                  </label>
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="ogrenim_kredisi_aliyor_mu"
+                      value="HAYIR"
+                      checked={formData?.ogrenim_kredisi_aliyor_mu === 'HAYIR'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Hayır</span>
+                  </label>
+                </div>
+                {formData?.ogrenim_kredisi_aliyor_mu === 'EVET' && (
                   <input
-                    type="radio"
-                    name="calisiyor_musunuz"
-                    value="EVET"
-                    checked={formData?.calisiyor_musunuz === 'EVET'}
+                    type="number"
+                    name="ogrenim_kredisi_miktari"
+                    value={formData?.ogrenim_kredisi_miktari || 0}
                     onChange={handleChange}
+                    placeholder="Miktar (TL/Ay)"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded mt-1 text-sm"
                   />
-                  <span>Evet</span>
-                </label>
-                <label className="inline-flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="calisiyor_musunuz"
-                    value="HAYIR"
-                    checked={formData?.calisiyor_musunuz === 'HAYIR'}
-                    onChange={handleChange}
-                  />
-                  <span>Hayır</span>
-                </label>
+                )}
               </div>
-              {formData?.calisiyor_musunuz === 'EVET' && (
-                <input
-                  type="number"
-                  name="calisma_gelir_miktari"
-                  value={formData?.calisma_gelir_miktari || 0}
-                  onChange={handleChange}
-                  placeholder="Aylık Gelir (TL)"
-                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded mt-1"
-                />
-              )}
+
+              <div className="p-4 bg-[#F8F9FA] border border-slate-200 rounded-md space-y-2">
+                <label className="block font-semibold text-sm text-[#333333]">Çalışıyor musunuz?</label>
+                <div className="flex items-center space-x-6 pt-1">
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="calisiyor_musunuz"
+                      value="EVET"
+                      checked={formData?.calisiyor_musunuz === 'EVET'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Evet</span>
+                  </label>
+                  <label className="inline-flex items-center space-x-2 cursor-pointer text-sm">
+                    <input
+                      type="radio"
+                      name="calisiyor_musunuz"
+                      value="HAYIR"
+                      checked={formData?.calisiyor_musunuz === 'HAYIR'}
+                      onChange={handleChange}
+                      className="text-[#003366] focus:ring-[#003366]"
+                    />
+                    <span>Hayır</span>
+                  </label>
+                </div>
+                {formData?.calisiyor_musunuz === 'EVET' && (
+                  <input
+                    type="number"
+                    name="calisma_gelir_miktari"
+                    value={formData?.calisma_gelir_miktari || 0}
+                    onChange={handleChange}
+                    placeholder="Aylık Gelir (TL)"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded mt-1 text-sm"
+                  />
+                )}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* Beyan ve Kaydet Butonu */}
-        <div className="bg-[#003366] text-white p-5 rounded flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
-          <p className="text-xs text-blue-100 max-w-xl">
-            "Yukarıda yer alan bilgilerin tarafımdan doğru ve eksiksiz olarak doldurulduğunu beyan ederim."
-          </p>
-          <button
-            type="submit"
-            disabled={saveLoading}
-            className="w-full sm:w-auto px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded transition-colors shadow disabled:opacity-50"
-          >
-            {saveLoading ? 'Kaydediliyor...' : 'Öğrenci Bilgi Formunu Kaydet'}
-          </button>
+        <div className="border-l-4 border-l-[#F2C94C] bg-[#003366] text-white p-4 sm:p-6 rounded-md shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+          <label className="flex items-start space-x-3 cursor-pointer text-sm text-blue-100 max-w-xl leading-relaxed">
+            <input
+              type="checkbox"
+              checked={declarationAccepted}
+              onChange={(e) => setDeclarationAccepted(e.target.checked)}
+              className="mt-1 rounded border-blue-300 text-[#F2C94C] focus:ring-[#F2C94C]"
+            />
+            <span>
+              "Öğrenci Bilgi Formunda yer alan tüm bilgilerin tarafımdan doğru, eksiksiz ve güncel olarak doldurulduğunu beyan ederim."
+            </span>
+          </label>
+          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:items-center">
+            {/* İkincil Buton Stili (Header ile uyumlu beyaz kenarlıklı) */}
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex w-full items-center justify-center space-x-2 rounded border border-white px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 sm:w-auto"
+            >
+              <Icons.Printer className="w-4 h-4" />
+              <span>Yazdır</span>
+            </button>
+            {/* Birincil Eylem Butonu */}
+            <button
+              type="submit"
+              disabled={saveLoading || !declarationAccepted}
+              className="w-full rounded bg-[#F2C94C] px-4 py-2.5 text-sm font-bold text-[#003366] shadow transition-colors hover:bg-[#E9B93F] disabled:opacity-50 sm:w-auto sm:px-8"
+            >
+              {saveLoading ? 'Kaydediliyor...' : 'Bilgi Formunu Kaydet'}
+            </button>
+          </div>
         </div>
       </form>
     </div>
@@ -1547,7 +2221,7 @@ function StudentPortal() {
 }
 
 // ==============================================================================
-// 4. KÖK UYGULAMA
+// 4. KÖK UYGULAMA (APP - SOL SİDEBARSIZ, ÜST NAVBAR DÜZENİ)
 // ==============================================================================
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('selcuk_token'));
@@ -1556,7 +2230,7 @@ export default function App() {
     return saved ? JSON.parse(saved) : null;
   });
 
-  const login = async (username, password) => {
+  const login = async (username, password, expectedRole) => {
     const res = await fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1567,6 +2241,10 @@ export default function App() {
       const msg = data.error || 'Giriş başarısız.';
       const detail = data.details ? ` (${data.details})` : '';
       throw new Error(`${msg}${detail}`);
+    }
+
+    if (data.user.rol !== expectedRole) {
+      throw new Error('Bu hesap seçtiğiniz giriş türüne ait değil.');
     }
 
     localStorage.setItem('selcuk_token', data.token);
@@ -1586,47 +2264,116 @@ export default function App() {
 
   return (
     <AuthContext.Provider value={authValue}>
-      <div className="min-h-screen bg-[#F8F9FA] text-[#333333] flex flex-col font-sans">
+      <div className={`${user ? 'min-h-screen' : 'login-shell'} bg-[#F8F9FA] text-[#333333] flex flex-col font-sans`}>
+        {/* Üst Navbar: Arka plan #003366, yazılar ve linkler white, Kesinlikle Sol Sidebar Yok! */}
         {user && (
-          <header className="bg-[#003366] text-white shadow-md sticky top-0 z-40">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <div className="bg-white/10 p-2 rounded border border-white/20">
-                  <Icons.GraduationCap />
-                </div>
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <span className="font-bold tracking-tight text-base sm:text-lg">SELÇUK ÜNİVERSİTESİ</span>
-                    <span className="text-[10px] bg-[#0088CC] px-2 py-0.5 rounded font-medium uppercase">
+        <header className={`sticky top-0 z-40 bg-[#003366] text-white shadow-md ${
+          user.rol === 'DANISMAN' ? 'border-b-2 border-[#0088CC]' : 'border-b-4 border-[#F2C94C]'
+        }`}>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-2.5 flex items-center justify-between">
+            {/* Sol: Selçuk Üniversitesi Logosu & Başlık */}
+            <div className="flex items-center space-x-2 sm:space-x-4">
+              <div className={`flex shrink-0 items-center justify-center ${
+                user.rol === 'DANISMAN'
+                  ? 'h-11 w-11 rounded bg-white p-1 shadow-xs sm:h-12 sm:w-12'
+                  : 'h-10 w-10 sm:h-16 sm:w-16'
+              }`}>
+                <img
+                  src={selcukLogo}
+                  alt="Selçuk Üniversitesi"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div>
+                <div className="flex items-center space-x-2">
+                  <span className={`font-bold tracking-tight text-white ${
+                    user.rol === 'DANISMAN'
+                      ? 'text-sm sm:text-base'
+                      : 'max-w-[88px] text-xs leading-tight sm:max-w-none sm:text-base'
+                  }`}>
+                    {user.rol === 'DANISMAN' ? 'SELÇUK ÜNİVERSİTESİ' : (
+                      <>
+                        <span className="sm:hidden">Öğrenci</span>
+                        <span className="hidden sm:inline">Öğrenci Portalı</span>
+                      </>
+                    )}
+                  </span>
+                  {user.rol === 'DANISMAN' && (
+                    <span className="hidden sm:inline-block text-[11px] bg-[#0088CC] px-2.5 py-0.5 rounded font-semibold uppercase text-white">
                       Danışmanlık Otomasyonu
                     </span>
-                  </div>
-                  <p className="text-[11px] text-blue-200">
-                    Öğrenci ve Akademik Danışman Bilgi Sistemi
+                  )}
+                </div>
+                {user.rol === 'DANISMAN' && (
+                  <p className="text-xs text-blue-100">
+                    Teknoloji Fakültesi — Akademik Danışman & Öğrenci Takip Sistemi
                   </p>
-                </div>
-              </div>
-
-              <div className="flex items-center space-x-4">
-                <div className="text-right hidden sm:block">
-                  <div className="text-xs font-semibold">{user.ad_soyad}</div>
-                  <div className="text-[10px] text-blue-200">
-                    {user.rol === 'DANISMAN' ? 'Akademik Danışman' : 'Lisans Öğrencisi'}
-                  </div>
-                </div>
-                <button
-                  onClick={logout}
-                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium bg-red-600/80 hover:bg-red-700 rounded text-white transition-colors"
-                  title="Güvenli Çıkış"
-                >
-                  <Icons.Logout />
-                  <span>Çıkış Yap</span>
-                </button>
+                )}
               </div>
             </div>
-          </header>
+
+            {/* Sağ: Kullanıcı Bilgisi & Çıkış Yap Butonu veya Giriş Durumu */}
+            <div className="flex items-center space-x-3 sm:space-x-5">
+              {user ? (
+                <>
+                  {user.rol === 'DANISMAN' && (
+                    <div className="hidden text-right sm:block">
+                      <div className="flex items-center justify-end space-x-1.5 text-sm font-bold text-white">
+                        <Icons.User className="h-4 w-4 text-blue-200" />
+                        <span>{user.ad_soyad}</span>
+                      </div>
+                      <div className="text-xs text-blue-200">Akademik Danışman</div>
+                    </div>
+                  )}
+                  {user.rol === 'OGRENCI' && (
+                    <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 py-1 pl-1 pr-2">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F2C94C] text-xs font-bold tracking-wide text-[#003366]">
+                        {user.ad_soyad
+                          ?.trim()
+                          .split(/\s+/)
+                          .slice(0, 2)
+                          .map((part) => part.charAt(0))
+                          .join('')
+                          .toLocaleUpperCase('tr-TR') || <Icons.User className="h-4 w-4" />}
+                      </span>
+                      <span className="max-w-[96px] truncate text-xs font-semibold text-white sm:max-w-[180px] sm:text-sm">
+                        {user.ad_soyad}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Çıkış butonu: Beyaz kenarlıklı kurumsal ikincil buton */}
+                  <button
+                    onClick={logout}
+                    aria-label="Güvenli Çıkış"
+                    className={`inline-flex items-center gap-1.5 text-xs font-semibold text-white transition-colors ${
+                      user.rol === 'OGRENCI'
+                        ? 'rounded-full border border-white/15 bg-white/10 py-1 pl-1 pr-1 hover:bg-white/15 sm:pr-3'
+                        : 'rounded border border-white/40 px-3 py-1.5 shadow-xs hover:bg-white/10'
+                    }`}
+                    title="Güvenli Çıkış"
+                  >
+                    {user.rol === 'OGRENCI' ? (
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10">
+                        <Icons.Logout className="h-3.5 w-3.5" />
+                      </span>
+                    ) : (
+                      <Icons.Logout className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden sm:inline">Çıkış Yap</span>
+                  </button>
+                </>
+              ) : (
+                <div className="text-xs text-blue-100 font-medium hidden sm:block">
+                  Öğrenci & Danışman Portalı
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
         )}
 
+        {/* Ana İçerik Alanı (Sol sidebar yok - Tam genişlik / Ortalı max-w-7xl) */}
         <main className="flex-1">
           {!user ? (
             <LoginPage />
@@ -1637,18 +2384,26 @@ export default function App() {
           )}
         </main>
 
+        {/* Alt Bilgi Alanı (Footer) */}
+        {user && (
         <footer className="bg-white border-t border-slate-200 py-6 mt-auto">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-[#666666] gap-3">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-sm text-[#666666] leading-relaxed gap-3">
             <div className="flex items-center space-x-2">
+              <img
+                src={selcukLogo}
+                alt="Selçuk Üniversitesi"
+                className="h-8 w-8 flex-shrink-0 object-contain"
+              />
               <span className="font-semibold text-[#003366]">Selçuk Üniversitesi</span>
               <span>—</span>
-              <span>Öğrenci İşleri Daire Başkanlığı & Bilgi İşlem Daire Başkanlığı</span>
+              <span>Teknoloji Fakültesi Bilgisayar Mühendisliği Bölümü</span>
             </div>
-            <div>
-              &copy; {new Date().getFullYear()} Selçuk Üniversitesi Öğrenci Danışmanlık Otomasyonu. Tüm Hakları Saklıdır.
+            <div className="text-xs text-slate-500">
+              &copy; {new Date().getFullYear()} Öğrenci Danışmanlık ve Bilgi Portalı. Tüm Hakları Saklıdır.
             </div>
           </div>
         </footer>
+        )}
       </div>
     </AuthContext.Provider>
   );

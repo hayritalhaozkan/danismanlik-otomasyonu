@@ -1,39 +1,45 @@
----
-name: selcuk-tasarim-sistemi
-description: Selçuk Üniversitesi Bilgisayar Mühendisliği projeleri için kurumsal renk paleti, tipografi ve UI tasarım kurallarını sağlar. Frontend (React, Vue, HTML/CSS) kodu üretirken kullanılmalıdır.
----
-# Selçuk Üniversitesi Tasarım Sistemi
+# UI style brief: university internship management app
 
-Bu yetenek (skill), Selçuk Üniversitesi Teknoloji Fakültesi - Bilgisayar Mühendisliği projeleri için arayüz (frontend) kodları üretirken kurumsal kimliği korumanı sağlar. Tasarımlar her zaman resmi, akademik, temiz ve modern olmalıdır.
+Design a professional, calm administrative web app for Selçuk University. All copy is in Turkish. Build it on Bootstrap 5 with a balanced, information-dense layout. Don't add helper text, decorative icons, illustrations, gradients, shadows or animations.
 
-## 🎨 Renk Paleti
+## Typography
+- Montserrat, weights 400–700. Base size 14px, line-height 1.6.
+- Page h1 24px/700. Section h2 16px/700. Both use the heading color `#0d2d5e`.
+- Eyebrow labels are 12px/700, uppercase, letter-spacing .06em, color `#8a6500`.
 
-*   **Ana Kurumsal Renk (Selçuk Laciverti):** `#003366` (Header, Navbar, birincil butonlar ve vurgularda kullanılır)
-*   **İkincil / Vurgu Rengi (Açık Mavi):** `#0088CC` veya `#0055A4` (Linkler, hover durumları, alt başlık altı çizgileri)
-*   **Arka Plan Rengi:** `#F8F9FA` (Genel sayfa zemin rengi, kartların öne çıkmasını sağlar)
-*   **Yüzey (Card) Rengi:** `#FFFFFF` (Beyaz - İçeriklerin bulunduğu kartların arka planı)
-*   **Birincil Metin Rengi:** `#333333` (Okunabilirlik için tam siyah yerine koyu gri)
-*   **İkincil Metin Rengi:** `#666666` (Açıklamalar, tarih bilgileri, pasif yazılar)
+## Colors
+- Navy (sidebar) `#153165`, darkest `#0a1628`
+- Primary blue `#1c458b`, hover `#0d2d5e`
+- Accent yellow `#ffc90d`. Use it sparingly, only for active and current states.
+- Text: ink `#1e293b`, body `#334155`, muted `#64748b`
+- Lines `#e2e8f0`, soft surface `#f5f8fc`, app background `#f3f6fb`
 
-## 🔤 Tipografi (Yazı Tipleri)
+## Status badges (pill, 12px/600)
+| Tone | Background / text |
+|---|---|
+| Neutral | `#eef2f7` / `#52637a` |
+| Waiting | `#fff4d1` / `#7d5d00` |
+| Warning | `#ffecdf` / `#a2521b` |
+| Success | `#e3f4ea` / `#1f6f4c` |
+| Stopped | `#fbe7e7` / `#a23d3d` |
+| Info | `#e5edfa` / `#1c458b` |
+                                                                                                    ## Layout
+- **Sidebar**: 248px wide, navy, sticky. The white logo sits at the top with a 2px yellow divider under it. Nav links are 13px/500 in `#c9d3ea`. The active link gets a yellow tint background (`rgba(255,201,13,.12)`), yellow text and a 3px yellow inset bar on the left. At the bottom, show a yellow circular avatar, the user's d logout icon button.
+- **Top bar**: 56px tall, white, with a bottom border. It holds a breadcrumb or unit name on the left and today's date in muted text on the right.
+- **Content**: max width 1640px, 22–28px padding. A heading row has the h1 on the left and the main action on the right.
+- **Mobile** (below 760px): the sidebar becomes an off-canvas drawer opened by a hamburger button, and tables collapse into stacked, labeled rows.                                                    ## Components
+- **Panels**: white, 1px `#e2e8f0` border, 10px radius, 20px padding, 18px gap between panels. Use one panel per section and never nes
+- **Buttons**: 8px radius, 13px/600, 10×18px padding. Primary is filled blue. Secondary is white
+with a thin border. Small buttons a
+- **Tables**: 13px text. The header row uses a `#f5f8fc` background with 12px/600 text in `#475569`. In each cell, show bold primary text with a small muted line under it. Put a single action in the rightmost column.
+- **Step bar**: a row of small rouned dot.
+  - Done: green (`#effaf3`, dot `#1f8a5c`) with a tick.
+  - Current: pale yellow (`#fffaeb`, dot `#ffc90d`).
+  - Stopped: red (`#fdf1f1`, dot `#
+  - Waiting: muted grey.
+- **Timeline** (activity history): a 2px `#dce5f2` line on the left, with small dots that have a white fill and a blue ring.
+- **Dialog**: centered, max 460px w navy backdrop.
+- **Focus**: a 3px `#0d2d5e` outline. On navy backgrounds, use a yellow outline instead.
 
-*   **Ana Font Ailesi:** `Inter`, `Roboto`, veya `Open Sans` (Eğer hiçbiri yoksa `sans-serif`).
-*   **Başlıklar (H1, H2, H3 vb.):** Yazı kalınlığı `Bold (700)` veya `Semi-bold (600)`. Başlık rengi genellikle ana kurumsal renk olan `#003366` olmalıdır.
-*   **Gövde Metni (Body):** Boyut `16px` (Tailwind: `text-base`), satır yüksekliği `1.5` veya `1.6` (`leading-relaxed`), ağırlık `Regular (400)`.
-
-## 📐 Düzen ve Boşluklar (Layout & Spacing)
-
-*   **Hizalama:** Sayfa içerikleri ortalanmış bir konteyner içinde olmalıdır. Maksimum genişlik `1200px` (Tailwind: `max-w-7xl mx-auto`).
-*   **Köşe Yuvarlama (Border Radius):** Akademik ve resmi bir duruş için abartılı yuvarlamalardan kaçının. Kartlar ve butonlar için `4px` ile `8px` arası (Tailwind: `rounded` veya `rounded-md`) kullanın.
-*   **Gölgelendirme (Shadows):** Kart yapılarını sayfadan ayırmak için çok hafif ve yumuşak gölgeler kullanın (Tailwind: `shadow-sm` veya `shadow`). Keskin ve koyu gölgelerden kaçının.
-
-## 🖼 UI Bileşenleri Kuralları
-
-*   **Navbar (Üst Menü):** Arka plan rengi `#003366`, içerisindeki yazılar ve linkler `white` (`#FFFFFF`) olmalıdır.
-*   **Butonlar:**
-    *   *Birincil Buton:* `bg-[#003366] text-white hover:bg-[#002244] transition-colors`
-    *   *İkincil Buton:* `border border-[#003366] text-[#003366] hover:bg-[#F0F8FF] transition-colors`
-*   **Tablolar (Data Tables):** Tablo başlıkları (th) belirgin bir gri arka plana (örn: `#F1F5F9`) sahip olmalı, tablo satırları zebra desenli (bir beyaz, bir çok açık gri) olmalıdır.
-
-## 📝 Kullanım Alanı
-Kullanıcı senden "Uygulamanın ekranını tasarla", "Frontend kodunu yaz", "Arayüz oluştur" dediği anda, tasarıma karar verirken doğrudan bu dokümandaki renkleri, font kurallarını ve Tailwind CSS sınıflarını kullan.
+## Login
+A split screen. The left side is a navy panel with the university seal and the app name. The right side is a centered white login card.

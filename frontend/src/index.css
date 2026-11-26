@@ -6,11 +6,171 @@
   body {
     background-color: #F8F9FA;
     color: #333333;
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
+  /* Başlık Kuralları: Bold 700 veya Semi-bold 600, Renk #003366 */
   h1, h2, h3, h4, h5, h6 {
     color: #003366;
     font-weight: 700;
+  }
+}
+
+@layer components {
+  /* Kurumsal Butonlar (.agents/skills/design/SKILL.md kuralları) */
+  .selcuk-btn-primary {
+    @apply bg-[#003366] text-white hover:bg-[#002244] transition-colors rounded font-semibold;
+  }
+
+  .selcuk-btn-secondary {
+    @apply border border-[#003366] text-[#003366] hover:bg-[#F0F8FF] transition-colors rounded font-semibold;
+  }
+
+  /* Kurumsal Kart Yüzeyi */
+  .selcuk-card {
+    @apply bg-white rounded-md border border-slate-200 shadow-sm;
+  }
+
+  /* Alt Başlık Çizgisi: İkincil / Vurgu Rengi #0088CC */
+  .selcuk-subheading-line {
+    @apply border-b-2 border-[#0088CC] pb-2;
+  }
+
+  /* Tablo Başlığı */
+  .selcuk-th {
+    @apply bg-[#F1F5F9] text-[#003366] font-semibold uppercase tracking-wider text-xs py-3.5 px-6 border-b border-slate-200;
+  }
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+.login-shell {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.login-page {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.login-main {
+  height: calc(100vh - 78px);
+  height: calc(100dvh - 78px);
+}
+
+.login-brand-panel {
+  isolation: isolate;
+}
+
+.login-wave {
+  position: absolute;
+  z-index: 0;
+  bottom: -1px;
+  left: -10%;
+  width: 120%;
+  height: 110px;
+  pointer-events: none;
+  animation: login-wave-drift 8s ease-in-out infinite alternate;
+}
+
+.login-wave-back {
+  height: 124px;
+  animation-duration: 10s;
+}
+
+.login-wave-front {
+  animation-delay: -2s;
+}
+
+@keyframes login-wave-drift {
+  from {
+    transform: translate3d(-1.5%, 2px, 0);
+  }
+  to {
+    transform: translate3d(1.5%, -3px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-wave {
+    animation: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .login-main {
+    height: 100vh;
+    height: 100dvh;
+  }
+}
+
+@media (max-height: 700px) {
+  .login-main {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .login-card {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .login-card-header,
+  .login-type-switch {
+    margin-bottom: 0.5rem;
+  }
+
+  .login-form {
+    gap: 0.5rem;
+  }
+
+  .login-quick-section {
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+  }
+
+  .login-quick-detail {
+    display: none;
+  }
+}
+
+/* Print optimizations for the student form */
+@media print {
+  header, footer, .no-print, button {
+    display: none !important;
+  }
+  body {
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+    font-size: 12pt !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .max-w-7xl, .max-w-5xl {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
 }
