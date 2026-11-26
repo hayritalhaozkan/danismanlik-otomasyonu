@@ -2881,7 +2881,7 @@ function StudentPortal({ activePortalTab, setActivePortalTab, onAcademicUnitChan
           <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-6">
             <div className="flex items-center gap-3">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FFF1B8] text-[#6B5300]">
-                <Icons.User className="h-5 w-5" />
+                <Icons.Building className="h-5 w-5" />
               </span>
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8A6B00]">
