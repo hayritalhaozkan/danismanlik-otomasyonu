@@ -122,28 +122,50 @@
   position: absolute;
   z-index: 0;
   bottom: -1px;
-  left: -10%;
-  width: 120%;
+  left: 0;
+  width: 200%;
   height: 110px;
   pointer-events: none;
-  animation: login-wave-drift 8s ease-in-out infinite alternate;
+  animation: login-wave-flow 18s linear infinite;
 }
 
 .login-wave-back {
   height: 124px;
-  animation-duration: 10s;
+  animation-duration: 22s;
 }
 
 .login-wave-front {
-  animation-delay: -2s;
+  animation-delay: -8s;
+  animation-duration: 16s;
 }
 
-@keyframes login-wave-drift {
-  from {
-    transform: translate3d(-1.5%, 2px, 0);
+@keyframes login-wave-flow {
+  0% {
+    transform: translate3d(0, 0, 0);
   }
-  to {
-    transform: translate3d(1.5%, -3px, 0);
+  12.5% {
+    transform: translate3d(-6.25%, -3px, 0);
+  }
+  25% {
+    transform: translate3d(-12.5%, -4px, 0);
+  }
+  37.5% {
+    transform: translate3d(-18.75%, -3px, 0);
+  }
+  50% {
+    transform: translate3d(-25%, 0, 0);
+  }
+  62.5% {
+    transform: translate3d(-31.25%, 3px, 0);
+  }
+  75% {
+    transform: translate3d(-37.5%, 4px, 0);
+  }
+  87.5% {
+    transform: translate3d(-43.75%, 3px, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
   }
 }
 

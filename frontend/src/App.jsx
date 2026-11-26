@@ -184,11 +184,11 @@ function LoginPage() {
           </h1>
         </div>
 
-        <svg className="login-wave login-wave-back hidden lg:block" viewBox="0 0 1440 180" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 94C190 42 310 38 480 78C680 125 816 139 1010 94C1192 52 1318 52 1440 82V180H0V94Z" fill="#cbd6e8" />
+        <svg className="login-wave login-wave-back hidden lg:block" viewBox="0 0 2880 180" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 94C240 42 480 42 720 94C960 146 1200 146 1440 94C1680 42 1920 42 2160 94C2400 146 2640 146 2880 94V180H0V94Z" fill="#cbd6e8" />
         </svg>
-        <svg className="login-wave login-wave-front hidden lg:block" viewBox="0 0 1440 180" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 126C188 82 330 78 500 108C690 143 836 150 1028 112C1200 78 1328 78 1440 102V180H0V126Z" fill="#fff" />
+        <svg className="login-wave login-wave-front hidden lg:block" viewBox="0 0 2880 180" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 126C240 90 480 90 720 126C960 162 1200 162 1440 126C1680 90 1920 90 2160 126C2400 162 2640 162 2880 126V180H0V126Z" fill="#fff" />
         </svg>
       </aside>
 
@@ -1683,7 +1683,9 @@ function StudentPortal() {
               )}
               {formData?.danisman?.eposta && (
                 <a
-                  href={`mailto:${formData.danisman.eposta}`}
+                  href={createZimbraComposeUrl([formData.danisman.eposta])}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-medium text-slate-600 transition-colors hover:border-[#F2C94C] hover:text-[#003366] sm:max-w-[260px]"
                 >
                   <Icons.Mail className="h-4 w-4 shrink-0 text-[#8A6B00]" />
