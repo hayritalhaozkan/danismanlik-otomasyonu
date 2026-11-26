@@ -63,6 +63,41 @@
   background: #94A3B8;
 }
 
+.advisor-modal-backdrop {
+  animation: advisor-modal-fade-in 180ms ease-out both;
+}
+
+.advisor-modal-panel {
+  animation: advisor-modal-enter 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes advisor-modal-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes advisor-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .advisor-modal-backdrop,
+  .advisor-modal-panel {
+    animation: none;
+  }
+}
+
 .login-shell {
   height: 100vh;
   height: 100dvh;
@@ -155,22 +190,226 @@
   }
 }
 
-/* Print optimizations for the student form */
+/* Print-only document matching the official student information form */
+.student-print-document {
+  display: none;
+}
+
+@page student-form {
+  size: A4 portrait;
+  margin: 0;
+}
+
 @media print {
   header, footer, .no-print, button {
     display: none !important;
   }
+
   body {
     background-color: #FFFFFF !important;
     color: #000000 !important;
     font-size: 12pt !important;
   }
-  .print-only {
-    display: block !important;
-  }
+
   .max-w-7xl, .max-w-5xl {
     max-width: 100% !important;
     padding: 0 !important;
     margin: 0 !important;
+  }
+
+  body.student-form-printing {
+    margin: 0 !important;
+    background: #FFFFFF !important;
+  }
+
+  body.student-form-printing #root > div {
+    display: block !important;
+    min-height: 0 !important;
+  }
+
+  body.student-form-printing #root > div > header,
+  body.student-form-printing #root > div > footer {
+    display: none !important;
+  }
+
+  body.student-form-printing #root > div > main {
+    display: block !important;
+    min-height: 0 !important;
+  }
+
+  body.student-form-printing .student-portal-container {
+    display: block !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.student-form-printing .student-portal-container > :not(.student-print-document) {
+    display: none !important;
+  }
+
+  body.student-form-printing #root .student-print-document {
+    display: block !important;
+    position: relative !important;
+    width: 210mm !important;
+    height: auto !important;
+    max-height: none !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+    padding: 5mm 9mm !important;
+    background: #FFFFFF !important;
+    color: #111111 !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 6.4pt !important;
+    line-height: 1.12 !important;
+    page: student-form;
+  }
+
+  body.student-form-printing .student-print-header {
+    display: grid !important;
+    grid-template-columns: 19mm 1fr 49mm;
+    align-items: center;
+    gap: 2mm;
+    height: 22mm;
+    margin-bottom: 1.2mm;
+    border: 0.25mm solid #777777;
+    padding: 1.5mm 2mm;
+    text-align: center;
+  }
+
+  .student-print-header img {
+    width: 18mm;
+    height: 18mm;
+    object-fit: contain;
+  }
+
+  .student-print-institution {
+    display: flex;
+    flex-direction: column;
+    font-size: 8pt;
+    line-height: 1.15;
+  }
+
+  .student-print-meta {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 5.6pt;
+  }
+
+  .student-print-meta th,
+  .student-print-meta td {
+    border: 0.2mm solid #888888;
+    padding: 0.7mm 1mm;
+  }
+
+  .student-print-meta th {
+    width: 58%;
+    font-weight: 400;
+  }
+
+  .student-print-title {
+    display: grid;
+    grid-template-columns: 1fr 20mm 1fr;
+    min-height: 7mm;
+    margin-bottom: 1.5mm;
+    border: 0.25mm solid #777777;
+    text-align: center;
+    align-items: center;
+  }
+
+  .student-print-title > * + * {
+    border-left: 0.25mm solid #777777;
+    padding: 1mm;
+  }
+
+  .student-print-table {
+    width: 100%;
+    margin: 0 0 1.4mm;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 6.5pt;
+    line-height: 1.1;
+  }
+
+  .student-print-table th,
+  .student-print-table td {
+    border: 0.2mm solid #888888;
+    padding: 1.1mm 1mm;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+  }
+
+  .student-print-table th {
+    font-weight: 400;
+    text-align: left;
+  }
+
+  .student-print-main .print-label-col {
+    width: 20%;
+  }
+
+  .student-print-main .print-value-col {
+    width: 21%;
+  }
+
+  .student-print-main .print-photo-col {
+    width: 17%;
+  }
+
+  .student-print-photo {
+    text-align: center;
+    vertical-align: middle !important;
+  }
+
+  .student-print-parents .print-parent-section-col {
+    width: 12%;
+  }
+
+  .student-print-parents .print-parent-label-col {
+    width: 21%;
+  }
+
+  .student-print-parents .print-parent-value-col {
+    width: 23%;
+  }
+
+  .student-print-parent-side {
+    text-align: center;
+    vertical-align: middle !important;
+  }
+
+  .student-print-family > tbody > tr:nth-child(n + 6) td:first-of-type {
+    text-align: right;
+  }
+
+  .student-print-support th,
+  .student-print-support td {
+    width: 33.333%;
+    text-align: center;
+  }
+
+  .student-print-declaration {
+    display: grid;
+    grid-template-columns: 1fr 34mm;
+    min-height: 11mm;
+    border: 0.25mm solid #777777;
+    align-items: stretch;
+    line-height: 1.2;
+  }
+
+  .student-print-declaration span {
+    display: flex;
+    align-items: center;
+    padding: 1.5mm;
+  }
+
+  .student-print-declaration strong {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    border-left: 0.25mm solid #777777;
+    padding: 1mm;
+    font-weight: 400;
   }
 }
