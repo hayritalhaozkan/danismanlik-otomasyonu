@@ -2,7 +2,9 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
+const swaggerUi = require('swagger-ui-express');
 const { Pool } = require('pg');
+const openapiSpec = require('./openapi.json');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -113,6 +115,131 @@ async function ensureDatabaseTables() {
       ALTER TABLE ogrenciler ADD COLUMN IF NOT EXISTS calisma_gelir_miktari NUMERIC(10, 2) DEFAULT 0;
     `);
 
+    await pool.query(
+      `UPDATE danismanlar AS legacy
+       SET eposta = $1
+       WHERE legacy.eposta = $2
+         AND NOT EXISTS (SELECT 1 FROM danismanlar existing WHERE existing.eposta = $1)`,
+      ['zeynep.arslan@selcuk.edu.tr', 'zeynep.arslan.demo@selcuk.edu.tr']
+    );
+    await pool.query(
+      `UPDATE kullanicilar AS legacy
+       SET kullanici_adi = $1
+       WHERE legacy.kullanici_adi = $2
+         AND NOT EXISTS (SELECT 1 FROM kullanicilar existing WHERE existing.kullanici_adi = $1)`,
+      ['zeynep.arslan@selcuk.edu.tr', 'zeynep.arslan.demo@selcuk.edu.tr']
+    );
+
+    const facultyResult = await pool.query(
+      `INSERT INTO fakulteler (ad, kod, dekan_ad)
+       VALUES ('Edebiyat Fakültesi', 'EDEB', 'Prof. Dr. Örnek Dekan')
+       ON CONFLICT (kod) DO UPDATE SET
+         ad = EXCLUDED.ad,
+         dekan_ad = EXCLUDED.dekan_ad
+       RETURNING id`
+    );
+    const facultyId = facultyResult.rows[0].id;
+
+    const departmentResult = await pool.query(
+      `INSERT INTO bolumler (fakulte_id, ad, kod, bolum_baskani)
+       VALUES ($1, 'Türk Dili ve Edebiyatı', 'TDE', 'Prof. Dr. Örnek Bölüm Başkanı')
+       ON CONFLICT (kod) DO UPDATE SET
+         fakulte_id = EXCLUDED.fakulte_id,
+         ad = EXCLUDED.ad,
+         bolum_baskani = EXCLUDED.bolum_baskani
+       RETURNING id`,
+      [facultyId]
+    );
+    const departmentId = departmentResult.rows[0].id;
+
+    const advisorResult = await pool.query(
+      `INSERT INTO danismanlar (bolum_id, unvan, ad_soyad, eposta, telefon, oda_no)
+       VALUES ($1, 'Dr. Öğr. Üyesi', 'Zeynep Arslan', 'zeynep.arslan@selcuk.edu.tr', '+90 332 223 4400', 'E-108')
+       ON CONFLICT (eposta) DO UPDATE SET
+         bolum_id = EXCLUDED.bolum_id,
+         unvan = EXCLUDED.unvan,
+         ad_soyad = EXCLUDED.ad_soyad,
+         telefon = EXCLUDED.telefon,
+         oda_no = EXCLUDED.oda_no
+       RETURNING id`,
+      [departmentId]
+    );
+    const advisorId = advisorResult.rows[0].id;
+
+    const demoStudents = [
+      { number: '223401001', name: 'Deniz Yıldız', nationalId: '90000000001', grade: 1, email: 'ogrenci4.demo@ogr.selcuk.edu.tr' },
+      { number: '223401002', name: 'Ece Aydın', nationalId: '90000000002', grade: 2, email: 'ogrenci5.demo@ogr.selcuk.edu.tr' },
+      { number: '223401003', name: 'Mert Şahin', nationalId: '90000000003', grade: 3, email: 'ogrenci6.demo@ogr.selcuk.edu.tr' }
+    ];
+    const studentResult = await pool.query(
+      `INSERT INTO ogrenciler (danisman_id, ogrenci_no, ad_soyad, tc_kimlik, sinif, eposta)
+       VALUES
+         ($1, $2, $3, $4, $5, $6),
+         ($7, $8, $9, $10, $11, $12),
+         ($13, $14, $15, $16, $17, $18)
+       ON CONFLICT (ogrenci_no) DO UPDATE SET
+         danisman_id = EXCLUDED.danisman_id,
+         ad_soyad = EXCLUDED.ad_soyad,
+         tc_kimlik = EXCLUDED.tc_kimlik,
+         sinif = EXCLUDED.sinif,
+         eposta = EXCLUDED.eposta
+       RETURNING id, ogrenci_no`,
+      demoStudents.flatMap((student) => [
+        advisorId,
+        student.number,
+        student.name,
+        student.nationalId,
+        student.grade,
+        student.email
+      ])
+    );
+    const studentIds = new Map(
+      studentResult.rows.map((student) => [student.ogrenci_no, student.id])
+    );
+    const demoAccounts = [
+      ['zeynep.arslan@selcuk.edu.tr', 'DANISMAN', advisorId],
+      ...demoStudents.map((student) => [
+        student.number,
+        'OGRENCI',
+        studentIds.get(student.number)
+      ])
+    ];
+    await pool.query(
+      `INSERT INTO kullanicilar (kullanici_adi, sifre, rol, referans_id)
+       VALUES
+         ($1, 'selcuk123', $2, $3),
+         ($4, 'selcuk123', $5, $6),
+         ($7, 'selcuk123', $8, $9),
+         ($10, 'selcuk123', $11, $12)
+       ON CONFLICT (kullanici_adi) DO UPDATE SET
+         sifre = EXCLUDED.sifre,
+         rol = EXCLUDED.rol,
+         referans_id = EXCLUDED.referans_id,
+         aktif = TRUE`,
+      demoAccounts.flat()
+    );
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS duyurular (
+        id SERIAL PRIMARY KEY,
+        danisman_id INT NOT NULL REFERENCES danismanlar(id) ON DELETE CASCADE,
+        baslik VARCHAR(160) NOT NULL,
+        icerik TEXT NOT NULL,
+        olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS duyuru_alicilari (
+        duyuru_id INT NOT NULL REFERENCES duyurular(id) ON DELETE CASCADE,
+        ogrenci_id INT NOT NULL REFERENCES ogrenciler(id) ON DELETE CASCADE,
+        PRIMARY KEY (duyuru_id, ogrenci_id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_duyuru_alicilari_ogrenci
+        ON duyuru_alicilari(ogrenci_id, duyuru_id);
+      CREATE INDEX IF NOT EXISTS idx_duyurular_danisman
+        ON duyurular(danisman_id, olusturulma_tarihi DESC);
+    `);
+
     console.log('[DB]: Kullanıcılar ve TF-ÖİŞL-13 Form şeması başarıyla doğrulandı.');
   } catch (err) {
     console.error('[DB Tablo Doğrulama Hatası]:', err.message);
@@ -131,6 +258,11 @@ app.use(cors({
 }));
 
 app.use(express.json());
+
+app.get('/api-docs/openapi.json', (req, res) => {
+  res.json(openapiSpec);
+});
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
 
 app.use((req, res, next) => {
   console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl}`);
@@ -349,6 +481,115 @@ app.get('/api/v1/advisors/me/students', authenticateToken, async (req, res, next
   }
 });
 
+app.post('/api/v1/advisors/me/announcements', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'DANISMAN') {
+    return res.status(403).json({
+      success: false,
+      error: 'Duyuru oluşturma yetkisi yalnızca Akademik Danışmanlardadır.'
+    });
+  }
+
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  const body = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
+  const { sendToAll, studentIds } = req.body || {};
+
+  if (!title || title.length > 160 || !body || body.length > 5000) {
+    return res.status(400).json({
+      success: false,
+      error: 'Başlık 1-160, duyuru metni 1-5000 karakter arasında olmalıdır.'
+    });
+  }
+
+  if (typeof sendToAll !== 'boolean') {
+    return res.status(400).json({
+      success: false,
+      error: 'Duyurunun tüm öğrencilere mi gönderileceği belirtilmelidir.'
+    });
+  }
+
+  let selectedIds = [];
+  if (!sendToAll) {
+    if (
+      !Array.isArray(studentIds) ||
+      studentIds.length === 0 ||
+      !studentIds.every((id) => Number.isInteger(id) && id > 0)
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: 'Seçilen öğrenci listesi boş veya geçersiz.'
+      });
+    }
+    selectedIds = [...new Set(studentIds)];
+  }
+
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+
+    let recipientIds;
+    if (sendToAll) {
+      const studentsRes = await client.query(
+        'SELECT id FROM ogrenciler WHERE danisman_id = $1',
+        [req.user.referans_id]
+      );
+      recipientIds = studentsRes.rows.map((student) => student.id);
+    } else {
+      const studentsRes = await client.query(
+        'SELECT id FROM ogrenciler WHERE danisman_id = $1 AND id = ANY($2::int[])',
+        [req.user.referans_id, selectedIds]
+      );
+      recipientIds = studentsRes.rows.map((student) => student.id);
+      if (recipientIds.length !== selectedIds.length) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({
+          success: false,
+          error: 'Bir veya daha fazla öğrenci bu danışmana bağlı değil.'
+        });
+      }
+    }
+
+    if (recipientIds.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        success: false,
+        error: 'Duyuru gönderilecek öğrenci bulunamadı.'
+      });
+    }
+
+    const announcementRes = await client.query(
+      `INSERT INTO duyurular (danisman_id, baslik, icerik)
+       VALUES ($1, $2, $3)
+       RETURNING id, baslik, icerik, olusturulma_tarihi`,
+      [req.user.referans_id, title, body]
+    );
+    const announcement = announcementRes.rows[0];
+
+    await client.query(
+      `INSERT INTO duyuru_alicilari (duyuru_id, ogrenci_id)
+       SELECT $1, unnest($2::int[])`,
+      [announcement.id, recipientIds]
+    );
+    await client.query('COMMIT');
+
+    return res.status(201).json({
+      success: true,
+      data: { ...announcement, alici_sayisi: recipientIds.length }
+    });
+  } catch (error) {
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        return next(rollbackError);
+      }
+    }
+    return next(error);
+  } finally {
+    client?.release();
+  }
+});
+
 // ==============================================================================
 // 4. ÖĞRENCİ BİLGİ FORMU (TF-ÖİŞL-13) ROTLARI
 // ==============================================================================
@@ -397,6 +638,32 @@ app.get('/api/v1/students/me', authenticateToken, async (req, res, next) => {
     }
 
     return res.status(200).json({ success: true, data: studentRes.rows[0] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/v1/students/me/announcements', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'OGRENCI') {
+    return res.status(403).json({
+      success: false,
+      error: 'Bu uç noktaya yalnızca öğrenciler erişebilir.'
+    });
+  }
+
+  try {
+    const announcementsRes = await pool.query(
+      `SELECT d.id, d.baslik, d.icerik, d.olusturulma_tarihi,
+              a.ad_soyad AS danisman_ad_soyad
+       FROM duyuru_alicilari da
+       INNER JOIN duyurular d ON d.id = da.duyuru_id
+       INNER JOIN danismanlar a ON a.id = d.danisman_id
+       WHERE da.ogrenci_id = $1
+       ORDER BY d.olusturulma_tarihi DESC, d.id DESC`,
+      [req.user.referans_id]
+    );
+
+    return res.status(200).json({ success: true, data: announcementsRes.rows });
   } catch (error) {
     next(error);
   }
@@ -595,6 +862,7 @@ if (require.main === module) {
     console.log(` Selçuk Danışmanlık API Servisi Aktif!              `);
     console.log(` Port        : ${PORT}                             `);
     console.log(` URL         : http://localhost:${PORT}             `);
+    console.log(` Swagger     : http://localhost:${PORT}/api-docs/    `);
     console.log(` Form API    : http://localhost:${PORT}/api/v1/students/me/form`);
     console.log(`====================================================`);
   });

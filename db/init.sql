@@ -151,13 +151,19 @@ CREATE INDEX idx_kullanicilar_kullanici_adi ON kullanicilar(kullanici_adi);
 -- ==============================================================================
 
 INSERT INTO fakulteler (id, ad, kod, dekan_ad) 
-VALUES (1, 'Teknoloji Fakültesi', 'TEKF', 'Prof. Dr. Şakir Taşdemir');
+VALUES
+    (1, 'Teknoloji Fakültesi', 'TEKF', 'Prof. Dr. Şakir Taşdemir'),
+    (2, 'Edebiyat Fakültesi', 'EDEB', 'Prof. Dr. Örnek Dekan');
 
 INSERT INTO bolumler (id, fakulte_id, ad, kod, bolum_baskani) 
-VALUES (1, 1, 'Bilgisayar Mühendisliği', 'CENG', 'Prof. Dr. Fatih Başçiftçi');
+VALUES
+    (1, 1, 'Bilgisayar Mühendisliği', 'CENG', 'Prof. Dr. Fatih Başçiftçi'),
+    (2, 2, 'Türk Dili ve Edebiyatı', 'TDE', 'Prof. Dr. Örnek Bölüm Başkanı');
 
-INSERT INTO danismanlar (id, bolum_id, unvan, ad_soyad, eposta, telefon, oda_no) 
-VALUES (1, 1, 'Dr. Öğr. Üyesi', 'Ahmet Yılmaz', 'ayilmaz@selcuk.edu.tr', '+90 332 223 3344', 'D-204');
+INSERT INTO danismanlar (id, bolum_id, unvan, ad_soyad, eposta, telefon, oda_no)
+VALUES
+    (1, 1, 'Dr. Öğr. Üyesi', 'Ahmet Yılmaz', 'ayilmaz@selcuk.edu.tr', '+90 332 223 3344', 'D-204'),
+    (2, 2, 'Dr. Öğr. Üyesi', 'Zeynep Arslan', 'zeynep.arslan@selcuk.edu.tr', '+90 332 223 4400', 'E-108');
 
 -- 3 Öğrenci Ekle (Form alanları doldurulmuş olarak)
 INSERT INTO ogrenciler (
@@ -201,13 +207,24 @@ INSERT INTO ogrenciler (
     'HAYIR', 0, 'EVET', 2000, 'EVET', 12000
 );
 
+-- Farklı fakülte ve bölüm için örnek danışman öğrencileri
+INSERT INTO ogrenciler (id, danisman_id, ogrenci_no, ad_soyad, tc_kimlik, sinif, eposta)
+VALUES
+    (4, 2, '223401001', 'Deniz Yıldız', '90000000001', 1, 'ogrenci4.demo@ogr.selcuk.edu.tr'),
+    (5, 2, '223401002', 'Ece Aydın', '90000000002', 2, 'ogrenci5.demo@ogr.selcuk.edu.tr'),
+    (6, 2, '223401003', 'Mert Şahin', '90000000003', 3, 'ogrenci6.demo@ogr.selcuk.edu.tr');
+
 -- Mock Auth Hesapları
 INSERT INTO kullanicilar (kullanici_adi, sifre, rol, referans_id)
 VALUES 
 ('ayilmaz@selcuk.edu.tr', 'selcuk123', 'DANISMAN', 1),
 ('213301001', 'selcuk123', 'OGRENCI', 1),
 ('213301002', 'selcuk123', 'OGRENCI', 2),
-('213301003', 'selcuk123', 'OGRENCI', 3);
+('213301003', 'selcuk123', 'OGRENCI', 3),
+('zeynep.arslan@selcuk.edu.tr', 'selcuk123', 'DANISMAN', 2),
+('223401001', 'selcuk123', 'OGRENCI', 4),
+('223401002', 'selcuk123', 'OGRENCI', 5),
+('223401003', 'selcuk123', 'OGRENCI', 6);
 
 -- Sequence Senkronizasyonu
 SELECT setval('fakulteler_id_seq', (SELECT MAX(id) FROM fakulteler));

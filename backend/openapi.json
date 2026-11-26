@@ -1,0 +1,586 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Selçuk Üniversitesi Öğrenci Danışmanlık API",
+    "description": "Öğrenci danışmanlık otomasyonu için REST API. Kimlik doğrulamalı uç noktalar JWT Bearer token kullanır.",
+    "version": "1.0.0",
+    "contact": {
+      "name": "Selçuk Üniversitesi Bilgisayar Mühendisliği"
+    }
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Mevcut API sunucusu"
+    }
+  ],
+  "tags": [
+    { "name": "Sağlık", "description": "Servis ve veritabanı durumu" },
+    { "name": "Kimlik doğrulama", "description": "Oturum açma ve geçerli kullanıcı" },
+    { "name": "Danışman", "description": "Danışman öğrenci listesi ve duyuru işlemleri" },
+    { "name": "Öğrenci", "description": "Öğrenci bilgileri, formu ve duyuruları" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Sağlık"],
+        "summary": "Servis ve veritabanı durumunu kontrol et",
+        "responses": {
+          "200": {
+            "description": "Servis ve veritabanı erişilebilir",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+              }
+            }
+          },
+          "503": {
+            "description": "Veritabanına erişilemiyor",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": ["Kimlik doğrulama"],
+        "summary": "Kullanıcı girişi yap",
+        "description": "Kullanıcı adı ve şifreyi doğrular, 8 saat geçerli JWT döndürür.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/LoginRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Giriş başarılı",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/LoginResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": {
+            "description": "Hesap askıya alınmış",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": ["Kimlik doğrulama"],
+        "summary": "Oturum açmış kullanıcıyı getir",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "JWT içindeki kullanıcı bilgileri",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CurrentUserResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/advisors/me/students": {
+      "get": {
+        "tags": ["Danışman"],
+        "summary": "Danışmanın öğrencilerini ve bölüm bilgisini getir",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Danışman, bölüm ve bağlı öğrenciler",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdvisorStudentsResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/advisors/me/announcements": {
+      "post": {
+        "tags": ["Danışman"],
+        "summary": "Öğrencilere duyuru gönder",
+        "description": "Yalnızca danışman rolü kullanabilir. sendToAll false olduğunda studentIds boş olmayan, pozitif tam sayılardan oluşmalıdır; seçilen tüm öğrenciler danışmana bağlı olmalıdır.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateAnnouncementRequest" },
+              "examples": {
+                "allStudents": {
+                  "summary": "Tüm danışman öğrencilerine",
+                  "value": {
+                    "title": "Danışmanlık toplantısı",
+                    "body": "Toplantı 3 Aralık saat 14.00'te yapılacaktır.",
+                    "sendToAll": true
+                  }
+                },
+                "selectedStudents": {
+                  "summary": "Seçili öğrencilere",
+                  "value": {
+                    "title": "Bilgilendirme",
+                    "body": "Lütfen danışmanlık ofisine uğrayın.",
+                    "sendToAll": false,
+                    "studentIds": [1, 2]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Duyuru oluşturuldu ve alıcılara kaydedildi",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CreatedAnnouncementResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/students/me": {
+      "get": {
+        "tags": ["Öğrenci"],
+        "summary": "Giriş yapmış öğrencinin bilgi formunu getir",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Öğrenci kaydı, danışman ve akademik bölüm bilgileri",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudentResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/students/me/announcements": {
+      "get": {
+        "tags": ["Öğrenci"],
+        "summary": "Öğrenciye gönderilen duyuruları getir",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Duyurular, en yeniden eskiye sıralı",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudentAnnouncementsResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/students/me/form": {
+      "put": {
+        "tags": ["Öğrenci"],
+        "summary": "Öğrenci bilgi formunu güncelle",
+        "description": "Yalnızca öğrenci rolü kullanabilir. İstek gövdesinde gönderilen izinli alanlar güncellenir; ÖBS kaynaklı alanlar (ör. ad_soyad, tc_kimlik, ogrenci_no, sinif) değiştirilemez. Gönderilmeyen alanlar korunur.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudentFormUpdate" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Form kaydedildi",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudentResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/students/me/contact": {
+      "put": {
+        "tags": ["Öğrenci"],
+        "summary": "Öğrenci iletişim bilgilerini güncelle (geriye dönük uyumluluk)",
+        "description": "Eski istemcilerle uyumluluk için korunmuştur. telefon alanı cep_tel_no olarak eşlenir ve form güncelleme uç noktasının yetkilendirmesi uygulanır.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ContactUpdate" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "İletişim bilgileri kaydedildi",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudentResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/students/{ogrenci_no}": {
+      "get": {
+        "tags": ["Öğrenci"],
+        "summary": "Öğrenciyi numarasına göre getir",
+        "description": "Uç nokta mevcut uygulamada kimlik doğrulaması istemez.",
+        "parameters": [
+          {
+            "name": "ogrenci_no",
+            "in": "path",
+            "required": true,
+            "description": "Öğrenci numarası",
+            "schema": { "type": "string" },
+            "example": "213301001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Öğrenci formu, danışman ve bölüm bilgileri",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudentResponse" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "POST /api/v1/auth/login yanıtındaki token değerini girin."
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "İstek verisi geçersiz veya eksik",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "JWT token eksik veya kullanıcı bilgileri hatalı",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Token geçersiz/süresi dolmuş veya kullanıcı rolü yetersiz",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "İstenen kayıt bulunamadı",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Beklenmeyen sunucu hatası",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["success", "error"],
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "error": { "type": "string", "example": "İstek verisi geçersiz." },
+          "details": { "type": "string", "description": "Yalnızca geliştirme ortamında döner." }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "UP" },
+          "service": { "type": "string", "example": "selcuk-danismanlik-backend" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "database": { "type": "string", "example": "CONNECTED" },
+          "db_time": { "type": "string", "format": "date-time" }
+        }
+      },
+      "HealthErrorResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "DOWN" },
+          "service": { "type": "string", "example": "selcuk-danismanlik-backend" },
+          "database": { "type": "string", "example": "DISCONNECTED" },
+          "error": { "type": "string" }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["username", "password"],
+        "properties": {
+          "username": { "type": "string", "example": "213301001" },
+          "password": { "type": "string", "format": "password", "example": "your-password" }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "token": { "type": "string", "description": "8 saat geçerli JWT" },
+          "user": { "$ref": "#/components/schemas/AuthenticatedUser" }
+        }
+      },
+      "AuthenticatedUser": {
+        "type": "object",
+        "properties": {
+          "user_id": { "type": "integer" },
+          "username": { "type": "string" },
+          "rol": { "type": "string", "enum": ["DANISMAN", "OGRENCI"] },
+          "referans_id": { "type": "integer" },
+          "ad_soyad": { "type": "string" },
+          "profil": { "type": "object", "additionalProperties": true }
+        }
+      },
+      "CurrentUserResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "user": { "$ref": "#/components/schemas/AuthenticatedUser" }
+        }
+      },
+      "CreateAnnouncementRequest": {
+        "type": "object",
+        "required": ["title", "body", "sendToAll"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "body": { "type": "string", "minLength": 1, "maxLength": 5000 },
+          "sendToAll": { "type": "boolean" },
+          "studentIds": {
+            "type": "array",
+            "description": "sendToAll false olduğunda zorunludur.",
+            "minItems": 1,
+            "items": { "type": "integer", "minimum": 1 }
+          }
+        }
+      },
+      "CreatedAnnouncementResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": {
+            "allOf": [
+              { "$ref": "#/components/schemas/Announcement" },
+              {
+                "type": "object",
+                "properties": { "alici_sayisi": { "type": "integer" } }
+              }
+            ]
+          }
+        }
+      },
+      "Announcement": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "baslik": { "type": "string" },
+          "icerik": { "type": "string" },
+          "olusturulma_tarihi": { "type": "string", "format": "date-time" },
+          "danisman_ad_soyad": { "type": "string" }
+        }
+      },
+      "StudentAnnouncementsResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Announcement" }
+          }
+        }
+      },
+      "AdvisorStudentsResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": {
+            "type": "object",
+            "description": "Danışman bilgisi ve ogrenciler alanında öğrenci özetleri bulunur.",
+            "properties": {
+              "id": { "type": "integer" },
+              "unvan": { "type": "string" },
+              "ad_soyad": { "type": "string" },
+              "eposta": { "type": "string" },
+              "telefon": { "type": "string" },
+              "oda_no": { "type": "string" },
+              "bolum": { "type": "object", "additionalProperties": true },
+              "ogrenciler": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/StudentSummary" }
+              }
+            }
+          }
+        }
+      },
+      "StudentSummary": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "ogrenci_no": { "type": "string" },
+          "ad_soyad": { "type": "string" },
+          "sinif": { "type": "integer" },
+          "ogretim_turu": { "type": "string" },
+          "kan_grubu": { "type": "string" },
+          "cep_tel_no": { "type": "string" },
+          "eposta": { "type": "string" },
+          "durum": { "type": "string" }
+        }
+      },
+      "StudentFormUpdate": {
+        "type": "object",
+        "description": "Tüm alanlar isteğe bağlıdır. ÖBS kaynaklı alanlar bu uç noktada güncellenmez.",
+        "properties": {
+          "kan_grubu": { "type": "string" },
+          "cep_tel_no": { "type": "string" },
+          "eposta": { "type": "string", "format": "email" },
+          "ikamet_turu": { "type": "string" },
+          "adres": { "type": "string" },
+          "aile_adres_telefon": { "type": "string" },
+          "engel_durumu": { "type": "string" },
+          "engel_orani": { "type": "string" },
+          "engel_aciklama": { "type": "string" },
+          "kronik_hastalik_durumu": { "type": "string" },
+          "kronik_hastalik_aciklama": { "type": "string" },
+          "sehit_gazi_cocugu": { "type": "string" },
+          "yetistirme_yurdu": { "type": "string" },
+          "anne_ad_soyad": { "type": "string" },
+          "anne_tel": { "type": "string" },
+          "anne_meslek": { "type": "string" },
+          "anne_sosyal_guvence": { "type": "string" },
+          "anne_isyeri": { "type": "string" },
+          "anne_aylik_gelir": { "type": "number" },
+          "anne_ogrenim_durumu": { "type": "string" },
+          "anne_hayatta": { "type": "string" },
+          "anne_vefat_yili": { "type": "string" },
+          "baba_ad_soyad": { "type": "string" },
+          "baba_tel": { "type": "string" },
+          "baba_meslek": { "type": "string" },
+          "baba_sosyal_guvence": { "type": "string" },
+          "baba_isyeri": { "type": "string" },
+          "baba_aylik_gelir": { "type": "number" },
+          "baba_ogrenim_durumu": { "type": "string" },
+          "baba_hayatta": { "type": "string" },
+          "baba_vefat_yili": { "type": "string" },
+          "anne_baba_birlikte_mi": { "type": "string" },
+          "ailede_engelli_birey": { "type": "string" },
+          "ailede_engelli_aciklama": { "type": "string" },
+          "aile_aylik_gelir": { "type": "number" },
+          "aile_oturdugu_ev": { "type": "string" },
+          "aile_mulkleri": { "type": "string" },
+          "kardes_okul_oncesi_ilkogretim": { "type": "integer" },
+          "kardes_lise": { "type": "integer" },
+          "kardes_uni_kent_ici": { "type": "integer" },
+          "kardes_uni_kent_disi": { "type": "integer" },
+          "toplam_kardes_sayisi": { "type": "integer" },
+          "burs_aliyor_mu": { "type": "string" },
+          "burs_miktari": { "type": "number" },
+          "ogrenim_kredisi_aliyor_mu": { "type": "string" },
+          "ogrenim_kredisi_miktari": { "type": "number" },
+          "calisiyor_musunuz": { "type": "string" },
+          "calisma_gelir_miktari": { "type": "number" }
+        }
+      },
+      "ContactUpdate": {
+        "type": "object",
+        "properties": {
+          "telefon": { "type": "string", "description": "cep_tel_no alanına eşlenir." },
+          "eposta": { "type": "string", "format": "email" }
+        }
+      },
+      "StudentResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "message": { "type": "string" },
+          "data": {
+            "type": "object",
+            "description": "Öğrenci kayıt ve form alanları, danisman ve akademik_bolum nesneleriyle birlikte.",
+            "properties": {
+              "id": { "type": "integer" },
+              "ogrenci_no": { "type": "string" },
+              "ad_soyad": { "type": "string" },
+              "tc_kimlik": { "type": "string" },
+              "danisman": { "type": "object", "additionalProperties": true },
+              "akademik_bolum": { "type": "object", "additionalProperties": true }
+            },
+            "additionalProperties": true
+          }
+        }
+      }
+    }
+  }
+}

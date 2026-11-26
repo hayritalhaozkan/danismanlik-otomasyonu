@@ -305,6 +305,7 @@ function LoginPage() {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {loginType === 'personnel' && (
+                <>
                 <button
                   type="button"
                   onClick={() => handleQuickLogin('ayilmaz@selcuk.edu.tr', 'selcuk123', 'personnel')}
@@ -315,6 +316,17 @@ function LoginPage() {
                   </div>
                   <div className="login-quick-detail mt-0.5 truncate text-[11px] font-normal text-slate-500">Doç. Dr. Ahmet Yılmaz</div>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('zeynep.arslan@selcuk.edu.tr', 'selcuk123', 'personnel')}
+                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
+                >
+                  <div className="font-bold">
+                    <span>Danışman 2</span>
+                  </div>
+                  <div className="login-quick-detail mt-0.5 truncate text-[11px] font-normal text-slate-500">Dr. Öğr. Üyesi Zeynep Arslan · Edebiyat Fakültesi</div>
+                </button>
+                </>
                 )}
 
                 {loginType === 'student' && (
@@ -351,6 +363,39 @@ function LoginPage() {
                   </div>
                   <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Mehmet Çelik (4. Sınıf, İkinci Öğretim)</div>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('223401001', 'selcuk123', 'student')}
+                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
+                >
+                  <div className="font-bold">
+                    <span>Öğrenci 4</span>
+                  </div>
+                  <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Deniz Yıldız (1. Sınıf, Türk Dili ve Edebiyatı)</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('223401002', 'selcuk123', 'student')}
+                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
+                >
+                  <div className="font-bold">
+                    <span>Öğrenci 5</span>
+                  </div>
+                  <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Ece Aydın (2. Sınıf, Türk Dili ve Edebiyatı)</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('223401003', 'selcuk123', 'student')}
+                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
+                >
+                  <div className="font-bold">
+                    <span>Öğrenci 6</span>
+                  </div>
+                  <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Mert Şahin (3. Sınıf, Türk Dili ve Edebiyatı)</div>
+                </button>
                 </>
                 )}
               </div>
@@ -371,7 +416,7 @@ function LoginPage() {
 // ==============================================================================
 // 2. DANIŞMAN PORTALI (ADVISOR DASHBOARD - YATAY DÜZEN, SOL SİDEBARSIZ)
 // ==============================================================================
-function AdvisorDashboard() {
+function AdvisorDashboard({ onAcademicUnitChange }) {
   const { token } = useAuth();
   const [advisorData, setAdvisorData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -382,7 +427,13 @@ function AdvisorDashboard() {
   const [classFilter, setClassFilter] = useState('ALL');
   const [educationTypeFilter, setEducationTypeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [emailSelectedStudentNos, setEmailSelectedStudentNos] = useState([]);
+  const [selectedStudentNos, setSelectedStudentNos] = useState([]);
+  const [announcementAudience, setAnnouncementAudience] = useState('all');
+  const [announcementTitle, setAnnouncementTitle] = useState('');
+  const [announcementBody, setAnnouncementBody] = useState('');
+  const [announcementSending, setAnnouncementSending] = useState(false);
+  const [announcementStatus, setAnnouncementStatus] = useState(null);
+  const [announcementModalOpen, setAnnouncementModalOpen] = useState(false);
 
   // Öğrenci Detayı / Çekmece
   const [selectedStudent, setSelectedStudent] = useState(null);
@@ -400,11 +451,18 @@ function AdvisorDashboard() {
       const data = await res.json();
       if (data.success) {
         setAdvisorData(data.data);
+        onAcademicUnitChange?.(
+          getAcademicUnitLabel({
+            fakulte: data.data.bolum?.fakulte?.ad,
+            ad: data.data.bolum?.ad
+          }) || 'Fakülte ve bölüm bilgisi bulunamadı'
+        );
       } else {
         throw new Error(data.error || 'Veri yüklenemedi.');
       }
     } catch (err) {
       setError(err.message);
+      onAcademicUnitChange?.('Fakülte ve bölüm bilgisi alınamadı');
     } finally {
       setLoading(false);
     }
@@ -415,11 +473,14 @@ function AdvisorDashboard() {
   }, []);
 
   useEffect(() => {
-    if (!selectedStudent) return;
+    if (!selectedStudent && !announcementModalOpen) return;
 
     const previousOverflow = document.body.style.overflow;
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setSelectedStudent(null);
+      if (event.key === 'Escape' && !announcementSending) {
+        setSelectedStudent(null);
+        setAnnouncementModalOpen(false);
+      }
     };
 
     document.body.style.overflow = 'hidden';
@@ -429,7 +490,7 @@ function AdvisorDashboard() {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [selectedStudent]);
+  }, [selectedStudent, announcementModalOpen, announcementSending]);
 
   const handleOpenStudentDetail = async (ogrenciNo) => {
     setDrawerLoading(true);
@@ -489,35 +550,31 @@ function AdvisorDashboard() {
     });
   }, [advisorData, searchTerm, classFilter, educationTypeFilter, statusFilter]);
 
-  const emailSelectableStudents = useMemo(
-    () => filteredStudents.filter((student) => student.eposta?.trim()),
-    [filteredStudents]
-  );
   const allVisibleStudentsSelected =
-    emailSelectableStudents.length > 0 &&
-    emailSelectableStudents.every((student) => emailSelectedStudentNos.includes(student.ogrenci_no));
-  const emailSelectedStudents = useMemo(
+    filteredStudents.length > 0 &&
+    filteredStudents.every((student) => selectedStudentNos.includes(student.ogrenci_no));
+  const selectedStudents = useMemo(
     () => (advisorData?.ogrenciler || []).filter((student) =>
-      emailSelectedStudentNos.includes(student.ogrenci_no)
+      selectedStudentNos.includes(student.ogrenci_no)
     ),
-    [advisorData, emailSelectedStudentNos]
+    [advisorData, selectedStudentNos]
   );
   const selectedRecipientEmails = useMemo(
-    () => [...new Set(emailSelectedStudents.map((student) => student.eposta?.trim()).filter(Boolean))],
-    [emailSelectedStudents]
+    () => [...new Set(selectedStudents.map((student) => student.eposta?.trim()).filter(Boolean))],
+    [selectedStudents]
   );
 
-  const toggleEmailStudent = (studentNo) => {
-    setEmailSelectedStudentNos((current) =>
+  const toggleStudentSelection = (studentNo) => {
+    setSelectedStudentNos((current) =>
       current.includes(studentNo)
         ? current.filter((selectedNo) => selectedNo !== studentNo)
         : [...current, studentNo]
     );
   };
 
-  const toggleVisibleEmailStudents = () => {
-    const visibleStudentNos = emailSelectableStudents.map((student) => student.ogrenci_no);
-    setEmailSelectedStudentNos((current) => {
+  const toggleVisibleStudents = () => {
+    const visibleStudentNos = filteredStudents.map((student) => student.ogrenci_no);
+    setSelectedStudentNos((current) => {
       const selectedNos = new Set(current);
       if (visibleStudentNos.every((studentNo) => selectedNos.has(studentNo))) {
         visibleStudentNos.forEach((studentNo) => selectedNos.delete(studentNo));
@@ -526,6 +583,44 @@ function AdvisorDashboard() {
       }
       return [...selectedNos];
     });
+  };
+
+  const handleCreateAnnouncement = async (event) => {
+    event.preventDefault();
+    setAnnouncementStatus(null);
+    setAnnouncementSending(true);
+
+    try {
+      const selectedIds = selectedStudents.map((student) => student.id);
+      const res = await fetch(`${API_BASE_URL}/advisors/me/announcements`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          title: announcementTitle,
+          body: announcementBody,
+          sendToAll: announcementAudience === 'all',
+          studentIds: announcementAudience === 'selected' ? selectedIds : []
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Duyuru gönderilemedi.');
+      }
+
+      setAnnouncementStatus({
+        type: 'success',
+        message: `Duyuru ${data.data.alici_sayisi} öğrenciye gönderildi.`
+      });
+      setAnnouncementTitle('');
+      setAnnouncementBody('');
+    } catch (err) {
+      setAnnouncementStatus({ type: 'error', message: err.message });
+    } finally {
+      setAnnouncementSending(false);
+    }
   };
 
   if (loading) {
@@ -695,27 +790,27 @@ function AdvisorDashboard() {
           <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div aria-live="polite">
               <p className="text-sm font-semibold text-slate-700">
-                {emailSelectedStudents.length > 0
-                  ? `${emailSelectedStudents.length} öğrenci seçildi · ${selectedRecipientEmails.length} e-posta adresi`
-                  : 'E-posta göndermek için öğrencileri seçin.'}
+                {selectedStudents.length > 0
+                  ? `${selectedStudents.length} öğrenci seçildi · ${selectedRecipientEmails.length} e-posta adresi`
+                  : 'E-posta veya duyuru alıcılarını seçin.'}
               </p>
               <p className="mt-0.5 text-xs text-slate-500">
-                E-posta adresi bulunmayan öğrenciler seçilemez.
+                Duyurular e-posta adresi olmasa da portalda görüntülenir.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={toggleVisibleEmailStudents}
-                disabled={emailSelectableStudents.length === 0}
+                onClick={toggleVisibleStudents}
+                disabled={filteredStudents.length === 0}
                 className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {allVisibleStudentsSelected ? 'Görünenlerin seçimini kaldır' : 'Görünenleri seç'}
               </button>
-              {emailSelectedStudents.length > 0 && (
+              {selectedStudents.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setEmailSelectedStudentNos([])}
+                  onClick={() => setSelectedStudentNos([])}
                   className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
                 >
                   Seçimi temizle
@@ -731,6 +826,20 @@ function AdvisorDashboard() {
                   <Icons.Mail className="h-4 w-4" />
                   Zimbra'da e-posta oluştur
                 </a>
+              )}
+              {selectedStudents.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnnouncementStatus(null);
+                    setAnnouncementAudience('selected');
+                    setAnnouncementModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#F2C94C]/70 bg-[#FFFDF5] px-4 py-2 text-xs font-bold text-[#6B5300] transition-colors hover:border-[#F2C94C] hover:bg-[#FFF7D6]"
+                >
+                  <Icons.FileText className="h-4 w-4" />
+                  Duyuru oluştur
+                </button>
               )}
             </div>
           </div>
@@ -755,24 +864,23 @@ function AdvisorDashboard() {
                       (std.engel_durumu && std.engel_durumu !== 'YOK') ||
                       (std.kronik_hastalik_durumu && std.kronik_hastalik_durumu !== 'YOK');
                     const hasEmail = Boolean(std.eposta?.trim());
-                    const isEmailSelected = emailSelectedStudentNos.includes(std.ogrenci_no);
+                    const isStudentSelected = selectedStudentNos.includes(std.ogrenci_no);
 
                     return (
                       <tr
                         key={std.ogrenci_no}
-                        onClick={() => handleOpenStudentDetail(std.ogrenci_no)}
-                        className={`cursor-pointer transition-colors ${isEmailSelected ? 'bg-[#FFFCF1]' : 'hover:bg-[#FFFCF1]'}`}
+                        onClick={() => toggleStudentSelection(std.ogrenci_no)}
+                        className={`cursor-pointer transition-colors ${isStudentSelected ? 'bg-[#FFFCF1]' : 'hover:bg-[#FFFCF1]'}`}
                       >
                         <td className="px-5 py-3.5">
                           <div className="flex items-center gap-3">
                             <input
                               type="checkbox"
-                              checked={isEmailSelected}
-                              disabled={!hasEmail}
-                              aria-label={`${std.ad_soyad} için e-posta seç`}
-                              title={hasEmail ? 'E-posta için seç' : 'E-posta adresi bulunamadı'}
+                              checked={isStudentSelected}
+                              aria-label={`${std.ad_soyad} için alıcı seç`}
+                              title={hasEmail ? 'E-posta veya duyuru alıcısı olarak seç' : 'Duyuru alıcısı olarak seçilebilir'}
                               onClick={(event) => event.stopPropagation()}
-                              onChange={() => toggleEmailStudent(std.ogrenci_no)}
+                              onChange={() => toggleStudentSelection(std.ogrenci_no)}
                               className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#B08A00] focus:ring-[#F2C94C]"
                             />
                             <div>
@@ -822,20 +930,21 @@ function AdvisorDashboard() {
                   (std.engel_durumu && std.engel_durumu !== 'YOK') ||
                   (std.kronik_hastalik_durumu && std.kronik_hastalik_durumu !== 'YOK');
                 const hasEmail = Boolean(std.eposta?.trim());
-                const isEmailSelected = emailSelectedStudentNos.includes(std.ogrenci_no);
+                const isStudentSelected = selectedStudentNos.includes(std.ogrenci_no);
 
                 return (
                   <div
                     key={std.ogrenci_no}
-                    className={`flex gap-3 p-4 transition-colors ${isEmailSelected ? 'bg-[#FFFCF1]' : 'hover:bg-[#FFFCF1]'}`}
+                    onClick={() => toggleStudentSelection(std.ogrenci_no)}
+                    className={`flex cursor-pointer gap-3 p-4 transition-colors ${isStudentSelected ? 'bg-[#FFFCF1]' : 'hover:bg-[#FFFCF1]'}`}
                   >
                     <input
                       type="checkbox"
-                      checked={isEmailSelected}
-                      disabled={!hasEmail}
-                      aria-label={`${std.ad_soyad} için e-posta seç`}
-                      title={hasEmail ? 'E-posta için seç' : 'E-posta adresi bulunamadı'}
-                      onChange={() => toggleEmailStudent(std.ogrenci_no)}
+                      checked={isStudentSelected}
+                      aria-label={`${std.ad_soyad} için alıcı seç`}
+                      title={hasEmail ? 'E-posta veya duyuru alıcısı olarak seç' : 'Duyuru alıcısı olarak seçilebilir'}
+                      onClick={(event) => event.stopPropagation()}
+                      onChange={() => toggleStudentSelection(std.ogrenci_no)}
                       className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-[#B08A00] focus:ring-[#F2C94C]"
                     />
                     <div className="min-w-0 flex-1">
@@ -857,7 +966,10 @@ function AdvisorDashboard() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleOpenStudentDetail(std.ogrenci_no)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          handleOpenStudentDetail(std.ogrenci_no);
+                        }}
                         className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#003366]"
                       >
                         <Icons.FileText className="h-3.5 w-3.5" />
@@ -895,6 +1007,160 @@ function AdvisorDashboard() {
           {filteredStudents.length} / {advisorData?.ogrenciler?.length || 0} öğrenci gösteriliyor
         </div>
       </section>
+
+      {announcementModalOpen && (
+        <div className="fixed inset-0 z-[60] !mt-0 flex items-center justify-center overflow-hidden p-3 sm:p-6">
+          <button
+            type="button"
+            onClick={() => {
+              if (!announcementSending) setAnnouncementModalOpen(false);
+            }}
+            aria-label="Duyuru penceresini kapat"
+            className="advisor-modal-backdrop absolute inset-0 z-0 h-full w-full cursor-default bg-slate-950/45 backdrop-blur-sm"
+          />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="announcement-modal-title"
+            className="advisor-modal-panel relative z-10 flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          >
+            <div className="flex shrink-0 items-center justify-between gap-3 border-t-2 border-[#F2C94C] border-b border-slate-200 px-5 py-4 sm:px-7">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6B00]">
+                  Öğrenci bilgilendirmesi
+                </p>
+                <h2 id="announcement-modal-title" className="mt-1 text-lg font-bold text-[#003366] sm:text-xl">
+                  Duyuru oluştur
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAnnouncementModalOpen(false)}
+                disabled={announcementSending}
+                aria-label="Duyuru penceresini kapat"
+                className="rounded-full p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-[#003366] disabled:opacity-50"
+              >
+                <Icons.X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateAnnouncement} className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 space-y-5 overflow-y-auto p-5 sm:p-7">
+                <fieldset>
+                  <legend className="mb-2 text-sm font-semibold text-slate-700">Duyuru alıcıları</legend>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5]">
+                      <input
+                        type="radio"
+                        name="announcement-audience"
+                        value="selected"
+                        checked={announcementAudience === 'selected'}
+                        onChange={() => setAnnouncementAudience('selected')}
+                        disabled={announcementSending || announcementStatus?.type === 'success'}
+                        className="mt-0.5 accent-[#B08A00]"
+                      />
+                      <span>
+                        <span className="block text-sm font-semibold text-slate-800">Seçtiğim öğrenciler</span>
+                        <span className="mt-0.5 block text-xs text-slate-500">{selectedStudents.length} öğrenci</span>
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5]">
+                      <input
+                        type="radio"
+                        name="announcement-audience"
+                        value="all"
+                        checked={announcementAudience === 'all'}
+                        onChange={() => setAnnouncementAudience('all')}
+                        disabled={announcementSending || announcementStatus?.type === 'success'}
+                        className="mt-0.5 accent-[#B08A00]"
+                      />
+                      <span>
+                        <span className="block text-sm font-semibold text-slate-800">Tüm öğrencilerim</span>
+                        <span className="mt-0.5 block text-xs text-slate-500">{stats.total} danışmanlık öğrencisi</span>
+                      </span>
+                    </label>
+                  </div>
+                  <p className="mt-2 text-xs text-slate-500">
+                    {announcementAudience === 'all'
+                      ? 'Duyuru tüm danışmanlık öğrencilerinizin portalında görünür.'
+                      : 'Duyuru yalnızca listede seçtiğiniz öğrencilerin portalında görünür.'}
+                  </p>
+                </fieldset>
+
+                <label className="block text-sm font-semibold text-slate-700">
+                  Duyuru başlığı
+                  <input
+                    type="text"
+                    required
+                    maxLength={160}
+                    value={announcementTitle}
+                    onChange={(event) => setAnnouncementTitle(event.target.value)}
+                    disabled={announcementSending || announcementStatus?.type === 'success'}
+                    placeholder="Örn. Danışmanlık toplantısı"
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-3 font-normal outline-none transition focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30 disabled:bg-slate-50"
+                  />
+                </label>
+
+                <label className="block text-sm font-semibold text-slate-700">
+                  Duyuru metni
+                  <textarea
+                    required
+                    maxLength={5000}
+                    rows={6}
+                    value={announcementBody}
+                    onChange={(event) => setAnnouncementBody(event.target.value)}
+                    disabled={announcementSending || announcementStatus?.type === 'success'}
+                    placeholder="Öğrencilerle paylaşmak istediğiniz bilgiyi yazın."
+                    className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3.5 py-3 font-normal leading-relaxed outline-none transition focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30 disabled:bg-slate-50"
+                  />
+                </label>
+
+                {announcementStatus && (
+                  <p
+                    role={announcementStatus.type === 'error' ? 'alert' : 'status'}
+                    className={`rounded-xl px-4 py-3 text-sm ${
+                      announcementStatus.type === 'success'
+                        ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                        : 'border border-red-200 bg-red-50 text-red-700'
+                    }`}
+                  >
+                    {announcementStatus.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                <p className="text-xs text-slate-500">
+                  {announcementAudience === 'all'
+                    ? `${stats.total} öğrenciye gönderilecek`
+                    : `${selectedStudents.length} seçili öğrenciye gönderilecek`}
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAnnouncementModalOpen(false)}
+                    disabled={announcementSending}
+                    className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-50"
+                  >
+                    Kapat
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={
+                      announcementSending ||
+                      announcementStatus?.type === 'success' ||
+                      (announcementAudience === 'selected' && selectedStudents.length === 0)
+                    }
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#F2C94C] px-5 py-2.5 text-sm font-bold text-[#003366] shadow-sm transition-colors hover:bg-[#E9B93F] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {announcementSending ? 'Gönderiliyor...' : announcementStatus?.type === 'success' ? 'Gönderildi' : 'Duyuruyu gönder'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       {/* 4. Öğrenci Bilgi Formu Penceresi */}
       {selectedStudent && (
@@ -1518,7 +1784,14 @@ function StudentPrintDocument({ formData }) {
   );
 }
 
-function StudentPortal() {
+function getAcademicUnitLabel(academicUnit) {
+  return [
+    academicUnit?.fakulte,
+    academicUnit?.ad ? `${academicUnit.ad} Bölümü` : null
+  ].filter(Boolean).join(' ');
+}
+
+function StudentPortal({ activePortalTab, setActivePortalTab, onAcademicUnitChange }) {
   const { token } = useAuth();
   const [formData, setFormData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -1527,7 +1800,11 @@ function StudentPortal() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [declarationAccepted, setDeclarationAccepted] = useState(true);
 
-  // Aktif Sekme (Öğrencinin form bölümlerini kolayca yatay sekmelerle gezebilmesi için)
+  const [announcements, setAnnouncements] = useState([]);
+  const [announcementsLoading, setAnnouncementsLoading] = useState(false);
+  const [announcementsError, setAnnouncementsError] = useState(null);
+
+  // Aktif form bölümü
   const [activeTab, setActiveTab] = useState('ALL');
 
   const fetchStudentData = async () => {
@@ -1541,11 +1818,15 @@ function StudentPortal() {
       const data = await res.json();
       if (data.success) {
         setFormData(data.data);
+        onAcademicUnitChange?.(
+          getAcademicUnitLabel(data.data.akademik_bolum) || 'Fakülte ve bölüm bilgisi bulunamadı'
+        );
       } else {
         throw new Error(data.error || 'Veri yüklenemedi.');
       }
     } catch (err) {
       setError(err.message);
+      onAcademicUnitChange?.('Fakülte ve bölüm bilgisi alınamadı');
     } finally {
       setLoading(false);
     }
@@ -1554,6 +1835,28 @@ function StudentPortal() {
   useEffect(() => {
     fetchStudentData();
   }, []);
+
+  const fetchStudentAnnouncements = async () => {
+    setAnnouncementsLoading(true);
+    setAnnouncementsError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/students/me/announcements`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}: Duyurular alınamadı.`);
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || 'Duyurular alınamadı.');
+      setAnnouncements(data.data);
+    } catch (err) {
+      setAnnouncementsError(err.message);
+    } finally {
+      setAnnouncementsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activePortalTab === 'announcements') fetchStudentAnnouncements();
+  }, [activePortalTab]);
 
   const handleChange = (e) => {
     const { name, value, type } = e.target;
@@ -1633,6 +1936,7 @@ function StudentPortal() {
   return (
     <div className="student-portal-container max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-5">
       <StudentPrintDocument formData={formData} />
+      <div className={activePortalTab === 'form' ? 'space-y-5' : 'hidden'}>
       <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -1649,52 +1953,6 @@ function StudentPortal() {
             </span>
           </div>
         </div>
-
-        {(formData?.danisman?.ad_soyad || formData?.danisman?.oda_no || formData?.danisman?.telefon || formData?.danisman?.eposta) && (
-          <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-[#F2C94C]/50 bg-[#FFFDF5] p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FFF1B8] text-[#6B5300]">
-                <Icons.User className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8A6B00]">
-                  Akademik Danışman
-                </p>
-                <p className="truncate text-sm font-bold text-[#003366] sm:text-base">
-                  {[formData?.danisman?.unvan, formData?.danisman?.ad_soyad].filter(Boolean).join(' ')}
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2 pl-[52px] text-xs sm:justify-end sm:pl-0">
-              {formData?.danisman?.oda_no && (
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#F2C94C]/40 bg-white px-2.5 py-2 font-semibold text-slate-700">
-                  <Icons.Door className="h-4 w-4 text-[#8A6B00]" />
-                  Oda {formData.danisman.oda_no}
-                </span>
-              )}
-              {formData?.danisman?.telefon && (
-                <a
-                  href={`tel:${formData.danisman.telefon}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-medium text-slate-600 transition-colors hover:border-[#F2C94C] hover:text-[#003366]"
-                >
-                  <Icons.Phone className="h-4 w-4 text-[#8A6B00]" />
-                  {formData.danisman.telefon}
-                </a>
-              )}
-              {formData?.danisman?.eposta && (
-                <a
-                  href={createZimbraComposeUrl([formData.danisman.eposta])}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-medium text-slate-600 transition-colors hover:border-[#F2C94C] hover:text-[#003366] sm:max-w-[260px]"
-                >
-                  <Icons.Mail className="h-4 w-4 shrink-0 text-[#8A6B00]" />
-                  <span className="break-all">{formData.danisman.eposta}</span>
-                </a>
-              )}
-            </div>
-          </div>
-        )}
 
         <div className="mt-5">
           <div className="mb-2 flex items-center justify-between text-sm">
@@ -2614,6 +2872,133 @@ function StudentPortal() {
           </div>
         </div>
       </form>
+      </div>
+
+      {activePortalTab === 'announcements' && (
+        <div className="space-y-5">
+          <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-6">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FFF1B8] text-[#6B5300]">
+                <Icons.User className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8A6B00]">
+                  Öğrenci danışmanlık sayfası
+                </p>
+                <h1 className="text-base font-bold text-slate-900 sm:text-2xl">
+                  {getAcademicUnitLabel(formData?.akademik_bolum) || 'Fakülte ve bölüm bilgisi bulunamadı'}
+                </h1>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-[#F2C94C]/50 bg-[#FFFDF5] p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FFF1B8] text-[#6B5300]">
+                  <Icons.User className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8A6B00]">
+                    Akademik Danışman
+                  </p>
+                  <p className="truncate text-sm font-bold text-[#003366] sm:text-base">
+                    {[formData?.danisman?.unvan, formData?.danisman?.ad_soyad].filter(Boolean).join(' ')}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 pl-[52px] text-xs sm:justify-end sm:pl-0">
+                {formData?.danisman?.oda_no && (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#F2C94C]/40 bg-white px-2.5 py-2 font-semibold text-slate-700">
+                    <Icons.Door className="h-4 w-4 text-[#8A6B00]" />
+                    Oda {formData.danisman.oda_no}
+                  </span>
+                )}
+                {formData?.danisman?.telefon && (
+                  <a
+                    href={`tel:${formData.danisman.telefon}`}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-medium text-slate-600 transition-colors hover:border-[#F2C94C] hover:text-[#003366]"
+                  >
+                    <Icons.Phone className="h-4 w-4 text-[#8A6B00]" />
+                    {formData.danisman.telefon}
+                  </a>
+                )}
+                {formData?.danisman?.eposta && (
+                  <a
+                    href={createZimbraComposeUrl([formData.danisman.eposta])}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-medium text-slate-600 transition-colors hover:border-[#F2C94C] hover:text-[#003366] sm:max-w-[260px]"
+                  >
+                    <Icons.Mail className="h-4 w-4 shrink-0 text-[#8A6B00]" />
+                    <span className="break-all">{formData.danisman.eposta}</span>
+                  </a>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-4 sm:p-6">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 sm:text-xl">Danışman duyuruları</h2>
+                <p className="mt-1 text-sm text-slate-500">Size iletilen bilgilendirmeler burada görüntülenir.</p>
+              </div>
+              <button
+                type="button"
+                onClick={fetchStudentAnnouncements}
+                aria-label="Duyuruları yenile"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFF7D6]"
+              >
+                <Icons.RefreshCw className="h-4 w-4" />
+              </button>
+            </div>
+
+            {announcementsLoading ? (
+              <div className="px-4 py-12 text-center text-sm text-slate-500">Duyurular yükleniyor...</div>
+            ) : announcementsError ? (
+              <div className="px-4 py-8 text-center">
+                <p role="alert" className="text-sm text-red-700">{announcementsError}</p>
+                <button
+                  type="button"
+                  onClick={fetchStudentAnnouncements}
+                  className="mt-3 rounded-lg bg-[#003366] px-4 py-2 text-sm font-semibold text-white"
+                >
+                  Tekrar dene
+                </button>
+              </div>
+            ) : announcements.length === 0 ? (
+              <div className="px-4 py-12 text-center">
+                <p className="font-semibold text-slate-700">Henüz duyuru bulunmuyor</p>
+                <p className="mt-1 text-sm text-slate-500">Danışmanınızın size ilettiği duyurular burada listelenir.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {announcements.map((announcement) => (
+                  <article key={announcement.id} className="p-4 sm:p-6">
+                    <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                      <h3 className="font-bold text-[#003366]">{announcement.baslik}</h3>
+                      <time
+                        dateTime={announcement.olusturulma_tarihi}
+                        className="shrink-0 text-xs text-slate-500"
+                      >
+                        {new Date(announcement.olusturulma_tarihi).toLocaleString('tr-TR', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short'
+                        })}
+                      </time>
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">
+                      {announcement.icerik}
+                    </p>
+                    <p className="mt-3 text-xs font-medium text-slate-500">
+                      {announcement.danisman_ad_soyad}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }
@@ -2627,6 +3012,18 @@ export default function App() {
     const saved = localStorage.getItem('selcuk_user');
     return saved ? JSON.parse(saved) : null;
   });
+  const [academicUnitLabel, setAcademicUnitLabel] = useState('');
+  const [activeStudentPage, setActiveStudentPage] = useState('announcements');
+  const [isStudentMenuOpen, setIsStudentMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isStudentMenuOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setIsStudentMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isStudentMenuOpen]);
 
   const login = async (username, password, expectedRole) => {
     const res = await fetch(`${API_BASE_URL}/auth/login`, {
@@ -2649,6 +3046,9 @@ export default function App() {
     localStorage.setItem('selcuk_user', JSON.stringify(data.user));
     setToken(data.token);
     setUser(data.user);
+    setAcademicUnitLabel('');
+    setActiveStudentPage('announcements');
+    setIsStudentMenuOpen(false);
   };
 
   const logout = () => {
@@ -2656,6 +3056,9 @@ export default function App() {
     localStorage.removeItem('selcuk_user');
     setToken(null);
     setUser(null);
+    setAcademicUnitLabel('');
+    setActiveStudentPage('announcements');
+    setIsStudentMenuOpen(false);
   };
 
   const authValue = { token, user, login, logout };
@@ -2666,7 +3069,23 @@ export default function App() {
         {/* Üst Navbar: Arka plan #003366, yazılar ve linkler white, Kesinlikle Sol Sidebar Yok! */}
         {user && (
         <header className="sticky top-0 z-40 border-b-4 border-[#F2C94C] bg-[#003366] text-white shadow-sm">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-2.5 flex items-center justify-between">
+          <div className="relative mx-auto flex h-18 max-w-7xl items-center justify-between px-4 py-2.5 sm:px-6 lg:px-8">
+            <div className={user.rol === 'OGRENCI' ? 'flex shrink-0 items-center gap-1 sm:contents' : 'contents'}>
+            {user.rol === 'OGRENCI' && (
+              <button
+                type="button"
+                onClick={() => setIsStudentMenuOpen((isOpen) => !isOpen)}
+                aria-label={isStudentMenuOpen ? 'Navigasyonu kapat' : 'Navigasyonu aç'}
+                aria-expanded={isStudentMenuOpen}
+                aria-controls="student-mobile-navigation"
+                className="inline-flex h-9 w-9 shrink-0 flex-col items-center justify-center gap-1 rounded-lg text-white transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F2C94C] sm:hidden"
+              >
+                <span className={`h-0.5 w-5 rounded-full bg-current transition-transform duration-200 ${isStudentMenuOpen ? 'translate-y-1.5 rotate-45' : ''}`} />
+                <span className={`h-0.5 w-5 rounded-full bg-current transition-opacity duration-200 ${isStudentMenuOpen ? 'opacity-0' : ''}`} />
+                <span className={`h-0.5 w-5 rounded-full bg-current transition-transform duration-200 ${isStudentMenuOpen ? '-translate-y-1.5 -rotate-45' : ''}`} />
+              </button>
+            )}
+
             {/* Sol: Selçuk Üniversitesi Logosu & Başlık */}
             <div className="flex items-center space-x-2 sm:space-x-4">
               <div className={`flex shrink-0 items-center justify-center ${user.rol === 'DANISMAN' ? 'h-10 w-10 sm:h-12 sm:w-12' : 'h-10 w-10 sm:h-16 sm:w-16'}`}>
@@ -2691,6 +3110,70 @@ export default function App() {
                 </span>
               </div>
             </div>
+            </div>
+
+            {user.rol === 'OGRENCI' && (
+              <nav
+                id="student-mobile-navigation"
+                aria-label="Öğrenci portalı"
+                className={`${isStudentMenuOpen ? 'block' : 'hidden'} absolute left-4 right-4 top-full z-50 mt-2 space-y-1 rounded-2xl border border-slate-200 bg-white p-2 text-[#003366] shadow-xl sm:hidden`}
+              >
+                {[
+                  { id: 'announcements', label: 'Danışmanım' },
+                  { id: 'form', label: 'Bilgi Formum' }
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveStudentPage(tab.id);
+                      setIsStudentMenuOpen(false);
+                    }}
+                    aria-current={activeStudentPage === tab.id ? 'page' : undefined}
+                    className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm font-semibold transition-colors ${
+                      activeStudentPage === tab.id
+                        ? 'bg-[#FFF7D6] text-[#003366]'
+                        : 'text-slate-600 hover:bg-[#F8FAFC] hover:text-[#003366]'
+                    }`}
+                  >
+                    {tab.label}
+                    {activeStudentPage === tab.id && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#B08A00]" />
+                    )}
+                  </button>
+                ))}
+              </nav>
+            )}
+
+            {user.rol === 'OGRENCI' && (
+              <nav
+                aria-label="Öğrenci portalı"
+                className="hidden shrink-0 items-center justify-center gap-0.5 rounded-full border border-white/10 bg-white/5 p-1 sm:flex sm:flex-1 xl:absolute xl:left-1/2 xl:flex-none xl:-translate-x-1/2"
+              >
+                {[
+                  { id: 'announcements', label: 'Danışmanım', mobileLabel: 'Danışman' },
+                  { id: 'form', label: 'Bilgi Formum', mobileLabel: 'Formum' }
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveStudentPage(tab.id);
+                      setIsStudentMenuOpen(false);
+                    }}
+                    aria-current={activeStudentPage === tab.id ? 'page' : undefined}
+                    className={`relative whitespace-nowrap rounded-full px-1.5 py-2 text-[10px] font-semibold transition-all duration-200 ease-out hover:-translate-y-px hover:shadow-sm sm:px-3 sm:text-xs ${
+                      activeStudentPage === tab.id
+                        ? 'bg-white/15 text-white shadow-sm ring-1 ring-inset ring-[#F2C94C]/45 after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-[#F2C94C]'
+                        : 'text-blue-100 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <span className="sm:hidden">{tab.mobileLabel}</span>
+                    <span className="hidden sm:inline">{tab.label}</span>
+                  </button>
+                ))}
+              </nav>
+            )}
 
             {/* Sağ: Kullanıcı Bilgisi & Çıkış Yap Butonu veya Giriş Durumu */}
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -2738,9 +3221,13 @@ export default function App() {
           {!user ? (
             <LoginPage />
           ) : user.rol === 'DANISMAN' ? (
-            <AdvisorDashboard />
+            <AdvisorDashboard onAcademicUnitChange={setAcademicUnitLabel} />
           ) : (
-            <StudentPortal />
+            <StudentPortal
+              activePortalTab={activeStudentPage}
+              setActivePortalTab={setActiveStudentPage}
+              onAcademicUnitChange={setAcademicUnitLabel}
+            />
           )}
         </main>
 
@@ -2756,7 +3243,9 @@ export default function App() {
               />
               <span className="font-semibold text-[#003366]">Selçuk Üniversitesi</span>
               <span>—</span>
-              <span>Teknoloji Fakültesi Bilgisayar Mühendisliği Bölümü</span>
+              <span>
+                {academicUnitLabel || 'Fakülte ve bölüm bilgisi yükleniyor...'}
+              </span>
             </div>
             <div className="text-xs text-slate-500">
               &copy; {new Date().getFullYear()} Öğrenci Danışmanlık ve Bilgi Portalı. Tüm Hakları Saklıdır.
