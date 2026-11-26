@@ -2,10 +2,18 @@ import React, { useState, useEffect, createContext, useContext, useMemo } from '
 import selcukLogo from '../img/SelcukLogo.png';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1';
+const ZIMBRA_WEBMAIL_URL = 'https://ogrposta.selcuk.edu.tr/';
 const formatEducationType = (educationType) => {
   if (educationType === 'N.Ö.') return 'Normal Öğretim';
   if (educationType === 'İ.Ö.') return 'İkinci Öğretim';
   return educationType || 'Normal Öğretim';
+};
+
+const createZimbraComposeUrl = (recipients) => {
+  const url = new URL(ZIMBRA_WEBMAIL_URL);
+  url.searchParams.set('view', 'compose');
+  url.searchParams.set('to', recipients.join(','));
+  return url.toString();
 };
 
 const handleStudentFormPrint = () => {
@@ -347,6 +355,7 @@ function LoginPage() {
                 )}
               </div>
             </div>
+
           </div>
 
           <p className="mt-2 text-center text-xs leading-relaxed text-slate-500">
@@ -373,6 +382,7 @@ function AdvisorDashboard() {
   const [classFilter, setClassFilter] = useState('ALL');
   const [educationTypeFilter, setEducationTypeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [emailSelectedStudentNos, setEmailSelectedStudentNos] = useState([]);
 
   // Öğrenci Detayı / Çekmece
   const [selectedStudent, setSelectedStudent] = useState(null);
@@ -478,6 +488,45 @@ function AdvisorDashboard() {
       return matchSearch && matchClass && matchEducation && matchStatus;
     });
   }, [advisorData, searchTerm, classFilter, educationTypeFilter, statusFilter]);
+
+  const emailSelectableStudents = useMemo(
+    () => filteredStudents.filter((student) => student.eposta?.trim()),
+    [filteredStudents]
+  );
+  const allVisibleStudentsSelected =
+    emailSelectableStudents.length > 0 &&
+    emailSelectableStudents.every((student) => emailSelectedStudentNos.includes(student.ogrenci_no));
+  const emailSelectedStudents = useMemo(
+    () => (advisorData?.ogrenciler || []).filter((student) =>
+      emailSelectedStudentNos.includes(student.ogrenci_no)
+    ),
+    [advisorData, emailSelectedStudentNos]
+  );
+  const selectedRecipientEmails = useMemo(
+    () => [...new Set(emailSelectedStudents.map((student) => student.eposta?.trim()).filter(Boolean))],
+    [emailSelectedStudents]
+  );
+
+  const toggleEmailStudent = (studentNo) => {
+    setEmailSelectedStudentNos((current) =>
+      current.includes(studentNo)
+        ? current.filter((selectedNo) => selectedNo !== studentNo)
+        : [...current, studentNo]
+    );
+  };
+
+  const toggleVisibleEmailStudents = () => {
+    const visibleStudentNos = emailSelectableStudents.map((student) => student.ogrenci_no);
+    setEmailSelectedStudentNos((current) => {
+      const selectedNos = new Set(current);
+      if (visibleStudentNos.every((studentNo) => selectedNos.has(studentNo))) {
+        visibleStudentNos.forEach((studentNo) => selectedNos.delete(studentNo));
+      } else {
+        visibleStudentNos.forEach((studentNo) => selectedNos.add(studentNo));
+      }
+      return [...selectedNos];
+    });
+  };
 
   if (loading) {
     return (
@@ -642,6 +691,49 @@ function AdvisorDashboard() {
               </select>
             </div>
           </div>
+
+          <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <div aria-live="polite">
+              <p className="text-sm font-semibold text-slate-700">
+                {emailSelectedStudents.length > 0
+                  ? `${emailSelectedStudents.length} öğrenci seçildi · ${selectedRecipientEmails.length} e-posta adresi`
+                  : 'E-posta göndermek için öğrencileri seçin.'}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                E-posta adresi bulunmayan öğrenciler seçilemez.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleVisibleEmailStudents}
+                disabled={emailSelectableStudents.length === 0}
+                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {allVisibleStudentsSelected ? 'Görünenlerin seçimini kaldır' : 'Görünenleri seç'}
+              </button>
+              {emailSelectedStudents.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setEmailSelectedStudentNos([])}
+                  className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                >
+                  Seçimi temizle
+                </button>
+              )}
+              {selectedRecipientEmails.length > 0 && (
+                <a
+                  href={createZimbraComposeUrl(selectedRecipientEmails)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#F2C94C] px-4 py-2 text-xs font-bold text-[#003366] transition-colors hover:bg-[#E9B93F]"
+                >
+                  <Icons.Mail className="h-4 w-4" />
+                  Zimbra'da e-posta oluştur
+                </a>
+              )}
+            </div>
+          </div>
         </div>
 
         {filteredStudents.length > 0 ? (
@@ -662,16 +754,32 @@ function AdvisorDashboard() {
                     const hasSpecial =
                       (std.engel_durumu && std.engel_durumu !== 'YOK') ||
                       (std.kronik_hastalik_durumu && std.kronik_hastalik_durumu !== 'YOK');
+                    const hasEmail = Boolean(std.eposta?.trim());
+                    const isEmailSelected = emailSelectedStudentNos.includes(std.ogrenci_no);
 
                     return (
                       <tr
                         key={std.ogrenci_no}
                         onClick={() => handleOpenStudentDetail(std.ogrenci_no)}
-                        className="cursor-pointer transition-colors hover:bg-[#FFFCF1]"
+                        className={`cursor-pointer transition-colors ${isEmailSelected ? 'bg-[#FFFCF1]' : 'hover:bg-[#FFFCF1]'}`}
                       >
                         <td className="px-5 py-3.5">
-                          <div className="font-semibold text-slate-800">{std.ad_soyad}</div>
-                          <div className="mt-0.5 text-xs text-slate-500">Öğrenci No: {std.ogrenci_no}</div>
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="checkbox"
+                              checked={isEmailSelected}
+                              disabled={!hasEmail}
+                              aria-label={`${std.ad_soyad} için e-posta seç`}
+                              title={hasEmail ? 'E-posta için seç' : 'E-posta adresi bulunamadı'}
+                              onClick={(event) => event.stopPropagation()}
+                              onChange={() => toggleEmailStudent(std.ogrenci_no)}
+                              className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#B08A00] focus:ring-[#F2C94C]"
+                            />
+                            <div>
+                              <div className="font-semibold text-slate-800">{std.ad_soyad}</div>
+                              <div className="mt-0.5 text-xs text-slate-500">Öğrenci No: {std.ogrenci_no}</div>
+                            </div>
+                          </div>
                         </td>
                         <td className="px-5 py-3.5">
                           <div className="font-medium text-slate-700">{std.sinif}. Sınıf</div>
@@ -713,35 +821,50 @@ function AdvisorDashboard() {
                 const hasSpecial =
                   (std.engel_durumu && std.engel_durumu !== 'YOK') ||
                   (std.kronik_hastalik_durumu && std.kronik_hastalik_durumu !== 'YOK');
+                const hasEmail = Boolean(std.eposta?.trim());
+                const isEmailSelected = emailSelectedStudentNos.includes(std.ogrenci_no);
 
                 return (
-                  <button
+                  <div
                     key={std.ogrenci_no}
-                    type="button"
-                    onClick={() => handleOpenStudentDetail(std.ogrenci_no)}
-                    className="w-full p-4 text-left transition-colors hover:bg-[#FFFCF1] focus-visible:bg-[#FFFCF1]"
+                    className={`flex gap-3 p-4 transition-colors ${isEmailSelected ? 'bg-[#FFFCF1]' : 'hover:bg-[#FFFCF1]'}`}
                   >
-                    <span className="flex items-start justify-between gap-3">
-                      <span className="min-w-0">
-                        <span className="block truncate font-semibold text-slate-800">{std.ad_soyad}</span>
-                        <span className="mt-0.5 block text-xs text-slate-500">Öğrenci No: {std.ogrenci_no}</span>
-                      </span>
-                      {hasSpecial && (
-                        <span className="shrink-0 rounded-full bg-[#FFF7D6] px-2 py-1 text-[11px] font-semibold text-[#6B5300]">
-                          Özel durum
-                        </span>
-                      )}
-                    </span>
-                    <span className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
-                      <span>{std.sinif}. Sınıf</span>
-                      <span>{formatEducationType(std.ogretim_turu)}</span>
-                      <span>{std.cep_tel_no || std.telefon || 'Telefon belirtilmemiş'}</span>
-                    </span>
-                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#003366]">
-                      <Icons.FileText className="h-3.5 w-3.5" />
-                      Formu görüntüle
-                    </span>
-                  </button>
+                    <input
+                      type="checkbox"
+                      checked={isEmailSelected}
+                      disabled={!hasEmail}
+                      aria-label={`${std.ad_soyad} için e-posta seç`}
+                      title={hasEmail ? 'E-posta için seç' : 'E-posta adresi bulunamadı'}
+                      onChange={() => toggleEmailStudent(std.ogrenci_no)}
+                      className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-[#B08A00] focus:ring-[#F2C94C]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-slate-800">{std.ad_soyad}</div>
+                          <div className="mt-0.5 text-xs text-slate-500">Öğrenci No: {std.ogrenci_no}</div>
+                        </div>
+                        {hasSpecial && (
+                          <span className="shrink-0 rounded-full bg-[#FFF7D6] px-2 py-1 text-[11px] font-semibold text-[#6B5300]">
+                            Özel durum
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
+                        <span>{std.sinif}. Sınıf</span>
+                        <span>{formatEducationType(std.ogretim_turu)}</span>
+                        <span>{std.cep_tel_no || std.telefon || 'Telefon belirtilmemiş'}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenStudentDetail(std.ogrenci_no)}
+                        className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#003366]"
+                      >
+                        <Icons.FileText className="h-3.5 w-3.5" />
+                        Formu görüntüle
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
