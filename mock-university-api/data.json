@@ -1,0 +1,146 @@
+{
+  "users": [
+    { "id": 1, "username": "ayilmaz@selcuk.edu.tr", "password": "selcuk123", "rol": "DANISMAN", "referans_id": 1, "aktif": true },
+    { "id": 2, "username": "213301001", "password": "selcuk123", "rol": "OGRENCI", "referans_id": 1, "aktif": true },
+    { "id": 3, "username": "213301002", "password": "selcuk123", "rol": "OGRENCI", "referans_id": 2, "aktif": true },
+    { "id": 4, "username": "213301003", "password": "selcuk123", "rol": "OGRENCI", "referans_id": 3, "aktif": true },
+    { "id": 5, "username": "zeynep.arslan@selcuk.edu.tr", "password": "selcuk123", "rol": "DANISMAN", "referans_id": 2, "aktif": true },
+    { "id": 6, "username": "223401001", "password": "selcuk123", "rol": "OGRENCI", "referans_id": 4, "aktif": true },
+    { "id": 7, "username": "223401002", "password": "selcuk123", "rol": "OGRENCI", "referans_id": 5, "aktif": true },
+    { "id": 8, "username": "223401003", "password": "selcuk123", "rol": "OGRENCI", "referans_id": 6, "aktif": true }
+  ],
+  "advisors": [
+    {
+      "id": 1,
+      "unvan": "Doç. Dr.",
+      "ad_soyad": "Ahmet Yılmaz",
+      "eposta": "ayilmaz@selcuk.edu.tr",
+      "telefon": "+90 332 223 3344",
+      "oda_no": "D-204",
+      "bolum": {
+        "id": 1,
+        "ad": "Bilgisayar Mühendisliği",
+        "kod": "CENG",
+        "bolum_baskani": "Prof. Dr. Fatih Başçiftçi",
+        "fakulte": {
+          "id": 1,
+          "ad": "Teknoloji Fakültesi",
+          "kod": "TEKF",
+          "dekan_ad": "Prof. Dr. Şakir Taşdemir"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "unvan": "Dr. Öğr. Üyesi",
+      "ad_soyad": "Zeynep Arslan",
+      "eposta": "zeynep.arslan@selcuk.edu.tr",
+      "telefon": "+90 332 223 4400",
+      "oda_no": "E-108",
+      "bolum": {
+        "id": 2,
+        "ad": "Türk Dili ve Edebiyatı",
+        "kod": "TDE",
+        "bolum_baskani": "Prof. Dr. Örnek Bölüm Başkanı",
+        "fakulte": {
+          "id": 2,
+          "ad": "Edebiyat Fakültesi",
+          "kod": "EDEB",
+          "dekan_ad": "Prof. Dr. Örnek Dekan"
+        }
+      }
+    }
+  ],
+  "students": [
+    {
+      "id": 1,
+      "danisman_id": 1,
+      "ogrenci_no": "213301001",
+      "ad_soyad": "Ali Kaya",
+      "tc_kimlik": "12345678901",
+      "sinif": 3,
+      "ogretim_turu": "N.Ö.",
+      "dogum_yeri_tarihi": "Konya / 2002",
+      "uyruk": "T.C.",
+      "onceki_mezun_okul": "Konya Meram Fen Lisesi",
+      "durum": "Aktif",
+      "kayit_tarihi": "2023-09-18",
+      "eposta": "ali.kaya@ogr.selcuk.edu.tr"
+    },
+    {
+      "id": 2,
+      "danisman_id": 1,
+      "ogrenci_no": "213301002",
+      "ad_soyad": "Ayşe Demir",
+      "tc_kimlik": "23456789012",
+      "sinif": 2,
+      "ogretim_turu": "N.Ö.",
+      "dogum_yeri_tarihi": "Ankara / 2003",
+      "uyruk": "T.C.",
+      "onceki_mezun_okul": "Ankara Atatürk Lisesi",
+      "durum": "Aktif",
+      "kayit_tarihi": "2024-09-18",
+      "eposta": "ayse.demir@ogr.selcuk.edu.tr"
+    },
+    {
+      "id": 3,
+      "danisman_id": 1,
+      "ogrenci_no": "213301003",
+      "ad_soyad": "Mehmet Çelik",
+      "tc_kimlik": "34567890123",
+      "sinif": 4,
+      "ogretim_turu": "İ.Ö.",
+      "dogum_yeri_tarihi": "Antalya / 2001",
+      "uyruk": "T.C.",
+      "onceki_mezun_okul": "Antalya Anadolu Lisesi",
+      "durum": "Aktif",
+      "kayit_tarihi": "2022-09-18",
+      "eposta": "mehmet.celik@ogr.selcuk.edu.tr"
+    },
+    {
+      "id": 4,
+      "danisman_id": 2,
+      "ogrenci_no": "223401001",
+      "ad_soyad": "Deniz Yıldız",
+      "tc_kimlik": "90000000001",
+      "sinif": 1,
+      "ogretim_turu": "N.Ö.",
+      "dogum_yeri_tarihi": "Konya / 2005",
+      "uyruk": "T.C.",
+      "onceki_mezun_okul": "Konya Anadolu Lisesi",
+      "durum": "Aktif",
+      "kayit_tarihi": "2025-09-18",
+      "eposta": "ogrenci4.demo@ogr.selcuk.edu.tr"
+    },
+    {
+      "id": 5,
+      "danisman_id": 2,
+      "ogrenci_no": "223401002",
+      "ad_soyad": "Ece Aydın",
+      "tc_kimlik": "90000000002",
+      "sinif": 2,
+      "ogretim_turu": "N.Ö.",
+      "dogum_yeri_tarihi": "Konya / 2004",
+      "uyruk": "T.C.",
+      "onceki_mezun_okul": "Konya Anadolu Lisesi",
+      "durum": "Aktif",
+      "kayit_tarihi": "2024-09-18",
+      "eposta": "ogrenci5.demo@ogr.selcuk.edu.tr"
+    },
+    {
+      "id": 6,
+      "danisman_id": 2,
+      "ogrenci_no": "223401003",
+      "ad_soyad": "Mert Şahin",
+      "tc_kimlik": "90000000003",
+      "sinif": 3,
+      "ogretim_turu": "N.Ö.",
+      "dogum_yeri_tarihi": "Konya / 2003",
+      "uyruk": "T.C.",
+      "onceki_mezun_okul": "Konya Anadolu Lisesi",
+      "durum": "Aktif",
+      "kayit_tarihi": "2023-09-18",
+      "eposta": "ogrenci6.demo@ogr.selcuk.edu.tr"
+    }
+  ]
+}

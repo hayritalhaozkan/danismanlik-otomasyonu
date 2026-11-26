@@ -1,0 +1,179 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Bilgi İşlem Mock API",
+    "version": "1.0.0",
+    "description": "Yalnızca geliştirme ve demo amacıyla kullanılan sahte üniversite servisidir. Gerçek Bilgi İşlem API sözleşmesi değildir."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4000/api/v1",
+      "description": "Docker ile çalışan geliştirme mock servisi"
+    }
+  ],
+  "tags": [
+    { "name": "Kimlik", "description": "Mock kurumsal kimlik doğrulama" },
+    { "name": "Öğrenci ve danışman", "description": "ÖBS kaynaklı olduğu varsayılan salt-okunur bilgiler" }
+  ],
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "tags": ["Kimlik"],
+        "summary": "Mock üniversite hesabını doğrula",
+        "description": "Demo hesabını doğrular. Gerçek SSO/API sözleşmesi yerine geçmez.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["username", "password"],
+                "properties": {
+                  "username": { "type": "string" },
+                  "password": { "type": "string", "format": "password" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Mock kullanıcı ve profil bilgileri",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/advisors/{advisorId}/students": {
+      "get": {
+        "tags": ["Öğrenci ve danışman"],
+        "summary": "Danışman profilini ve öğrenci listesini getir",
+        "parameters": [
+          {
+            "name": "advisorId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danışman, akademik birim ve öğrenci listesi",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DataResponse" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/students/{studentId}": {
+      "get": {
+        "tags": ["Öğrenci ve danışman"],
+        "summary": "Öğrenci profilini kimlik numarasıyla getir",
+        "parameters": [
+          {
+            "name": "studentId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Öğrenci, danışman ve akademik birim bilgileri",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DataResponse" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/students/by-number/{studentNumber}": {
+      "get": {
+        "tags": ["Öğrenci ve danışman"],
+        "summary": "Öğrenci profilini öğrenci numarasıyla getir",
+        "parameters": [
+          {
+            "name": "studentNumber",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Öğrenci, danışman ve akademik birim bilgileri",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DataResponse" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "UserResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": {
+            "type": "object",
+            "properties": {
+              "user": {
+                "type": "object",
+                "properties": {
+                  "user_id": { "type": "integer" },
+                  "username": { "type": "string" },
+                  "rol": { "type": "string", "enum": ["DANISMAN", "OGRENCI"] },
+                  "referans_id": { "type": "integer" },
+                  "ad_soyad": { "type": "string" },
+                  "profil": { "type": "object", "additionalProperties": true }
+                }
+              }
+            }
+          }
+        }
+      },
+      "DataResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "type": "object", "additionalProperties": true }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "error": { "type": "string" }
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Mock servisi hatası",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      }
+    }
+  }
+}
