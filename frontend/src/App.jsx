@@ -406,8 +406,7 @@ function LoginPage() {
           </div>
 
           <p className="mt-2 text-center text-xs leading-relaxed text-slate-500">
-            Selçuk Üniversitesi Bilgi İşlem Daire Başkanlığı:{' '}
-            <span className="font-semibold text-[#31569a]">bim@selcuk.edu.tr</span>
+            Selçuk Üniversitesi Bilgi İşlem Daire Başkanlığı
           </p>
         </div>
       </section>
