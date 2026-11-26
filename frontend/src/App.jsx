@@ -142,6 +142,11 @@ function LoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loginType === 'student' && !/^[0-9]+$/.test(username)) {
+      setError('Öğrenci numarası yalnızca rakamlardan oluşmalıdır.');
+      return;
+    }
+
     setLoading(true);
     setError('');
     try {
@@ -172,7 +177,7 @@ function LoginPage() {
     <div className="login-page grid min-h-0 overflow-hidden bg-white lg:grid-cols-[minmax(300px,24.4%)_1fr]">
       <aside className="login-brand-panel relative isolate flex h-[78px] min-h-0 flex-row items-center overflow-hidden bg-gradient-to-br from-[#294f91] to-[#365fa2] px-4 py-2 text-left text-white sm:px-6 lg:h-full lg:flex-col lg:justify-center lg:px-8 lg:py-12 lg:text-center">
         <div className="relative z-10 flex w-full flex-row items-center gap-3 lg:flex-col">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/70 bg-white p-1.5 shadow-lg sm:h-14 sm:w-14 lg:mb-7 lg:h-36 lg:w-36 lg:p-2">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-[#f2c14e] bg-white p-1.5 shadow-lg sm:h-14 sm:w-14 lg:mb-7 lg:h-36 lg:w-36 lg:p-2">
             <img
               src={selcukLogo}
               alt="Selçuk Üniversitesi Logosu"
@@ -195,13 +200,13 @@ function LoginPage() {
       <section className="login-main flex min-h-0 items-center justify-center overflow-hidden px-3 py-2 sm:px-6 sm:py-3 lg:px-10 lg:py-6">
         <div className="w-full max-w-[540px]">
           <div className="login-card relative rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-[0_18px_55px_rgba(15,35,70,0.10)] sm:px-7 sm:py-5 lg:py-6">
-            <div className="absolute left-0 right-0 top-0 h-1.5 rounded-t-2xl bg-[#31569a]"></div>
+            <div className="absolute left-0 right-0 top-0 h-1.5 rounded-t-2xl bg-[#f2c14e]"></div>
             <div className="login-card-header mb-4 text-center">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#31569a]">Selçuk Üniversitesi</p>
               <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
                 {loginType === 'student' ? 'Öğrenci Girişi' : 'Personel Girişi'}
               </h2>
-              <div className="mx-auto mt-2 h-1 w-14 rounded-full bg-[#31569a]"></div>
+              <div className="mx-auto mt-2 h-1 w-14 rounded-full bg-[#f2c14e]"></div>
             </div>
 
             <div className="login-type-switch mb-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1" role="group" aria-label="Giriş türü">
@@ -241,42 +246,47 @@ function LoginPage() {
             )}
 
             <form onSubmit={handleSubmit} className="login-form space-y-3">
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+              <div className="login-floating-field">
+                <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-slate-400">
+                  <Icons.User className="h-4 w-4" />
+                </div>
+                <input
+                  id="login-username"
+                  type="text"
+                  inputMode={loginType === 'student' ? 'numeric' : 'email'}
+                  value={username}
+                  onChange={(e) =>
+                    setUsername(
+                      loginType === 'student'
+                        ? e.target.value.replace(/[^0-9]/g, '')
+                        : e.target.value,
+                    )
+                  }
+                  placeholder=" "
+                  className="peer h-12 w-full rounded-xl border border-slate-300 bg-slate-50 pb-1 pl-10 pr-3 pt-4 text-base text-slate-800 transition-colors focus:border-[#31569a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#31569a]/20"
+                  required
+                />
+                <label htmlFor="login-username" className="login-floating-label">
                   {loginType === 'student' ? 'Öğrenci Numarası' : 'Kurumsal E-posta'}
                 </label>
-                <div className="relative">
-                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                    <Icons.User className="h-4 w-4" />
-                  </div>
-                  <input
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder={loginType === 'student' ? 'Öğrenci numaranızı girin' : 'ornek@selcuk.edu.tr'}
-                    className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-10 pr-3 text-base text-slate-800 transition-colors placeholder:text-slate-400 focus:border-[#31569a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#31569a]/20"
-                    required
-                  />
-                </div>
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+              <div className="login-floating-field">
+                <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-slate-400">
+                  <Icons.Lock className="h-4 w-4" />
+                </div>
+                <input
+                  id="login-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder=" "
+                  className="peer h-12 w-full rounded-xl border border-slate-300 bg-slate-50 pb-1 pl-10 pr-3 pt-4 text-base text-slate-800 transition-colors focus:border-[#31569a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#31569a]/20"
+                  required
+                />
+                <label htmlFor="login-password" className="login-floating-label">
                   Şifre
                 </label>
-                <div className="relative">
-                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                    <Icons.Lock className="h-4 w-4" />
-                  </div>
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-10 pr-3 text-base text-slate-800 transition-colors placeholder:text-slate-400 focus:border-[#31569a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#31569a]/20"
-                    required
-                  />
-                </div>
               </div>
 
               <button
@@ -314,7 +324,6 @@ function LoginPage() {
                   <div className="font-bold">
                     <span>Danışman</span>
                   </div>
-                  <div className="login-quick-detail mt-0.5 truncate text-[11px] font-normal text-slate-500">Doç. Dr. Ahmet Yılmaz</div>
                 </button>
                 <button
                   type="button"
@@ -324,7 +333,6 @@ function LoginPage() {
                   <div className="font-bold">
                     <span>Danışman 2</span>
                   </div>
-                  <div className="login-quick-detail mt-0.5 truncate text-[11px] font-normal text-slate-500">Dr. Öğr. Üyesi Zeynep Arslan · Edebiyat Fakültesi</div>
                 </button>
                 </>
                 )}
@@ -339,7 +347,6 @@ function LoginPage() {
                   <div className="font-bold">
                     <span>Öğrenci 1</span>
                   </div>
-                  <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Ali Kaya (3. Sınıf, Normal Öğretim)</div>
                 </button>
 
                 <button
@@ -350,7 +357,6 @@ function LoginPage() {
                   <div className="font-bold">
                     <span>Öğrenci 2</span>
                   </div>
-                  <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Ayşe Demir (2. Sınıf, Normal Öğretim)</div>
                 </button>
 
                 <button
@@ -361,7 +367,6 @@ function LoginPage() {
                   <div className="font-bold">
                     <span>Öğrenci 3</span>
                   </div>
-                  <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Mehmet Çelik (4. Sınıf, İkinci Öğretim)</div>
                 </button>
 
                 <button
@@ -372,7 +377,6 @@ function LoginPage() {
                   <div className="font-bold">
                     <span>Öğrenci 4</span>
                   </div>
-                  <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Deniz Yıldız (1. Sınıf, Türk Dili ve Edebiyatı)</div>
                 </button>
 
                 <button
@@ -383,7 +387,6 @@ function LoginPage() {
                   <div className="font-bold">
                     <span>Öğrenci 5</span>
                   </div>
-                  <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Ece Aydın (2. Sınıf, Türk Dili ve Edebiyatı)</div>
                 </button>
 
                 <button
@@ -394,7 +397,6 @@ function LoginPage() {
                   <div className="font-bold">
                     <span>Öğrenci 6</span>
                   </div>
-                  <div className="login-quick-detail mt-0.5 whitespace-normal text-[11px] font-normal leading-snug text-slate-500">Mert Şahin (3. Sınıf, Türk Dili ve Edebiyatı)</div>
                 </button>
                 </>
                 )}
