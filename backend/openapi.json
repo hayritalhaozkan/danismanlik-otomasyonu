@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Selçuk Üniversitesi Öğrenci Danışmanlık API",
-    "description": "Uygulamanın kendi API sözleşmesidir (Frontend ↔ Backend). Kurumsal kimlik ve ÖBS bilgileri ayrı Bilgi İşlem Mock API servisinden alınır; uygulama PostgreSQL'inde yalnızca öğrenci formları ve duyurular saklanır.",
+    "description": "Uygulamanın kendi API sözleşmesidir (Frontend ↔ Backend). Kurumsal kimlik ve ÖBS bilgileri ayrı Bilgi İşlem Mock API servisinden alınır; uygulama PostgreSQL'inde öğrenci formları ve danışman notları saklanır.",
     "version": "1.0.0",
     "contact": {
       "name": "Selçuk Üniversitesi Bilgisayar Mühendisliği"
@@ -17,8 +17,8 @@
   "tags": [
     { "name": "Sağlık", "description": "Servis ve veritabanı durumu" },
     { "name": "Kimlik doğrulama", "description": "Oturum açma ve geçerli kullanıcı" },
-    { "name": "Danışman", "description": "Danışman öğrenci listesi ve duyuru işlemleri" },
-    { "name": "Öğrenci", "description": "Öğrenci bilgileri, formu ve duyuruları" }
+    { "name": "Danışman", "description": "Danışman öğrenci listesi ve öğrenci notları" },
+    { "name": "Öğrenci", "description": "Öğrenci bilgileri ve bilgi formu" }
   ],
   "paths": {
     "/health": {
@@ -123,48 +123,135 @@
         }
       }
     },
-    "/api/v1/advisors/me/announcements": {
+    "/api/v1/advisors/me/students/{studentNo}/notes": {
+      "get": {
+        "tags": ["Danışman"],
+        "summary": "Danışmana bağlı öğrenci notlarını listele",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "studentNo",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Öğrenci notları; her kayıtta yazan danışman bilgisi bulunur",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdvisorNotesResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
       "post": {
         "tags": ["Danışman"],
-        "summary": "Öğrencilere duyuru gönder",
-        "description": "Yalnızca danışman rolü kullanabilir. sendToAll false olduğunda studentIds boş olmayan, pozitif tam sayılardan oluşmalıdır; seçilen tüm öğrenciler danışmana bağlı olmalıdır.",
+        "summary": "Öğrenci için danışman notu ekle",
         "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "studentNo",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/CreateAnnouncementRequest" },
-              "examples": {
-                "allStudents": {
-                  "summary": "Tüm danışman öğrencilerine",
-                  "value": {
-                    "title": "Danışmanlık toplantısı",
-                    "body": "Toplantı 3 Aralık saat 14.00'te yapılacaktır.",
-                    "sendToAll": true
-                  }
-                },
-                "selectedStudents": {
-                  "summary": "Seçili öğrencilere",
-                  "value": {
-                    "title": "Bilgilendirme",
-                    "body": "Lütfen danışmanlık ofisine uğrayın.",
-                    "sendToAll": false,
-                    "studentIds": [1, 2]
-                  }
-                }
-              }
+              "schema": { "$ref": "#/components/schemas/AdvisorNoteInput" }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Duyuru oluşturuldu ve alıcılara kaydedildi",
+            "description": "Not oluşturuldu",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/CreatedAnnouncementResponse" }
+                "schema": { "$ref": "#/components/schemas/AdvisorNoteResponse" }
               }
             }
           },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/advisors/me/students/{studentNo}/notes/{noteId}": {
+      "patch": {
+        "tags": ["Danışman"],
+        "summary": "Danışman notunu güncelle",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "studentNo",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AdvisorNoteInput" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Not güncellendi; ilk yazan ve son güncelleyen bilgisi saklanır",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdvisorNoteResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "delete": {
+        "tags": ["Danışman"],
+        "summary": "Danışman notunu sil",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "studentNo",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Not silindi" },
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
@@ -192,26 +279,6 @@
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/NotFound" },
           "502": { "$ref": "#/components/responses/BadGateway" },
-          "500": { "$ref": "#/components/responses/ServerError" }
-        }
-      }
-    },
-    "/api/v1/students/me/announcements": {
-      "get": {
-        "tags": ["Öğrenci"],
-        "summary": "Öğrenciye gönderilen duyuruları getir",
-        "security": [{ "bearerAuth": [] }],
-        "responses": {
-          "200": {
-            "description": "Uygulama PostgreSQL'inde saklanan duyurular, en yeniden eskiye sıralı",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/StudentAnnouncementsResponse" }
-              }
-            }
-          },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
           "500": { "$ref": "#/components/responses/ServerError" }
         }
       }
@@ -418,6 +485,7 @@
           "username": { "type": "string" },
           "rol": { "type": "string", "enum": ["DANISMAN", "OGRENCI"] },
           "referans_id": { "type": "integer" },
+          "sicil_no": { "type": "string", "description": "Danışman oturumlarında altı haneli sicil numarası." },
           "ad_soyad": { "type": "string" },
           "profil": { "type": "object", "additionalProperties": true }
         }
@@ -429,54 +497,47 @@
           "user": { "$ref": "#/components/schemas/AuthenticatedUser" }
         }
       },
-      "CreateAnnouncementRequest": {
+      "AdvisorNoteInput": {
         "type": "object",
-        "required": ["title", "body", "sendToAll"],
+        "required": ["not_turu", "icerik"],
         "properties": {
-          "title": { "type": "string", "minLength": 1, "maxLength": 160 },
-          "body": { "type": "string", "minLength": 1, "maxLength": 5000 },
-          "sendToAll": { "type": "boolean" },
-          "studentIds": {
-            "type": "array",
-            "description": "sendToAll false olduğunda zorunludur.",
-            "minItems": 1,
-            "items": { "type": "integer", "minimum": 1 }
-          }
+          "not_turu": {
+            "type": "string",
+            "enum": ["GENEL", "AKADEMIK", "BURSLAR", "GORUSME"]
+          },
+          "icerik": { "type": "string", "minLength": 1, "maxLength": 5000 }
         }
       },
-      "CreatedAnnouncementResponse": {
-        "type": "object",
-        "properties": {
-          "success": { "type": "boolean", "example": true },
-          "data": {
-            "allOf": [
-              { "$ref": "#/components/schemas/Announcement" },
-              {
-                "type": "object",
-                "properties": { "alici_sayisi": { "type": "integer" } }
-              }
-            ]
-          }
-        }
-      },
-      "Announcement": {
+      "AdvisorNote": {
         "type": "object",
         "properties": {
           "id": { "type": "integer" },
-          "baslik": { "type": "string" },
+          "ogrenci_no": { "type": "string" },
+          "not_turu": { "type": "string" },
           "icerik": { "type": "string" },
+          "yazan_danisman_sicil_no": { "type": "string" },
+          "yazan_danisman_ad_soyad": { "type": "string" },
+          "guncelleyen_danisman_sicil_no": { "type": "string" },
+          "guncelleyen_danisman_ad_soyad": { "type": "string" },
           "olusturulma_tarihi": { "type": "string", "format": "date-time" },
-          "danisman_ad_soyad": { "type": "string" }
+          "guncellenme_tarihi": { "type": "string", "format": "date-time" }
         }
       },
-      "StudentAnnouncementsResponse": {
+      "AdvisorNotesResponse": {
         "type": "object",
         "properties": {
           "success": { "type": "boolean", "example": true },
           "data": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Announcement" }
+            "items": { "$ref": "#/components/schemas/AdvisorNote" }
           }
+        }
+      },
+      "AdvisorNoteResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/AdvisorNote" }
         }
       },
       "AdvisorStudentsResponse": {

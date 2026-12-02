@@ -60,7 +60,7 @@ pool.on('error', (err) => {
   console.error('[DB Hata]: Beklenmeyen veritabanı havuzu hatası:', err.message);
 });
 
-// PostgreSQL stores only application-owned student forms and announcements.
+// PostgreSQL stores application-owned student forms and advisor notes.
 async function ensureDatabaseTables() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ogrenci_formlari (
@@ -69,28 +69,23 @@ async function ensureDatabaseTables() {
       guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
-    CREATE TABLE IF NOT EXISTS duyurular (
+    DROP TABLE IF EXISTS duyuru_alicilari;
+    DROP TABLE IF EXISTS duyurular;
+
+    CREATE TABLE IF NOT EXISTS ogrenci_notlari (
       id SERIAL PRIMARY KEY,
-      danisman_id INT NOT NULL,
-      danisman_ad_soyad VARCHAR(150),
-      baslik VARCHAR(160) NOT NULL,
+      ogrenci_no VARCHAR(32) NOT NULL,
+      not_turu VARCHAR(40) NOT NULL,
       icerik TEXT NOT NULL,
-      olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+      yazan_danisman_sicil_no VARCHAR(6) NOT NULL,
+      yazan_danisman_ad_soyad VARCHAR(150) NOT NULL,
+      guncelleyen_danisman_sicil_no VARCHAR(6),
+      guncelleyen_danisman_ad_soyad VARCHAR(150),
+      olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
-    ALTER TABLE duyurular ADD COLUMN IF NOT EXISTS danisman_ad_soyad VARCHAR(150);
-    ALTER TABLE duyurular DROP CONSTRAINT IF EXISTS duyurular_danisman_id_fkey;
-
-    CREATE TABLE IF NOT EXISTS duyuru_alicilari (
-      duyuru_id INT NOT NULL REFERENCES duyurular(id) ON DELETE CASCADE,
-      ogrenci_id INT NOT NULL,
-      PRIMARY KEY (duyuru_id, ogrenci_id)
-    );
-    ALTER TABLE duyuru_alicilari DROP CONSTRAINT IF EXISTS duyuru_alicilari_ogrenci_id_fkey;
-
-    CREATE INDEX IF NOT EXISTS idx_duyuru_alicilari_ogrenci
-      ON duyuru_alicilari(ogrenci_id, duyuru_id);
-    CREATE INDEX IF NOT EXISTS idx_duyurular_danisman
-      ON duyurular(danisman_id, olusturulma_tarihi DESC);
+    CREATE INDEX IF NOT EXISTS idx_ogrenci_notlari_ogrenci
+      ON ogrenci_notlari(ogrenci_no, olusturulma_tarihi DESC);
   `);
 
   const legacyTablesResult = await pool.query(`
@@ -129,16 +124,6 @@ async function ensureDatabaseTables() {
         }
       }
 
-      if (legacyTables.advisors) {
-        await client.query(`
-          UPDATE duyurular d
-          SET danisman_ad_soyad = a.ad_soyad
-          FROM danismanlar a
-          WHERE d.danisman_id = a.id
-            AND (d.danisman_ad_soyad IS NULL OR btrim(d.danisman_ad_soyad) = '')
-        `);
-      }
-
       await client.query('DROP TABLE IF EXISTS kullanicilar');
       await client.query('DROP TABLE IF EXISTS ogrenciler');
       await client.query('DROP TABLE IF EXISTS danismanlar');
@@ -161,7 +146,7 @@ async function ensureDatabaseTables() {
     }
   }
 
-  console.log('[DB]: Uygulama formları ve duyuru tabloları hazır.');
+  console.log('[DB]: Uygulama formları ve danışman notları hazır.');
 }
 
 ensureDatabaseTables().catch((error) => {
@@ -257,6 +242,44 @@ async function getAdvisorWithStudentForms(advisorId) {
     return { ...student, ...editableFields };
   });
   return advisor;
+}
+
+async function getAdvisorForStudentNote(req, studentNo) {
+  const advisorKey = req.user.sicil_no || req.user.referans_id;
+  const advisor = await universityApi.getAdvisorWithStudents(advisorKey);
+  const ownsStudent = advisor.ogrenciler.some(
+    (student) => student.ogrenci_no === studentNo
+  );
+  if (!ownsStudent) {
+    const error = new Error('Bu öğrenci danışmanınıza bağlı değil.');
+    error.statusCode = 403;
+    throw error;
+  }
+  return advisor;
+}
+
+function parseStudentNoteInput(input) {
+  const noteType = typeof input?.not_turu === 'string' ? input.not_turu.trim() : '';
+  const content = typeof input?.icerik === 'string' ? input.icerik.trim() : '';
+  const allowedTypes = new Set(['GENEL', 'AKADEMIK', 'BURSLAR', 'GORUSME']);
+
+  if (!allowedTypes.has(noteType) || !content || content.length > 5000) {
+    const error = new Error('Not türü geçersiz veya not metni 1-5000 karakter arasında olmalıdır.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return { noteType, content };
+}
+
+function parseNoteId(value) {
+  const noteId = Number(value);
+  if (!Number.isSafeInteger(noteId) || noteId < 1) {
+    const error = new Error('Not numarası geçersiz.');
+    error.statusCode = 400;
+    throw error;
+  }
+  return noteId;
 }
 
 // ==============================================================================
@@ -361,106 +384,130 @@ app.get('/api/v1/advisors/me/students', authenticateToken, async (req, res, next
   }
 });
 
-app.post('/api/v1/advisors/me/announcements', authenticateToken, async (req, res, next) => {
+app.get('/api/v1/advisors/me/students/:studentNo/notes', authenticateToken, async (req, res, next) => {
   if (req.user.rol !== 'DANISMAN') {
     return res.status(403).json({
       success: false,
-      error: 'Duyuru oluşturma yetkisi yalnızca Akademik Danışmanlardadır.'
+      error: 'Danışman notlarına yalnızca Akademik Danışmanlar erişebilir.'
     });
   }
 
-  const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
-  const body = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
-  const { sendToAll, studentIds } = req.body || {};
-
-  if (!title || title.length > 160 || !body || body.length > 5000) {
-    return res.status(400).json({
-      success: false,
-      error: 'Başlık 1-160, duyuru metni 1-5000 karakter arasında olmalıdır.'
-    });
-  }
-
-  if (typeof sendToAll !== 'boolean') {
-    return res.status(400).json({
-      success: false,
-      error: 'Duyurunun tüm öğrencilere mi gönderileceği belirtilmelidir.'
-    });
-  }
-
-  let selectedIds = [];
-  if (!sendToAll) {
-    if (
-      !Array.isArray(studentIds) ||
-      studentIds.length === 0 ||
-      !studentIds.every((id) => Number.isInteger(id) && id > 0)
-    ) {
-      return res.status(400).json({
-        success: false,
-        error: 'Seçilen öğrenci listesi boş veya geçersiz.'
-      });
-    }
-    selectedIds = [...new Set(studentIds)];
-  }
-
-  let client;
   try {
-    const advisor = await universityApi.getAdvisorWithStudents(req.user.referans_id);
-    const advisorStudentIds = advisor.ogrenciler.map((student) => student.id);
-    let recipientIds;
-
-    if (sendToAll) {
-      recipientIds = advisorStudentIds;
-    } else {
-      const advisorStudentIdSet = new Set(advisorStudentIds);
-      if (selectedIds.some((id) => !advisorStudentIdSet.has(id))) {
-        return res.status(403).json({
-          success: false,
-          error: 'Bir veya daha fazla öğrenci bu danışmana bağlı değil.'
-        });
-      }
-      recipientIds = selectedIds;
-    }
-
-    if (recipientIds.length === 0) {
-      return res.status(400).json({
-        success: false,
-        error: 'Duyuru gönderilecek öğrenci bulunamadı.'
-      });
-    }
-
-    client = await pool.connect();
-    await client.query('BEGIN');
-
-    const announcementRes = await client.query(
-      `INSERT INTO duyurular (danisman_id, danisman_ad_soyad, baslik, icerik)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, baslik, icerik, olusturulma_tarihi`,
-      [req.user.referans_id, advisor.ad_soyad, title, body]
+    await getAdvisorForStudentNote(req, req.params.studentNo);
+    const notesResult = await pool.query(
+      `SELECT id, ogrenci_no, not_turu, icerik,
+              yazan_danisman_sicil_no, yazan_danisman_ad_soyad,
+              guncelleyen_danisman_sicil_no, guncelleyen_danisman_ad_soyad,
+              olusturulma_tarihi, guncellenme_tarihi
+       FROM ogrenci_notlari
+       WHERE ogrenci_no = $1
+       ORDER BY olusturulma_tarihi DESC, id DESC`,
+      [req.params.studentNo]
     );
-    const announcement = announcementRes.rows[0];
-
-    await client.query(
-      `INSERT INTO duyuru_alicilari (duyuru_id, ogrenci_id)
-       SELECT $1, unnest($2::int[])`,
-      [announcement.id, recipientIds]
-    );
-    await client.query('COMMIT');
-
-    return res.status(201).json({
-      success: true,
-      data: { ...announcement, alici_sayisi: recipientIds.length }
-    });
+    return res.status(200).json({ success: true, data: notesResult.rows });
   } catch (error) {
-    if (client) {
-      try {
-        await client.query('ROLLBACK');
-      } catch (rollbackError) {
-        return next(rollbackError);
-      }
-    }
     return next(error);
-  } finally {
-    client?.release();
+  }
+});
+
+app.post('/api/v1/advisors/me/students/:studentNo/notes', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'DANISMAN') {
+    return res.status(403).json({
+      success: false,
+      error: 'Danışman notlarına yalnızca Akademik Danışmanlar erişebilir.'
+    });
+  }
+
+  try {
+    const { noteType, content } = parseStudentNoteInput(req.body);
+    const advisor = await getAdvisorForStudentNote(req, req.params.studentNo);
+    const noteResult = await pool.query(
+      `INSERT INTO ogrenci_notlari (
+         ogrenci_no, not_turu, icerik,
+         yazan_danisman_sicil_no, yazan_danisman_ad_soyad
+       )
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, ogrenci_no, not_turu, icerik,
+                 yazan_danisman_sicil_no, yazan_danisman_ad_soyad,
+                 guncelleyen_danisman_sicil_no, guncelleyen_danisman_ad_soyad,
+                 olusturulma_tarihi, guncellenme_tarihi`,
+      [
+        req.params.studentNo,
+        noteType,
+        content,
+        advisor.sicil_no,
+        advisor.ad_soyad
+      ]
+    );
+    return res.status(201).json({ success: true, data: noteResult.rows[0] });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.patch('/api/v1/advisors/me/students/:studentNo/notes/:noteId', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'DANISMAN') {
+    return res.status(403).json({
+      success: false,
+      error: 'Danışman notlarına yalnızca Akademik Danışmanlar erişebilir.'
+    });
+  }
+
+  try {
+    const { noteType, content } = parseStudentNoteInput(req.body);
+    const noteId = parseNoteId(req.params.noteId);
+    const advisor = await getAdvisorForStudentNote(req, req.params.studentNo);
+    const noteResult = await pool.query(
+      `UPDATE ogrenci_notlari
+       SET not_turu = $1,
+           icerik = $2,
+           guncelleyen_danisman_sicil_no = $3,
+           guncelleyen_danisman_ad_soyad = $4,
+           guncellenme_tarihi = CURRENT_TIMESTAMP
+       WHERE id = $5 AND ogrenci_no = $6
+       RETURNING id, ogrenci_no, not_turu, icerik,
+                 yazan_danisman_sicil_no, yazan_danisman_ad_soyad,
+                 guncelleyen_danisman_sicil_no, guncelleyen_danisman_ad_soyad,
+                 olusturulma_tarihi, guncellenme_tarihi`,
+      [
+        noteType,
+        content,
+        advisor.sicil_no,
+        advisor.ad_soyad,
+        noteId,
+        req.params.studentNo
+      ]
+    );
+    if (noteResult.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'Danışman notu bulunamadı.' });
+    }
+    return res.status(200).json({ success: true, data: noteResult.rows[0] });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.delete('/api/v1/advisors/me/students/:studentNo/notes/:noteId', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'DANISMAN') {
+    return res.status(403).json({
+      success: false,
+      error: 'Danışman notlarına yalnızca Akademik Danışmanlar erişebilir.'
+    });
+  }
+
+  try {
+    const noteId = parseNoteId(req.params.noteId);
+    await getAdvisorForStudentNote(req, req.params.studentNo);
+    const deleteResult = await pool.query(
+      'DELETE FROM ogrenci_notlari WHERE id = $1 AND ogrenci_no = $2 RETURNING id',
+      [noteId, req.params.studentNo]
+    );
+    if (deleteResult.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'Danışman notu bulunamadı.' });
+    }
+    return res.status(200).json({ success: true, message: 'Danışman notu silindi.' });
+  } catch (error) {
+    return next(error);
   }
 });
 
@@ -485,31 +532,6 @@ app.get('/api/v1/students/me', authenticateToken, async (req, res, next) => {
   try {
     const student = await getStudentWithForm(studentId);
     return res.status(200).json({ success: true, data: student });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get('/api/v1/students/me/announcements', authenticateToken, async (req, res, next) => {
-  if (req.user.rol !== 'OGRENCI') {
-    return res.status(403).json({
-      success: false,
-      error: 'Bu uç noktaya yalnızca öğrenciler erişebilir.'
-    });
-  }
-
-  try {
-    const announcementsRes = await pool.query(
-      `SELECT d.id, d.baslik, d.icerik, d.olusturulma_tarihi,
-              COALESCE(d.danisman_ad_soyad, 'Danışman') AS danisman_ad_soyad
-       FROM duyuru_alicilari da
-       INNER JOIN duyurular d ON d.id = da.duyuru_id
-       WHERE da.ogrenci_id = $1
-       ORDER BY d.olusturulma_tarihi DESC, d.id DESC`,
-      [req.user.referans_id]
-    );
-
-    return res.status(200).json({ success: true, data: announcementsRes.rows });
   } catch (error) {
     next(error);
   }

@@ -6,7 +6,7 @@ WORKDIR /usr/src/app
 
 # Bağımlılıkları kopyala ve yükle
 COPY package*.json ./
-RUN npm install
+RUN npm install --package-lock=false
 
 # Kaynak kodları kopyala
 COPY . .

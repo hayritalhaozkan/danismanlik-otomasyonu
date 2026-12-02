@@ -1,5 +1,6 @@
 import React, { useState, useEffect, createContext, useContext, useMemo } from 'react';
 import selcukLogo from '../img/SelcukLogo.png';
+import { createNotesCsv, createNotesWorkbook } from './studentNotesExport.js';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1';
 const ZIMBRA_WEBMAIL_URL = 'https://ogrposta.selcuk.edu.tr/';
@@ -424,17 +425,21 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
   const [educationTypeFilter, setEducationTypeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [selectedStudentNos, setSelectedStudentNos] = useState([]);
-  const [announcementAudience, setAnnouncementAudience] = useState('all');
-  const [announcementTitle, setAnnouncementTitle] = useState('');
-  const [announcementBody, setAnnouncementBody] = useState('');
-  const [announcementSending, setAnnouncementSending] = useState(false);
-  const [announcementStatus, setAnnouncementStatus] = useState(null);
-  const [announcementModalOpen, setAnnouncementModalOpen] = useState(false);
 
   // Öğrenci Detayı / Çekmece
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [drawerLoading, setDrawerLoading] = useState(false);
   const [activeDrawerTab, setActiveDrawerTab] = useState('all');
+  const [studentNotes, setStudentNotes] = useState([]);
+  const [notesLoading, setNotesLoading] = useState(false);
+  const [notesSaving, setNotesSaving] = useState(false);
+  const [notesExporting, setNotesExporting] = useState(false);
+  const [notesError, setNotesError] = useState(null);
+  const [notesExportScope, setNotesExportScope] = useState('STUDENT');
+  const [notesExportFormat, setNotesExportFormat] = useState('xlsx');
+  const [noteType, setNoteType] = useState('GENEL');
+  const [noteContent, setNoteContent] = useState('');
+  const [editingNoteId, setEditingNoteId] = useState(null);
 
   const fetchAdvisorData = async () => {
     setLoading(true);
@@ -469,13 +474,12 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
   }, []);
 
   useEffect(() => {
-    if (!selectedStudent && !announcementModalOpen) return;
+    if (!selectedStudent) return;
 
     const previousOverflow = document.body.style.overflow;
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && !announcementSending) {
+      if (event.key === 'Escape') {
         setSelectedStudent(null);
-        setAnnouncementModalOpen(false);
       }
     };
 
@@ -486,24 +490,170 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [selectedStudent, announcementModalOpen, announcementSending]);
+  }, [selectedStudent]);
+
+  const fetchStudentNotes = async (studentNo) => {
+    setNotesLoading(true);
+    setNotesError(null);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/advisors/me/students/${encodeURIComponent(studentNo)}/notes`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Danışman notları alınamadı.');
+      }
+      setStudentNotes(data.data);
+    } catch (err) {
+      setNotesError(err.message);
+    } finally {
+      setNotesLoading(false);
+    }
+  };
 
   const handleOpenStudentDetail = async (ogrenciNo) => {
     setDrawerLoading(true);
     setSelectedStudent({ ogrenci_no: ogrenciNo, ad_soyad: 'Yükleniyor...' });
     setActiveDrawerTab('all');
+    setStudentNotes([]);
+    setNotesError(null);
+    setNoteContent('');
+    setEditingNoteId(null);
     try {
       const res = await fetch(`${API_BASE_URL}/students/${ogrenciNo}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
-      if (data.success) {
-        setSelectedStudent(data.data);
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Öğrenci bilgileri alınamadı.');
       }
+      setSelectedStudent(data.data);
+      await fetchStudentNotes(ogrenciNo);
     } catch (err) {
-      console.error('Öğrenci detay yüklenemedi:', err);
+      setNotesError(err.message);
     } finally {
       setDrawerLoading(false);
+    }
+  };
+
+  const handleSaveStudentNote = async (event) => {
+    event.preventDefault();
+    if (!selectedStudent) return;
+    setNotesSaving(true);
+    setNotesError(null);
+    const notesUrl = `${API_BASE_URL}/advisors/me/students/${encodeURIComponent(selectedStudent.ogrenci_no)}/notes`;
+    const isEditing = editingNoteId !== null;
+
+    try {
+      const res = await fetch(
+        isEditing ? `${notesUrl}/${editingNoteId}` : notesUrl,
+        {
+          method: isEditing ? 'PATCH' : 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ not_turu: noteType, icerik: noteContent })
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Danışman notu kaydedilemedi.');
+      }
+      setStudentNotes((current) => (
+        isEditing
+          ? current.map((note) => note.id === data.data.id ? data.data : note)
+          : [data.data, ...current]
+      ));
+      setNoteContent('');
+      setNoteType('GENEL');
+      setEditingNoteId(null);
+    } catch (err) {
+      setNotesError(err.message);
+    } finally {
+      setNotesSaving(false);
+    }
+  };
+
+  const handleDeleteStudentNote = async (noteId) => {
+    if (!selectedStudent || !window.confirm('Bu danışman notunu silmek istiyor musunuz?')) return;
+    setNotesSaving(true);
+    setNotesError(null);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/advisors/me/students/${encodeURIComponent(selectedStudent.ogrenci_no)}/notes/${noteId}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Danışman notu silinemedi.');
+      }
+      setStudentNotes((current) => current.filter((note) => note.id !== noteId));
+      if (editingNoteId === noteId) {
+        setEditingNoteId(null);
+        setNoteContent('');
+        setNoteType('GENEL');
+      }
+    } catch (err) {
+      setNotesError(err.message);
+    } finally {
+      setNotesSaving(false);
+    }
+  };
+
+  const handleExportStudentNotes = async () => {
+    if (!selectedStudent) return;
+    setNotesExporting(true);
+    setNotesError(null);
+    try {
+      const students = notesExportScope === 'ALL'
+        ? advisorData?.ogrenciler || []
+        : [selectedStudent];
+      const studentsByNo = new Map(
+        students.map((student) => [student.ogrenci_no, student])
+      );
+      let notesToExport = studentNotes;
+
+      if (notesExportScope === 'ALL') {
+        notesToExport = (await Promise.all(students.map(async (student) => {
+          const res = await fetch(
+            `${API_BASE_URL}/advisors/me/students/${encodeURIComponent(student.ogrenci_no)}/notes`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            throw new Error(data.error || `${student.ad_soyad} için notlar alınamadı.`);
+          }
+          return data.data;
+        }))).flat();
+      }
+
+      const fileContent = notesExportFormat === 'csv'
+        ? createNotesCsv(notesToExport, studentsByNo)
+        : await createNotesWorkbook(notesToExport, studentsByNo);
+      const mimeType = notesExportFormat === 'csv'
+        ? 'text/csv;charset=utf-8'
+        : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      const fileName = notesExportScope === 'ALL'
+        ? 'danisman-notlari'
+        : `${selectedStudent.ogrenci_no}-danisman-notlari`;
+      const blob = new Blob([fileContent], { type: mimeType });
+      const fileUrl = window.URL.createObjectURL(blob);
+      const downloadLink = document.createElement('a');
+      downloadLink.href = fileUrl;
+      downloadLink.download = `${fileName}.${notesExportFormat}`;
+      document.body.append(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(fileUrl), 0);
+    } catch (err) {
+      setNotesError(err.message || 'Danışman notları dışa aktarılamadı.');
+    } finally {
+      setNotesExporting(false);
     }
   };
 
@@ -579,44 +729,6 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
       }
       return [...selectedNos];
     });
-  };
-
-  const handleCreateAnnouncement = async (event) => {
-    event.preventDefault();
-    setAnnouncementStatus(null);
-    setAnnouncementSending(true);
-
-    try {
-      const selectedIds = selectedStudents.map((student) => student.id);
-      const res = await fetch(`${API_BASE_URL}/advisors/me/announcements`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          title: announcementTitle,
-          body: announcementBody,
-          sendToAll: announcementAudience === 'all',
-          studentIds: announcementAudience === 'selected' ? selectedIds : []
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Duyuru gönderilemedi.');
-      }
-
-      setAnnouncementStatus({
-        type: 'success',
-        message: `Duyuru ${data.data.alici_sayisi} öğrenciye gönderildi.`
-      });
-      setAnnouncementTitle('');
-      setAnnouncementBody('');
-    } catch (err) {
-      setAnnouncementStatus({ type: 'error', message: err.message });
-    } finally {
-      setAnnouncementSending(false);
-    }
   };
 
   if (loading) {
@@ -787,10 +899,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
               <p className="text-sm font-semibold text-slate-700">
                 {selectedStudents.length > 0
                   ? `${selectedStudents.length} öğrenci seçildi · ${selectedRecipientEmails.length} e-posta adresi`
-                  : 'E-posta veya duyuru alıcılarını seçin.'}
-              </p>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Duyurular e-posta adresi olmasa da portalda görüntülenir.
+                  : 'E-posta için öğrenci seçin.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -821,20 +930,6 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                   <Icons.Mail className="h-4 w-4" />
                   Zimbra'da e-posta oluştur
                 </a>
-              )}
-              {selectedStudents.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAnnouncementStatus(null);
-                    setAnnouncementAudience('selected');
-                    setAnnouncementModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 rounded-lg border border-[#F2C94C]/70 bg-[#FFFDF5] px-4 py-2 text-xs font-bold text-[#6B5300] transition-colors hover:border-[#F2C94C] hover:bg-[#FFF7D6]"
-                >
-                  <Icons.FileText className="h-4 w-4" />
-                  Duyuru oluştur
-                </button>
               )}
             </div>
           </div>
@@ -873,7 +968,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                               type="checkbox"
                               checked={isStudentSelected}
                               aria-label={`${std.ad_soyad} için alıcı seç`}
-                              title={hasEmail ? 'E-posta veya duyuru alıcısı olarak seç' : 'Duyuru alıcısı olarak seçilebilir'}
+                              title={hasEmail ? 'E-posta alıcısı olarak seç' : 'E-posta adresi bulunmuyor'}
                               onClick={(event) => event.stopPropagation()}
                               onChange={() => toggleStudentSelection(std.ogrenci_no)}
                               className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#B08A00] focus:ring-[#F2C94C]"
@@ -937,7 +1032,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                       type="checkbox"
                       checked={isStudentSelected}
                       aria-label={`${std.ad_soyad} için alıcı seç`}
-                      title={hasEmail ? 'E-posta veya duyuru alıcısı olarak seç' : 'Duyuru alıcısı olarak seçilebilir'}
+                      title={hasEmail ? 'E-posta alıcısı olarak seç' : 'E-posta adresi bulunmuyor'}
                       onClick={(event) => event.stopPropagation()}
                       onChange={() => toggleStudentSelection(std.ogrenci_no)}
                       className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-[#B08A00] focus:ring-[#F2C94C]"
@@ -1002,160 +1097,6 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
           {filteredStudents.length} / {advisorData?.ogrenciler?.length || 0} öğrenci gösteriliyor
         </div>
       </section>
-
-      {announcementModalOpen && (
-        <div className="fixed inset-0 z-[60] !mt-0 flex items-center justify-center overflow-hidden p-3 sm:p-6">
-          <button
-            type="button"
-            onClick={() => {
-              if (!announcementSending) setAnnouncementModalOpen(false);
-            }}
-            aria-label="Duyuru penceresini kapat"
-            className="advisor-modal-backdrop absolute inset-0 z-0 h-full w-full cursor-default bg-slate-950/45 backdrop-blur-sm"
-          />
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="announcement-modal-title"
-            className="advisor-modal-panel relative z-10 flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
-          >
-            <div className="flex shrink-0 items-center justify-between gap-3 border-t-2 border-[#F2C94C] border-b border-slate-200 px-5 py-4 sm:px-7">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6B00]">
-                  Öğrenci bilgilendirmesi
-                </p>
-                <h2 id="announcement-modal-title" className="mt-1 text-lg font-bold text-[#003366] sm:text-xl">
-                  Duyuru oluştur
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAnnouncementModalOpen(false)}
-                disabled={announcementSending}
-                aria-label="Duyuru penceresini kapat"
-                className="rounded-full p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-[#003366] disabled:opacity-50"
-              >
-                <Icons.X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateAnnouncement} className="flex min-h-0 flex-1 flex-col">
-              <div className="min-h-0 space-y-5 overflow-y-auto p-5 sm:p-7">
-                <fieldset>
-                  <legend className="mb-2 text-sm font-semibold text-slate-700">Duyuru alıcıları</legend>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5]">
-                      <input
-                        type="radio"
-                        name="announcement-audience"
-                        value="selected"
-                        checked={announcementAudience === 'selected'}
-                        onChange={() => setAnnouncementAudience('selected')}
-                        disabled={announcementSending || announcementStatus?.type === 'success'}
-                        className="mt-0.5 accent-[#B08A00]"
-                      />
-                      <span>
-                        <span className="block text-sm font-semibold text-slate-800">Seçtiğim öğrenciler</span>
-                        <span className="mt-0.5 block text-xs text-slate-500">{selectedStudents.length} öğrenci</span>
-                      </span>
-                    </label>
-                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5]">
-                      <input
-                        type="radio"
-                        name="announcement-audience"
-                        value="all"
-                        checked={announcementAudience === 'all'}
-                        onChange={() => setAnnouncementAudience('all')}
-                        disabled={announcementSending || announcementStatus?.type === 'success'}
-                        className="mt-0.5 accent-[#B08A00]"
-                      />
-                      <span>
-                        <span className="block text-sm font-semibold text-slate-800">Tüm öğrencilerim</span>
-                        <span className="mt-0.5 block text-xs text-slate-500">{stats.total} danışmanlık öğrencisi</span>
-                      </span>
-                    </label>
-                  </div>
-                  <p className="mt-2 text-xs text-slate-500">
-                    {announcementAudience === 'all'
-                      ? 'Duyuru tüm danışmanlık öğrencilerinizin portalında görünür.'
-                      : 'Duyuru yalnızca listede seçtiğiniz öğrencilerin portalında görünür.'}
-                  </p>
-                </fieldset>
-
-                <label className="block text-sm font-semibold text-slate-700">
-                  Duyuru başlığı
-                  <input
-                    type="text"
-                    required
-                    maxLength={160}
-                    value={announcementTitle}
-                    onChange={(event) => setAnnouncementTitle(event.target.value)}
-                    disabled={announcementSending || announcementStatus?.type === 'success'}
-                    placeholder="Örn. Danışmanlık toplantısı"
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-3 font-normal outline-none transition focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30 disabled:bg-slate-50"
-                  />
-                </label>
-
-                <label className="block text-sm font-semibold text-slate-700">
-                  Duyuru metni
-                  <textarea
-                    required
-                    maxLength={5000}
-                    rows={6}
-                    value={announcementBody}
-                    onChange={(event) => setAnnouncementBody(event.target.value)}
-                    disabled={announcementSending || announcementStatus?.type === 'success'}
-                    placeholder="Öğrencilerle paylaşmak istediğiniz bilgiyi yazın."
-                    className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3.5 py-3 font-normal leading-relaxed outline-none transition focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30 disabled:bg-slate-50"
-                  />
-                </label>
-
-                {announcementStatus && (
-                  <p
-                    role={announcementStatus.type === 'error' ? 'alert' : 'status'}
-                    className={`rounded-xl px-4 py-3 text-sm ${
-                      announcementStatus.type === 'success'
-                        ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
-                        : 'border border-red-200 bg-red-50 text-red-700'
-                    }`}
-                  >
-                    {announcementStatus.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-                <p className="text-xs text-slate-500">
-                  {announcementAudience === 'all'
-                    ? `${stats.total} öğrenciye gönderilecek`
-                    : `${selectedStudents.length} seçili öğrenciye gönderilecek`}
-                </p>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAnnouncementModalOpen(false)}
-                    disabled={announcementSending}
-                    className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-50"
-                  >
-                    Kapat
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={
-                      announcementSending ||
-                      announcementStatus?.type === 'success' ||
-                      (announcementAudience === 'selected' && selectedStudents.length === 0)
-                    }
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#F2C94C] px-5 py-2.5 text-sm font-bold text-[#003366] shadow-sm transition-colors hover:bg-[#E9B93F] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {announcementSending ? 'Gönderiliyor...' : announcementStatus?.type === 'success' ? 'Gönderildi' : 'Duyuruyu gönder'}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
 
       {/* 4. Öğrenci Bilgi Formu Penceresi */}
       {selectedStudent && (
@@ -1246,6 +1187,16 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                   }`}
                 >
                   Sosyo-Ekonomik & Burs
+                </button>
+                <button
+                  onClick={() => setActiveDrawerTab('notes')}
+                  className={`whitespace-nowrap rounded-full px-3 py-2 transition-colors ${
+                    activeDrawerTab === 'notes'
+                      ? 'bg-[#FFF7D6] text-[#6B5300]'
+                      : 'hover:bg-slate-50 hover:text-slate-800'
+                  }`}
+                >
+                  Danışman Notları ({studentNotes.length})
                 </button>
               </div>
 
@@ -1484,6 +1435,158 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                           </div>
                         </div>
                       </div>
+                    )}
+
+                    {activeDrawerTab === 'notes' && (
+                      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                        <div className="mb-4 border-b border-[#F2C94C]/70 pb-3">
+                          <h4 className="text-base font-bold text-[#003366]">Danışman Notları</h4>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Bu notları öğrenci göremez. Notu oluşturan danışman bilgisi korunur.
+                          </p>
+                          <div className="mt-4 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                            <label className="block text-xs font-semibold text-slate-600">
+                              Dışa aktarılacak notlar
+                              <select
+                                value={notesExportScope}
+                                onChange={(event) => setNotesExportScope(event.target.value)}
+                                disabled={notesExporting}
+                                className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700"
+                              >
+                                <option value="STUDENT">Bu öğrencinin notları</option>
+                                <option value="ALL">Tüm öğrencilerin notları</option>
+                              </select>
+                            </label>
+                            <label className="block text-xs font-semibold text-slate-600">
+                              Dosya formatı
+                              <select
+                                value={notesExportFormat}
+                                onChange={(event) => setNotesExportFormat(event.target.value)}
+                                disabled={notesExporting}
+                                className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700"
+                              >
+                                <option value="xlsx">Excel (.xlsx)</option>
+                                <option value="csv">CSV (.csv)</option>
+                              </select>
+                            </label>
+                            <button
+                              type="button"
+                              onClick={handleExportStudentNotes}
+                              disabled={notesExporting || notesLoading}
+                              className="rounded-lg border border-[#003366] px-4 py-2 text-sm font-semibold text-[#003366] transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {notesExporting ? 'Hazırlanıyor...' : 'Dışa aktar'}
+                            </button>
+                          </div>
+                        </div>
+
+                        <form onSubmit={handleSaveStudentNote} className="space-y-3">
+                          <label className="block text-sm font-semibold text-slate-700">
+                            Not türü
+                            <select
+                              value={noteType}
+                              onChange={(event) => setNoteType(event.target.value)}
+                              disabled={notesSaving}
+                              className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30"
+                            >
+                              <option value="GENEL">Genel</option>
+                              <option value="AKADEMIK">Akademik</option>
+                              <option value="BURSLAR">Burs</option>
+                              <option value="GORUSME">Görüşme</option>
+                            </select>
+                          </label>
+                          <label className="block text-sm font-semibold text-slate-700">
+                            Not
+                            <textarea
+                              required
+                              maxLength={5000}
+                              rows={4}
+                              value={noteContent}
+                              onChange={(event) => setNoteContent(event.target.value)}
+                              disabled={notesSaving}
+                              placeholder="Öğrenciyle ilgili danışman notunu yazın."
+                              className="mt-1 block w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30 disabled:bg-slate-50"
+                            />
+                          </label>
+                          {notesError && <p role="alert" className="text-sm text-red-700">{notesError}</p>}
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="submit"
+                              disabled={notesSaving || !noteContent.trim()}
+                              className="rounded-lg bg-[#003366] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#002244] disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {notesSaving ? 'Kaydediliyor...' : editingNoteId ? 'Notu güncelle' : 'Not ekle'}
+                            </button>
+                            {editingNoteId && (
+                              <button
+                                type="button"
+                                disabled={notesSaving}
+                                onClick={() => {
+                                  setEditingNoteId(null);
+                                  setNoteContent('');
+                                  setNoteType('GENEL');
+                                }}
+                                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                              >
+                                Düzenlemekten vazgeç
+                              </button>
+                            )}
+                          </div>
+                        </form>
+
+                        <div className="mt-5 space-y-3">
+                          {notesLoading ? (
+                            <p className="py-6 text-center text-sm text-slate-500">Notlar yükleniyor...</p>
+                          ) : studentNotes.length === 0 ? (
+                            <p className="py-6 text-center text-sm text-slate-500">Bu öğrenci için henüz not yok.</p>
+                          ) : studentNotes.map((note) => (
+                            <article key={note.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <span className="rounded-full bg-[#FFF7D6] px-2.5 py-1 text-xs font-semibold text-[#6B5300]">
+                                  {{ GENEL: 'Genel', AKADEMIK: 'Akademik', BURSLAR: 'Burs', GORUSME: 'Görüşme' }[note.not_turu] || note.not_turu}
+                                </span>
+                                <time className="text-xs text-slate-500" dateTime={note.olusturulma_tarihi}>
+                                  {new Date(note.olusturulma_tarihi).toLocaleString('tr-TR', {
+                                    dateStyle: 'medium',
+                                    timeStyle: 'short'
+                                  })}
+                                </time>
+                              </div>
+                              <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-800">{note.icerik}</p>
+                              <p className="mt-3 text-xs text-slate-500">
+                                Yazan: {note.yazan_danisman_ad_soyad} · Sicil: {note.yazan_danisman_sicil_no}
+                              </p>
+                              {note.guncelleyen_danisman_sicil_no && (
+                                <p className="mt-1 text-xs text-slate-500">
+                                  Son güncelleyen: {note.guncelleyen_danisman_ad_soyad} · Sicil: {note.guncelleyen_danisman_sicil_no}
+                                </p>
+                              )}
+                              <div className="mt-3 flex gap-2">
+                                <button
+                                  type="button"
+                                  disabled={notesSaving}
+                                  onClick={() => {
+                                    setEditingNoteId(note.id);
+                                    setNoteType(note.not_turu);
+                                    setNoteContent(note.icerik);
+                                  }}
+                                  className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#003366] hover:border-[#F2C94C]"
+                                >
+                                  Düzenle
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={notesSaving}
+                                  onClick={() => handleDeleteStudentNote(note.id)}
+                                  className="rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                >
+                                  Sil
+                                </button>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      </section>
                     )}
                   </>
                 )}
@@ -1786,7 +1889,7 @@ function getAcademicUnitLabel(academicUnit) {
   ].filter(Boolean).join(' ');
 }
 
-function StudentPortal({ activePortalTab, setActivePortalTab, onAcademicUnitChange }) {
+function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
   const { token } = useAuth();
   const [formData, setFormData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -1794,10 +1897,6 @@ function StudentPortal({ activePortalTab, setActivePortalTab, onAcademicUnitChan
   const [saveLoading, setSaveLoading] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [declarationAccepted, setDeclarationAccepted] = useState(true);
-
-  const [announcements, setAnnouncements] = useState([]);
-  const [announcementsLoading, setAnnouncementsLoading] = useState(false);
-  const [announcementsError, setAnnouncementsError] = useState(null);
 
   // Aktif form bölümü
   const [activeTab, setActiveTab] = useState('ALL');
@@ -1830,28 +1929,6 @@ function StudentPortal({ activePortalTab, setActivePortalTab, onAcademicUnitChan
   useEffect(() => {
     fetchStudentData();
   }, []);
-
-  const fetchStudentAnnouncements = async () => {
-    setAnnouncementsLoading(true);
-    setAnnouncementsError(null);
-    try {
-      const res = await fetch(`${API_BASE_URL}/students/me/announcements`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}: Duyurular alınamadı.`);
-      const data = await res.json();
-      if (!data.success) throw new Error(data.error || 'Duyurular alınamadı.');
-      setAnnouncements(data.data);
-    } catch (err) {
-      setAnnouncementsError(err.message);
-    } finally {
-      setAnnouncementsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (activePortalTab === 'announcements') fetchStudentAnnouncements();
-  }, [activePortalTab]);
 
   const handleChange = (e) => {
     const { name, value, type } = e.target;
@@ -2869,7 +2946,7 @@ function StudentPortal({ activePortalTab, setActivePortalTab, onAcademicUnitChan
       </form>
       </div>
 
-      {activePortalTab === 'announcements' && (
+      {activePortalTab === 'advisor' && (
         <div className="space-y-5">
           <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-6">
             <div className="flex items-center gap-3">
@@ -2925,67 +3002,6 @@ function StudentPortal({ activePortalTab, setActivePortalTab, onAcademicUnitChan
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-4 sm:p-6">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900 sm:text-xl">Danışman duyuruları</h2>
-                <p className="mt-1 text-sm text-slate-500">Size iletilen bilgilendirmeler burada görüntülenir.</p>
-              </div>
-              <button
-                type="button"
-                onClick={fetchStudentAnnouncements}
-                aria-label="Duyuruları yenile"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFF7D6]"
-              >
-                <Icons.RefreshCw className="h-4 w-4" />
-              </button>
-            </div>
-
-            {announcementsLoading ? (
-              <div className="px-4 py-12 text-center text-sm text-slate-500">Duyurular yükleniyor...</div>
-            ) : announcementsError ? (
-              <div className="px-4 py-8 text-center">
-                <p role="alert" className="text-sm text-red-700">{announcementsError}</p>
-                <button
-                  type="button"
-                  onClick={fetchStudentAnnouncements}
-                  className="mt-3 rounded-lg bg-[#003366] px-4 py-2 text-sm font-semibold text-white"
-                >
-                  Tekrar dene
-                </button>
-              </div>
-            ) : announcements.length === 0 ? (
-              <div className="px-4 py-12 text-center">
-                <p className="font-semibold text-slate-700">Henüz duyuru bulunmuyor</p>
-                <p className="mt-1 text-sm text-slate-500">Danışmanınızın size ilettiği duyurular burada listelenir.</p>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {announcements.map((announcement) => (
-                  <article key={announcement.id} className="p-4 sm:p-6">
-                    <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-                      <h3 className="font-bold text-[#003366]">{announcement.baslik}</h3>
-                      <time
-                        dateTime={announcement.olusturulma_tarihi}
-                        className="shrink-0 text-xs text-slate-500"
-                      >
-                        {new Date(announcement.olusturulma_tarihi).toLocaleString('tr-TR', {
-                          dateStyle: 'medium',
-                          timeStyle: 'short'
-                        })}
-                      </time>
-                    </div>
-                    <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">
-                      {announcement.icerik}
-                    </p>
-                    <p className="mt-3 text-xs font-medium text-slate-500">
-                      {announcement.danisman_ad_soyad}
-                    </p>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
         </div>
       )}
     </div>
@@ -3002,7 +3018,7 @@ export default function App() {
     return saved ? JSON.parse(saved) : null;
   });
   const [academicUnitLabel, setAcademicUnitLabel] = useState('');
-  const [activeStudentPage, setActiveStudentPage] = useState('announcements');
+  const [activeStudentPage, setActiveStudentPage] = useState('advisor');
   const [isStudentMenuOpen, setIsStudentMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -3036,7 +3052,7 @@ export default function App() {
     setToken(data.token);
     setUser(data.user);
     setAcademicUnitLabel('');
-    setActiveStudentPage('announcements');
+    setActiveStudentPage('advisor');
     setIsStudentMenuOpen(false);
   };
 
@@ -3046,7 +3062,7 @@ export default function App() {
     setToken(null);
     setUser(null);
     setAcademicUnitLabel('');
-    setActiveStudentPage('announcements');
+    setActiveStudentPage('advisor');
     setIsStudentMenuOpen(false);
   };
 
@@ -3108,8 +3124,8 @@ export default function App() {
                 className={`${isStudentMenuOpen ? 'block' : 'hidden'} absolute left-4 right-4 top-full z-50 mt-2 space-y-1 rounded-2xl border border-slate-200 bg-white p-2 text-[#003366] shadow-xl sm:hidden`}
               >
                 {[
-                  { id: 'announcements', label: 'Danışmanım' },
-                  { id: 'form', label: 'Bilgi Formum' }
+                  { id: 'advisor', label: 'Danışman' },
+                  { id: 'form', label: 'Form' }
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -3140,8 +3156,8 @@ export default function App() {
                 className="hidden shrink-0 items-center justify-center gap-0.5 rounded-full border border-white/10 bg-white/5 p-1 sm:flex sm:flex-1 xl:absolute xl:left-1/2 xl:flex-none xl:-translate-x-1/2"
               >
                 {[
-                  { id: 'announcements', label: 'Danışmanım', mobileLabel: 'Danışman' },
-                  { id: 'form', label: 'Bilgi Formum', mobileLabel: 'Formum' }
+                  { id: 'advisor', label: 'Danışman', mobileLabel: 'Danışman' },
+                  { id: 'form', label: 'Form', mobileLabel: 'Form' }
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -3214,7 +3230,6 @@ export default function App() {
           ) : (
             <StudentPortal
               activePortalTab={activeStudentPage}
-              setActivePortalTab={setActiveStudentPage}
               onAcademicUnitChange={setAcademicUnitLabel}
             />
           )}

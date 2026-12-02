@@ -4,25 +4,21 @@ CREATE TABLE IF NOT EXISTS ogrenci_formlari (
     guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS duyurular (
+CREATE TABLE IF NOT EXISTS ogrenci_notlari (
     id SERIAL PRIMARY KEY,
-    danisman_id INT NOT NULL,
-    danisman_ad_soyad VARCHAR(150),
-    baslik VARCHAR(160) NOT NULL,
+    ogrenci_no VARCHAR(32) NOT NULL,
+    not_turu VARCHAR(40) NOT NULL,
     icerik TEXT NOT NULL,
-    olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    yazan_danisman_sicil_no VARCHAR(6) NOT NULL,
+    yazan_danisman_ad_soyad VARCHAR(150) NOT NULL,
+    guncelleyen_danisman_sicil_no VARCHAR(6),
+    guncelleyen_danisman_ad_soyad VARCHAR(150),
+    olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS duyuru_alicilari (
-    duyuru_id INT NOT NULL REFERENCES duyurular(id) ON DELETE CASCADE,
-    ogrenci_id INT NOT NULL,
-    PRIMARY KEY (duyuru_id, ogrenci_id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_duyuru_alicilari_ogrenci
-    ON duyuru_alicilari(ogrenci_id, duyuru_id);
-CREATE INDEX IF NOT EXISTS idx_duyurular_danisman
-    ON duyurular(danisman_id, olusturulma_tarihi DESC);
+CREATE INDEX IF NOT EXISTS idx_ogrenci_notlari_ogrenci
+    ON ogrenci_notlari(ogrenci_no, olusturulma_tarihi DESC);
 
 INSERT INTO ogrenci_formlari (ogrenci_id, form_data)
 SELECT id,

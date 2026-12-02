@@ -6,7 +6,7 @@ Bu proje, Selçuk Üniversitesi Teknoloji Fakültesi Bilgisayar Mühendisliği B
 
 ## 🏛 Mimarisi ve Teknoloji Yığını
 
-- **Uygulama veritabanı:** PostgreSQL 15; yalnızca öğrenci formları ve uygulama duyuruları saklanır.
+- **Uygulama veritabanı:** PostgreSQL 15; öğrenci formları ve danışman notları saklanır.
 - **Uygulama API:** Node.js + Express.js REST API; frontend bu servisi çağırır, JWT yetkilendirmesini yönetir.
 - **Bilgi İşlem Mock API:** Ayrı Express servisi; geliştirme/demo sırasında kimlik doğrulama, öğrenci ve danışman verilerini sağlar. Mock fixture'ları `mock-university-api/data.json` içindedir, PostgreSQL'e yazılmaz.
 - **Frontend UI:** React 18 (Vite tabanlı) + Tailwind CSS + Context API Role Routing
@@ -14,7 +14,7 @@ Bu proje, Selçuk Üniversitesi Teknoloji Fakültesi Bilgisayar Mühendisliği B
 - **Test ve TDD:** `.agents/skills/tdd/SKILL.md` kurallarına uygun public seam testleri (`backend/api.test.js`)
 - **Orkestrasyon:** Docker Compose; PostgreSQL, uygulama API'si, Bilgi İşlem Mock API'si ve frontend ayrı servislerdir.
 
-Veri akışı: `Frontend → Uygulama API → (Bilgi İşlem Mock API + PostgreSQL)`. Gerçek kurumsal API hazır olduğunda backend'deki provider/adapter gerçek sözleşmeye göre uyarlanır (gerekirse `UNIVERSITY_API_BASE_URL` değiştirilir); frontend'in uygulama API sözleşmesi değişmez. Formlar ve duyurular uygulamanın kendi verisidir, kurumsal mock servisinden alınmaz. Eski PostgreSQL kurulumlarında başlangıç migrasyonu form verilerini ve duyuru danışman adlarını koruyarak eski kurumsal tabloları kaldırır; uygulama veritabanında yalnızca formlar ve duyurular kalır.
+Veri akışı: `Frontend → Uygulama API → (Bilgi İşlem Mock API + PostgreSQL)`. Gerçek kurumsal API hazır olduğunda backend'deki provider/adapter gerçek sözleşmeye göre uyarlanır (gerekirse `UNIVERSITY_API_BASE_URL` değiştirilir); frontend'in uygulama API sözleşmesi değişmez. Formlar ve danışman notları uygulamanın kendi verisidir, kurumsal mock servisinden alınmaz. Eski PostgreSQL kurulumlarında başlangıç migrasyonu eski kurumsal tabloları kaldırır; uygulama veritabanında formlar ve danışman notları kalır. Duyuru tabloları ve kayıtları başlangıçta kaldırılır.
 
 ---
 
@@ -23,11 +23,12 @@ Veri akışı: `Frontend → Uygulama API → (Bilgi İşlem Mock API + PostgreS
 1. **Akademik Danışman Portalı (`/danisman`):**
    - Danışman profil kartı, fakülte ve bölüm bilgileri
    - Danışmana bağlı öğrencilerin aranabilir, sayfalanabilir veri tablosu
-   - Sağdan açılan çekmece (Drawer) ile öğrencinin detaylı T.C., telefon ve iletişim kayıtlarını inceleme
+   - Öğrenci detay çekmecesinden özel danışman notu ekleme, düzenleme, silme ve geçmiş notları inceleme
+   - Notları öğrenci bazında veya tüm öğrenciler için Excel (`.xlsx`) ya da CSV olarak dışa aktarma
 
 2. **Öğrenci Portalı (`/ogrenci`):**
    - **Akademik Durum (Salt Okunur):** Sınıf, GNO (Rektörlük onaylı rozet), Öğrenim Durumu, Kayıt Tarihi
-   - **Sorumlu Danışman Kartı:** Danışmanın oda no, kurumsal e-posta ve iletişim bilgileri
+   - **Sorumlu Danışman Kartı:** Danışmanın kurumsal e-posta ve iletişim bilgileri
    - **İletişim Bilgilerini Güncelleme Formu:** Öğrenci telefon ve kurumsal e-postasını anında güncelleyebilir (`PUT /api/v1/students/me/contact`). Güncellenen bilgi danışmanın ekranına anlık yansır.
 
 ---
@@ -72,6 +73,8 @@ Servisler başarıyla başlatıldığında:
 - `POST /api/v1/auth/login` -> Kullanıcı adı ve şifre doğrular, JWT döner
 - `GET /api/v1/auth/me` -> Aktif oturum sahibini döner
 - `GET /api/v1/advisors/me/students` -> Giriş yapan danışmanın öğrencilerini döner
+- `GET/POST /api/v1/advisors/me/students/:studentNo/notes` -> Danışmana bağlı öğrencinin notlarını listeler veya not ekler
+- `PATCH/DELETE /api/v1/advisors/me/students/:studentNo/notes/:noteId` -> Notu günceller veya siler
 - `GET /api/v1/students/me` -> Giriş yapan öğrencinin profil ve danışmanını döner
 - `PUT /api/v1/students/me/contact` -> Öğrencinin telefon/eposta bilgisini günceller (GNO kilitlidir)
 - `GET /api/v1/students/:ogrenci_no` -> Belirli bir öğrencinin detayını döner
