@@ -12,11 +12,11 @@
   "advisors": [
     {
       "id": 1,
+      "sicil_no": "100001",
       "unvan": "Doç. Dr.",
       "ad_soyad": "Ahmet Yılmaz",
       "eposta": "ayilmaz@selcuk.edu.tr",
       "telefon": "+90 332 223 3344",
-      "oda_no": "D-204",
       "bolum": {
         "id": 1,
         "ad": "Bilgisayar Mühendisliği",
@@ -32,11 +32,11 @@
     },
     {
       "id": 2,
+      "sicil_no": "100002",
       "unvan": "Dr. Öğr. Üyesi",
       "ad_soyad": "Zeynep Arslan",
       "eposta": "zeynep.arslan@selcuk.edu.tr",
       "telefon": "+90 332 223 4400",
-      "oda_no": "E-108",
       "bolum": {
         "id": 2,
         "ad": "Türk Dili ve Edebiyatı",
@@ -60,9 +60,6 @@
       "tc_kimlik": "12345678901",
       "sinif": 3,
       "ogretim_turu": "N.Ö.",
-      "dogum_yeri_tarihi": "Konya / 2002",
-      "uyruk": "T.C.",
-      "onceki_mezun_okul": "Konya Meram Fen Lisesi",
       "durum": "Aktif",
       "kayit_tarihi": "2023-09-18",
       "eposta": "ali.kaya@ogr.selcuk.edu.tr"
@@ -75,9 +72,6 @@
       "tc_kimlik": "23456789012",
       "sinif": 2,
       "ogretim_turu": "N.Ö.",
-      "dogum_yeri_tarihi": "Ankara / 2003",
-      "uyruk": "T.C.",
-      "onceki_mezun_okul": "Ankara Atatürk Lisesi",
       "durum": "Aktif",
       "kayit_tarihi": "2024-09-18",
       "eposta": "ayse.demir@ogr.selcuk.edu.tr"
@@ -90,9 +84,6 @@
       "tc_kimlik": "34567890123",
       "sinif": 4,
       "ogretim_turu": "İ.Ö.",
-      "dogum_yeri_tarihi": "Antalya / 2001",
-      "uyruk": "T.C.",
-      "onceki_mezun_okul": "Antalya Anadolu Lisesi",
       "durum": "Aktif",
       "kayit_tarihi": "2022-09-18",
       "eposta": "mehmet.celik@ogr.selcuk.edu.tr"
@@ -105,9 +96,6 @@
       "tc_kimlik": "90000000001",
       "sinif": 1,
       "ogretim_turu": "N.Ö.",
-      "dogum_yeri_tarihi": "Konya / 2005",
-      "uyruk": "T.C.",
-      "onceki_mezun_okul": "Konya Anadolu Lisesi",
       "durum": "Aktif",
       "kayit_tarihi": "2025-09-18",
       "eposta": "ogrenci4.demo@ogr.selcuk.edu.tr"
@@ -120,9 +108,6 @@
       "tc_kimlik": "90000000002",
       "sinif": 2,
       "ogretim_turu": "N.Ö.",
-      "dogum_yeri_tarihi": "Konya / 2004",
-      "uyruk": "T.C.",
-      "onceki_mezun_okul": "Konya Anadolu Lisesi",
       "durum": "Aktif",
       "kayit_tarihi": "2024-09-18",
       "eposta": "ogrenci5.demo@ogr.selcuk.edu.tr"
@@ -135,9 +120,6 @@
       "tc_kimlik": "90000000003",
       "sinif": 3,
       "ogretim_turu": "N.Ö.",
-      "dogum_yeri_tarihi": "Konya / 2003",
-      "uyruk": "T.C.",
-      "onceki_mezun_okul": "Konya Anadolu Lisesi",
       "durum": "Aktif",
       "kayit_tarihi": "2023-09-18",
       "eposta": "ogrenci6.demo@ogr.selcuk.edu.tr"

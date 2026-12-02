@@ -47,22 +47,37 @@ app.post('/api/v1/auth/login', (req, res) => {
         username: account.username,
         rol: account.rol,
         referans_id: account.referans_id,
+        sicil_no: account.rol === 'DANISMAN'
+          ? profile.sicil_no
+          : undefined,
         ad_soyad: profile.ad_soyad,
-        profil: profile
+        profil: account.rol === 'DANISMAN'
+          ? {
+            id: profile.id,
+            sicil_no: profile.sicil_no,
+            unvan: profile.unvan,
+            ad_soyad: profile.ad_soyad,
+            eposta: profile.eposta,
+            telefon: profile.telefon,
+            bolum: profile.bolum
+          }
+          : studentWithRelations(profile)
       }
     }
   });
 });
 
-app.get('/api/v1/advisors/:advisorId/students', (req, res) => {
-  const advisorId = Number(req.params.advisorId);
-  const advisor = fixtures.advisors.find((item) => item.id === advisorId);
+app.get('/api/v1/advisors/:sicilNo/students', (req, res) => {
+  const advisorKey = req.params.sicilNo.trim();
+  const advisor = /^\d{6}$/.test(advisorKey)
+    ? fixtures.advisors.find((item) => item.sicil_no === advisorKey)
+    : fixtures.advisors.find((item) => item.id === Number(advisorKey));
   if (!advisor) {
     return res.status(404).json({ success: false, error: 'Danışman kaydı bulunamadı.' });
   }
 
   const students = fixtures.students
-    .filter((student) => student.danisman_id === advisorId)
+    .filter((student) => student.danisman_id === advisor.id)
     .sort((left, right) => left.ad_soyad.localeCompare(right.ad_soyad, 'tr'))
     .map((student) => ({
       id: student.id,
@@ -74,22 +89,46 @@ app.get('/api/v1/advisors/:advisorId/students', (req, res) => {
       durum: student.durum
     }));
 
-  return res.json({ success: true, data: { ...advisor, ogrenciler: students } });
-});
-
-function studentWithRelations(student) {
-  const advisor = fixtures.advisors.find((item) => item.id === student.danisman_id);
-  if (!advisor) return student;
-
-  return {
-    ...student,
-    danisman: {
+  return res.json({
+    success: true,
+    data: {
       id: advisor.id,
+      sicil_no: advisor.sicil_no,
       unvan: advisor.unvan,
       ad_soyad: advisor.ad_soyad,
       eposta: advisor.eposta,
       telefon: advisor.telefon,
-      oda_no: advisor.oda_no
+      bolum: advisor.bolum,
+      ogrenciler: students
+    }
+  });
+});
+
+function studentWithRelations(student) {
+  const advisor = fixtures.advisors.find((item) => item.id === student.danisman_id);
+  const studentProfile = {
+    id: student.id,
+    danisman_id: student.danisman_id,
+    ogrenci_no: student.ogrenci_no,
+    ad_soyad: student.ad_soyad,
+    tc_kimlik: student.tc_kimlik,
+    sinif: student.sinif,
+    ogretim_turu: student.ogretim_turu,
+    durum: student.durum,
+    kayit_tarihi: student.kayit_tarihi,
+    eposta: student.eposta
+  };
+  if (!advisor) return studentProfile;
+
+  return {
+    ...studentProfile,
+    danisman: {
+      id: advisor.id,
+      sicil_no: advisor.sicil_no,
+      unvan: advisor.unvan,
+      ad_soyad: advisor.ad_soyad,
+      eposta: advisor.eposta,
+      telefon: advisor.telefon
     },
     akademik_bolum: {
       ad: advisor.bolum.ad,

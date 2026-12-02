@@ -75,11 +75,6 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
     </svg>
   ),
-  Door: ({ className = "w-4 h-4" }) => (
-    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 4h8a2 2 0 012 2v14a2 2 0 01-2 2H8a2 2 0 01-2-2V6a2 2 0 012-2zM14 12h.01" />
-    </svg>
-  ),
   ShieldCheck: ({ className = "w-4 h-4" }) => (
     <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
@@ -675,7 +670,6 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
             <p className="mt-1 text-sm text-slate-500">
               {advisorData?.bolum?.fakulte?.ad || 'Teknoloji Fakültesi'}
               {advisorData?.bolum?.ad ? ` · ${advisorData.bolum.ad}` : ''}
-              {advisorData?.oda_no ? ` · Oda ${advisorData.oda_no}` : ''}
             </p>
           </div>
         </div>
@@ -1292,7 +1286,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                           </div>
                           <div>
                             <span className="text-[#666666] block">Uyruğu:</span>
-                            <strong className="text-[#333333] text-sm">{selectedStudent.uyruk || 'T.C.'}</strong>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.uyruk || '-'}</strong>
                           </div>
                           <div>
                             <span className="text-[#666666] block">Önceki Mezun Okul:</span>
@@ -1606,7 +1600,7 @@ function StudentPrintDocument({ formData }) {
           </tr>
           <tr>
             <th>DOĞUM YERİ / TARİHİ</th><td>{value(formData?.dogum_yeri_tarihi)}</td>
-            <th>UYRUĞU</th><td>{value(formData?.uyruk || 'T.C.')}</td>
+            <th>UYRUĞU</th><td>{value(formData?.uyruk)}</td>
           </tr>
           <tr>
             <th>ADRESİ</th><td colSpan="4">{value(formData?.adres)}</td>
@@ -2039,9 +2033,9 @@ function StudentPortal({ activePortalTab, setActivePortalTab, onAcademicUnitChan
               <ReadOnlyField label="Öğrenci No" value={formData?.ogrenci_no} highlight />
               <ReadOnlyField label="Bölümü" value={formData?.akademik_bolum?.ad || 'Bilgisayar Mühendisliği'} />
               <ReadOnlyField label="Öğretim Türü" value={formatEducationType(formData?.ogretim_turu)} />
-              <ReadOnlyField label="Doğum Yeri / Tarihi" value={formData?.dogum_yeri_tarihi || 'Konya / 2002'} />
-              <ReadOnlyField label="Uyruğu" value={formData?.uyruk || 'T.C.'} />
-              <ReadOnlyField label="Önceki Mezun Olduğu Okul" value={formData?.onceki_mezun_okul || 'Konya Meram Fen Lisesi'} />
+              <ReadOnlyField label="Doğum Yeri / Tarihi" value={formData?.dogum_yeri_tarihi} />
+              <ReadOnlyField label="Uyruğu" value={formData?.uyruk} />
+              <ReadOnlyField label="Önceki Mezun Olduğu Okul" value={formData?.onceki_mezun_okul} />
             </dl>
           </section>
         )}
@@ -2907,12 +2901,6 @@ function StudentPortal({ activePortalTab, setActivePortalTab, onAcademicUnitChan
                 </div>
               </div>
               <div className="flex flex-wrap gap-2 pl-[52px] text-xs sm:justify-end sm:pl-0">
-                {formData?.danisman?.oda_no && (
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#F2C94C]/40 bg-white px-2.5 py-2 font-semibold text-slate-700">
-                    <Icons.Door className="h-4 w-4 text-[#8A6B00]" />
-                    Oda {formData.danisman.oda_no}
-                  </span>
-                )}
                 {formData?.danisman?.telefon && (
                   <a
                     href={`tel:${formData.danisman.telefon}`}

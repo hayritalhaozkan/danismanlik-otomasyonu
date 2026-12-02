@@ -50,16 +50,16 @@
         }
       }
     },
-    "/advisors/{advisorId}/students": {
+    "/advisors/{sicilNo}/students": {
       "get": {
         "tags": ["Öğrenci ve danışman"],
         "summary": "Danışman profilini ve öğrenci listesini getir",
         "parameters": [
           {
-            "name": "advisorId",
+            "name": "sicilNo",
             "in": "path",
             "required": true,
-            "schema": { "type": "integer" }
+            "schema": { "type": "string", "pattern": "^\\d{6}$", "example": "100001" }
           }
         ],
         "responses": {

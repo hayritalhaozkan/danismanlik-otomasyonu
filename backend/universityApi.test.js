@@ -5,6 +5,26 @@ describe('UniversityApiClient', () => {
     jest.restoreAllMocks();
   });
 
+  it('danışmanı 6 haneli sicil numarasıyla upstream üzerinden sorgular', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: { sicil_no: '100001', ogrenciler: [] }
+      })
+    });
+    const client = new UniversityApiClient('http://mock-api:4000/api/v1');
+
+    await expect(client.getAdvisorWithStudents('100001')).resolves.toEqual({
+      sicil_no: '100001',
+      ogrenciler: []
+    });
+    expect(global.fetch).toHaveBeenCalledWith(
+      'http://mock-api:4000/api/v1/advisors/100001/students',
+      expect.anything()
+    );
+  });
+
   it('sends login credentials to the configured upstream and unwraps its response', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,

@@ -488,11 +488,11 @@
             "description": "Danışman bilgisi ve ogrenciler alanında öğrenci özetleri bulunur.",
             "properties": {
               "id": { "type": "integer" },
+              "sicil_no": { "type": "string" },
               "unvan": { "type": "string" },
               "ad_soyad": { "type": "string" },
               "eposta": { "type": "string" },
               "telefon": { "type": "string" },
-              "oda_no": { "type": "string" },
               "bolum": { "type": "object", "additionalProperties": true },
               "ogrenciler": {
                 "type": "array",

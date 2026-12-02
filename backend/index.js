@@ -308,6 +308,7 @@ app.post('/api/v1/auth/login', async (req, res, next) => {
       username: user.username,
       rol: user.rol,
       referans_id: user.referans_id,
+      sicil_no: user.sicil_no,
       ad_soyad: user.ad_soyad || user.username
     };
 
@@ -349,7 +350,7 @@ app.get('/api/v1/advisors/me/students', authenticateToken, async (req, res, next
     });
   }
 
-  const advisorId = req.user.referans_id;
+  const advisorId = req.user.sicil_no || req.user.referans_id;
 
   try {
     const advisor = await getAdvisorWithStudentForms(advisorId);
