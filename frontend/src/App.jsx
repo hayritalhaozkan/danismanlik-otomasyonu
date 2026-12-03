@@ -1,5 +1,7 @@
 import React, { useState, useEffect, createContext, useContext, useMemo } from 'react';
 import selcukLogo from '../img/SelcukLogo.png';
+import { ADVANCED_FILTER_FIELDS, filterStudentsByCriteria } from './studentFilters.js';
+import { createStudentListWorkbook } from './studentListExport.js';
 import { createNotesCsv, createNotesWorkbook } from './studentNotesExport.js';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1';
@@ -424,6 +426,9 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
   const [classFilter, setClassFilter] = useState('ALL');
   const [educationTypeFilter, setEducationTypeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [advancedFilters, setAdvancedFilters] = useState([]);
+  const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
+  const [studentsExporting, setStudentsExporting] = useState(false);
   const [selectedStudentNos, setSelectedStudentNos] = useState([]);
 
   // Öğrenci Detayı / Çekmece
@@ -657,6 +662,42 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
     }
   };
 
+  const handleExportFilteredStudents = async () => {
+    setStudentsExporting(true);
+    setError(null);
+    try {
+      const workbookBytes = await createStudentListWorkbook(filteredStudents);
+      const fileUrl = window.URL.createObjectURL(new Blob([workbookBytes], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      }));
+      const downloadLink = document.createElement('a');
+      downloadLink.href = fileUrl;
+      downloadLink.download = `ogrenci-filtre-sonuclari-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.append(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(fileUrl), 0);
+    } catch (err) {
+      setError(err.message || 'Filtrelenen öğrenciler dışa aktarılamadı.');
+    } finally {
+      setStudentsExporting(false);
+    }
+  };
+
+  const updateAdvancedFilter = (index, updates) => {
+    setAdvancedFilters((current) => current.map((filter, filterIndex) => (
+      filterIndex === index ? { ...filter, ...updates } : filter
+    )));
+  };
+
+  const clearStudentFilters = () => {
+    setSearchTerm('');
+    setClassFilter('ALL');
+    setEducationTypeFilter('ALL');
+    setStatusFilter('ALL');
+    setAdvancedFilters([]);
+  };
+
   // İstatistiksel Özet Hesaplamaları
   const stats = useMemo(() => {
     const list = advisorData?.ogrenciler || [];
@@ -674,7 +715,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
   // Filtreleme Mantığı
   const filteredStudents = useMemo(() => {
     if (!advisorData?.ogrenciler) return [];
-    return advisorData.ogrenciler.filter((std) => {
+    const basicFilteredStudents = advisorData.ogrenciler.filter((std) => {
       const term = searchTerm.toLowerCase().trim();
       const matchSearch =
         !term ||
@@ -694,7 +735,8 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
 
       return matchSearch && matchClass && matchEducation && matchStatus;
     });
-  }, [advisorData, searchTerm, classFilter, educationTypeFilter, statusFilter]);
+    return filterStudentsByCriteria(basicFilteredStudents, advancedFilters);
+  }, [advisorData, searchTerm, classFilter, educationTypeFilter, statusFilter, advancedFilters]);
 
   const allVisibleStudentsSelected =
     filteredStudents.length > 0 &&
@@ -894,6 +936,147 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
             </div>
           </div>
 
+          <div className="rounded-xl border border-slate-200 bg-slate-50/60">
+            <button
+              type="button"
+              aria-expanded={advancedFiltersOpen}
+              onClick={() => setAdvancedFiltersOpen((open) => !open)}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+            >
+              <span>
+                <span className="block text-sm font-semibold text-[#003366]">Gelişmiş filtreler</span>
+                <span className="mt-0.5 block text-xs text-slate-500">
+                  GANO, aile ili, burs ve diğer form alanlarına göre süzün.
+                </span>
+              </span>
+              <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-600">
+                {advancedFilters.filter((filter) => filter.field && filter.value.trim()).length} etkin
+              </span>
+            </button>
+
+            {advancedFiltersOpen && (
+              <div className="space-y-3 border-t border-slate-200 px-4 py-4">
+                <p className="text-xs text-slate-500">
+                  Eklediğiniz koşullar birlikte uygulanır (AND).
+                </p>
+                {advancedFilters.map((filter, index) => {
+                  const selectedField = ADVANCED_FILTER_FIELDS.find(
+                    (field) => field.key === filter.field
+                  );
+                  return (
+                    <div
+                      key={`advanced-filter-${index}`}
+                      className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.2fr)_auto]"
+                    >
+                      <select
+                        aria-label={`Filtre ${index + 1} alanı`}
+                        value={filter.field}
+                        onChange={(event) => {
+                          const field = ADVANCED_FILTER_FIELDS.find(
+                            (option) => option.key === event.target.value
+                          );
+                          updateAdvancedFilter(index, {
+                            field: event.target.value,
+                            operator: field?.operators[0].value || '',
+                            value: ''
+                          });
+                        }}
+                        className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30"
+                      >
+                        <option value="">Alan seçin</option>
+                        {ADVANCED_FILTER_FIELDS.map((field) => (
+                          <option key={field.key} value={field.key}>{field.label}</option>
+                        ))}
+                      </select>
+
+                      {selectedField && (
+                        <>
+                          <select
+                            aria-label={`Filtre ${index + 1} koşulu`}
+                            value={filter.operator}
+                            onChange={(event) => updateAdvancedFilter(index, {
+                              operator: event.target.value
+                            })}
+                            className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30"
+                          >
+                            {selectedField.operators.map((operator) => (
+                              <option key={operator.value} value={operator.value}>
+                                {operator.label}
+                              </option>
+                            ))}
+                          </select>
+                          {selectedField.type === 'choice' ? (
+                            <select
+                              aria-label={`Filtre ${index + 1} değeri`}
+                              value={filter.value}
+                              onChange={(event) => updateAdvancedFilter(index, {
+                                value: event.target.value
+                              })}
+                              className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30"
+                            >
+                              <option value="">Değer seçin</option>
+                              {selectedField.options.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                  {option.label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              aria-label={`Filtre ${index + 1} değeri`}
+                              type={selectedField.type === 'number' || selectedField.type === 'date'
+                                ? selectedField.type
+                                : 'text'}
+                              step={selectedField.type === 'number' ? '0.01' : undefined}
+                              value={filter.value}
+                              onChange={(event) => updateAdvancedFilter(index, {
+                                value: event.target.value
+                              })}
+                              placeholder={selectedField.type === 'number' ? 'Örn. 3,50' : 'Filtre değeri'}
+                              className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30"
+                            />
+                          )}
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        aria-label={`Filtre ${index + 1} satırını kaldır`}
+                        onClick={() => setAdvancedFilters((current) => current.filter(
+                          (_, filterIndex) => filterIndex !== index
+                        ))}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-500 transition-colors hover:border-red-200 hover:text-red-700"
+                      >
+                        Kaldır
+                      </button>
+                    </div>
+                  );
+                })}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdvancedFilters((current) => [
+                      ...current,
+                      { field: '', operator: '', value: '' }
+                    ])}
+                    className="rounded-lg bg-[#003366] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#002244]"
+                  >
+                    + Koşul ekle
+                  </button>
+                  {advancedFilters.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setAdvancedFilters([])}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      Gelişmiş filtreleri temizle
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div aria-live="polite">
               <p className="text-sm font-semibold text-slate-700">
@@ -903,6 +1086,14 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportFilteredStudents}
+                disabled={filteredStudents.length === 0 || studentsExporting}
+                className="rounded-lg border border-[#003366] px-3 py-2 text-xs font-semibold text-[#003366] transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {studentsExporting ? 'Excel hazırlanıyor...' : `Filtrelenenleri Excel'e aktar (${filteredStudents.length})`}
+              </button>
               <button
                 type="button"
                 onClick={toggleVisibleStudents}
@@ -1081,10 +1272,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
             <button
               type="button"
               onClick={() => {
-                setSearchTerm('');
-                setClassFilter('ALL');
-                setEducationTypeFilter('ALL');
-                setStatusFilter('ALL');
+                clearStudentFilters();
               }}
               className="mt-1 text-sm font-semibold text-[#6B5300] underline decoration-[#F2C94C] underline-offset-4"
             >
@@ -1232,8 +1420,16 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                             <strong className="text-[#333333] text-sm">{selectedStudent.sinif}. Sınıf</strong>
                           </div>
                           <div>
-                            <span className="text-[#666666] block">Doğum Yeri/Tarihi:</span>
-                            <strong className="text-[#333333] text-sm">{selectedStudent.dogum_yeri_tarihi || '-'}</strong>
+                            <span className="text-[#666666] block">GANO:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.genel_akademik_not_ortalamasi ?? '-'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Doğum Yeri:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.dogum_yeri || '-'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Doğum Tarihi:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.dogum_tarihi || '-'}</strong>
                           </div>
                           <div>
                             <span className="text-[#666666] block">Uyruğu:</span>
@@ -1281,6 +1477,10 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                             <span className="text-[#666666] block mb-1">Ailenin Halen Oturmakta Olduğu Adres ve Tel:</span>
                             <span className="block rounded-lg border border-slate-100 bg-slate-50/70 p-3 text-[#333333]">{selectedStudent.aile_adres_telefon || 'Belirtilmedi'}</span>
                           </div>
+                          <div>
+                            <span className="text-[#666666] block mb-1">Ailenin Yaşadığı İl:</span>
+                            <span className="block rounded-lg border border-slate-100 bg-slate-50/70 p-3 text-[#333333]">{selectedStudent.aile_ili || 'Belirtilmedi'}</span>
+                          </div>
                         </div>
                       </div>
                     )}
@@ -1298,6 +1498,13 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                             <strong className="text-[#003366] text-sm">{selectedStudent.engel_durumu || 'YOK'}</strong>
                             {selectedStudent.engel_orani && <span className="ml-1 text-slate-700 font-semibold">(%{selectedStudent.engel_orani})</span>}
                             {selectedStudent.engel_aciklama && <div className="text-xs text-slate-700 mt-1 italic">"{selectedStudent.engel_aciklama}"</div>}
+                            {selectedStudent.engel_durumu === 'VAR' && (
+                              <div className="mt-1 text-xs text-slate-600">
+                                Belge: {selectedStudent.engel_belgesi_var_mi === 'EVET'
+                                  ? 'Var'
+                                  : selectedStudent.engel_belgesi_var_mi === 'HAYIR' ? 'Yok' : 'Belirtilmemiş'}
+                              </div>
+                            )}
                           </div>
                           <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
                             <span className="text-[#666666] block">Kronik Hastalık Durumu:</span>
@@ -1702,8 +1909,8 @@ function StudentPrintDocument({ formData }) {
             <th>E-POSTA</th><td colSpan="3">{value(formData?.eposta)}</td>
           </tr>
           <tr>
-            <th>DOĞUM YERİ / TARİHİ</th><td>{value(formData?.dogum_yeri_tarihi)}</td>
-            <th>UYRUĞU</th><td>{value(formData?.uyruk)}</td>
+            <th>DOĞUM YERİ</th><td>{value(formData?.dogum_yeri)}</td>
+            <th>DOĞUM TARİHİ</th><td>{value(formData?.dogum_tarihi)}</td>
           </tr>
           <tr>
             <th>ADRESİ</th><td colSpan="4">{value(formData?.adres)}</td>
@@ -1722,6 +1929,9 @@ function StudentPrintDocument({ formData }) {
             <td colSpan="4">{value(formData?.aile_adres_telefon)}</td>
           </tr>
           <tr>
+            <th>AİLENİZİN YAŞADIĞI İL</th><td colSpan="4">{value(formData?.aile_ili)}</td>
+          </tr>
+          <tr>
             <th>ÖNCEKİ MEZUN OLDUĞU OKUL</th>
             <td colSpan="4">{value(formData?.onceki_mezun_okul)}</td>
           </tr>
@@ -1736,6 +1946,10 @@ function StudentPrintDocument({ formData }) {
               {choices(formData?.engel_durumu, [['YOK', 'YOK'], ['VAR', 'VAR']])}
               {formData?.engel_durumu === 'VAR' && `   ${value(formData?.engel_orani)} ${value(formData?.engel_aciklama)}`}
             </td>
+          </tr>
+          <tr>
+            <th>ENGEL BELGESİ</th>
+            <td colSpan="3">{formData?.engel_durumu === 'VAR' ? yesNo(formData?.engel_belgesi_var_mi) : 'UYGULANMAZ'}</td>
           </tr>
           <tr>
             <th>KRONİK HASTALIK DURUMU</th>
@@ -1934,7 +2148,8 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
     const { name, value, type } = e.target;
     setFormData((prev) => ({
       ...prev,
-      [name]: type === 'number' ? (value === '' ? 0 : Number(value)) : value
+      [name]: type === 'number' ? (value === '' ? 0 : Number(value)) : value,
+      ...(name === 'engel_durumu' && value === 'YOK' ? { engel_belgesi_var_mi: '' } : {})
     }));
   };
 
@@ -1986,6 +2201,11 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
       formData.ikamet_turu,
       formData.adres,
       formData.aile_adres_telefon,
+      formData.dogum_yeri,
+      formData.dogum_tarihi,
+      formData.uyruk,
+      formData.onceki_mezun_okul,
+      formData.aile_ili,
       formData.anne_ad_soyad,
       formData.anne_tel,
       formData.baba_ad_soyad,
@@ -2093,15 +2313,18 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
 
       <form onSubmit={handleSaveForm} className="space-y-4 sm:space-y-6">
         {/* ==================================================================== */}
-        {/* 1. AKADEMİK KAYITLAR (DEĞİŞTİRİLEMEZ) */}
+        {/* 1. AKADEMİK KAYITLAR VE ÖĞRENCİ GİRİŞ BİLGİLERİ */}
         {/* ==================================================================== */}
         {(activeTab === 'ALL' || activeTab === '1') && (
           <section className="bg-white rounded-md border border-slate-200 p-4 shadow-sm space-y-4 sm:p-6">
             <div className="border-b-2 border-[#F2C94C] pb-2">
               <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-[#003366] sm:text-lg">
                 <Icons.ShieldCheck className="h-5 w-5 shrink-0 text-[#B08A00]" />
-                <span>1. Akademik Kayıt Bilgileri (Değiştirilemez)</span>
+                <span>1. Akademik Kayıt ve Kişisel Bilgiler</span>
               </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Kurumsal kayıt ve GANO bilgileri görüntülenir; diğer alanları öğrenci güncelleyebilir.
+              </p>
             </div>
 
             <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 md:grid-cols-4">
@@ -2110,9 +2333,27 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
               <ReadOnlyField label="Öğrenci No" value={formData?.ogrenci_no} highlight />
               <ReadOnlyField label="Bölümü" value={formData?.akademik_bolum?.ad || 'Bilgisayar Mühendisliği'} />
               <ReadOnlyField label="Öğretim Türü" value={formatEducationType(formData?.ogretim_turu)} />
-              <ReadOnlyField label="Doğum Yeri / Tarihi" value={formData?.dogum_yeri_tarihi} />
-              <ReadOnlyField label="Uyruğu" value={formData?.uyruk} />
-              <ReadOnlyField label="Önceki Mezun Olduğu Okul" value={formData?.onceki_mezun_okul} />
+              <ReadOnlyField label="GANO" value={formData?.genel_akademik_not_ortalamasi} />
+              {[
+                { name: 'dogum_yeri', label: 'Doğum Yeri', type: 'text', placeholder: 'Örn. Ankara' },
+                { name: 'dogum_tarihi', label: 'Doğum Tarihi', type: 'date' },
+                { name: 'uyruk', label: 'Uyruğu', type: 'text', placeholder: 'Örn. T.C.' },
+                { name: 'onceki_mezun_okul', label: 'Önceki Mezun Olduğu Okul', type: 'text' }
+              ].map((field) => (
+                <label key={field.name} className="min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-3">
+                  <span className="block text-[11px] font-medium tracking-wide text-slate-500">
+                    {field.label}
+                  </span>
+                  <input
+                    type={field.type}
+                    name={field.name}
+                    value={formData?.[field.name] || ''}
+                    onChange={handleChange}
+                    placeholder={field.placeholder}
+                    className="mt-1 w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none focus:text-[#003366]"
+                  />
+                </label>
+              ))}
             </dl>
           </section>
         )}
@@ -2219,6 +2460,17 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                 className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
               />
             </div>
+            <label className="block text-sm font-semibold text-[#333333] sm:max-w-sm">
+              Ailenizin Yaşadığı İl
+              <input
+                type="text"
+                name="aile_ili"
+                value={formData?.aile_ili || ''}
+                onChange={handleChange}
+                placeholder="Örn. Ankara"
+                className="mt-1 w-full rounded border border-slate-300 bg-[#F8F9FA] px-3.5 py-2.5 text-sm font-normal text-[#333333] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#003366]"
+              />
+            </label>
           </section>
         )}
 
@@ -2262,23 +2514,46 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                   </label>
                 </div>
                 {formData?.engel_durumu === 'VAR' && (
-                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      name="engel_orani"
-                      value={formData?.engel_orani || ''}
-                      onChange={handleChange}
-                      placeholder="Oran (% örn: 40)"
-                      className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
-                    />
-                    <input
-                      type="text"
-                      name="engel_aciklama"
-                      value={formData?.engel_aciklama || ''}
-                      onChange={handleChange}
-                      placeholder="Engelli olunan durum"
-                      className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
-                    />
+                  <div className="mt-2 space-y-3">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        name="engel_orani"
+                        value={formData?.engel_orani || ''}
+                        onChange={handleChange}
+                        placeholder="Oran (% örn: 40)"
+                        className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                      />
+                      <input
+                        type="text"
+                        name="engel_aciklama"
+                        value={formData?.engel_aciklama || ''}
+                        onChange={handleChange}
+                        placeholder="Engelli olunan durum"
+                        className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                      />
+                    </div>
+                    <fieldset>
+                      <legend className="text-xs font-semibold text-slate-600">Engellilik belgesi</legend>
+                      <div className="mt-1 flex flex-wrap gap-4">
+                        {[
+                          { value: 'EVET', label: 'Belgem var' },
+                          { value: 'HAYIR', label: 'Belgem yok' }
+                        ].map((option) => (
+                          <label key={option.value} className="inline-flex cursor-pointer items-center gap-2 text-sm">
+                            <input
+                              type="radio"
+                              name="engel_belgesi_var_mi"
+                              value={option.value}
+                              checked={formData?.engel_belgesi_var_mi === option.value}
+                              onChange={handleChange}
+                              className="text-[#003366] focus:ring-[#003366]"
+                            />
+                            <span>{option.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
                   </div>
                 )}
               </div>

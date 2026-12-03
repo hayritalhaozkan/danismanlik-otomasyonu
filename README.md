@@ -23,11 +23,13 @@ Veri akışı: `Frontend → Uygulama API → (Bilgi İşlem Mock API + PostgreS
 1. **Akademik Danışman Portalı (`/danisman`):**
    - Danışman profil kartı, fakülte ve bölüm bilgileri
    - Danışmana bağlı öğrencilerin aranabilir, sayfalanabilir veri tablosu
+   - GANO, doğum yeri/tarihi, uyruk, okul, aile ili, kan grubu, özel durum ve burs alanlarında birleştirilebilir gelişmiş filtreler; sonuçları Excel'e aktarma
    - Öğrenci detay çekmecesinden özel danışman notu ekleme, düzenleme, silme ve geçmiş notları inceleme
    - Notları öğrenci bazında veya tüm öğrenciler için Excel (`.xlsx`) ya da CSV olarak dışa aktarma
 
 2. **Öğrenci Portalı (`/ogrenci`):**
    - **Akademik Durum (Salt Okunur):** Sınıf, GNO (Rektörlük onaylı rozet), Öğrenim Durumu, Kayıt Tarihi
+   - Mock API'de bulunmayan doğum bilgileri, uyruk, önceki okul, aile ili ve engellilik belgesi bilgisini öğrenci formdan girebilir; danışman aynı formda görüntüler.
    - **Sorumlu Danışman Kartı:** Danışmanın kurumsal e-posta ve iletişim bilgileri
    - **İletişim Bilgilerini Güncelleme Formu:** Öğrenci telefon ve kurumsal e-postasını anında güncelleyebilir (`PUT /api/v1/students/me/contact`). Güncellenen bilgi danışmanın ekranına anlık yansır.
 

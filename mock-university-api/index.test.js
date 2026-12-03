@@ -27,6 +27,7 @@ describe('Mock University API sicil ve öğrenci uçları', () => {
           ogrenci_no: '213301001',
           ad_soyad: 'Ali Kaya',
           sinif: 3,
+          genel_akademik_not_ortalamasi: 3.42,
           ogretim_turu: 'N.Ö.',
           durum: 'Aktif'
         })
@@ -58,6 +59,7 @@ describe('Mock University API sicil ve öğrenci uçları', () => {
       ogrenci_no: '213301001',
       ad_soyad: 'Ali Kaya',
       sinif: 3,
+      genel_akademik_not_ortalamasi: 3.42,
       ogretim_turu: 'N.Ö.',
       durum: 'Aktif',
       danisman: {

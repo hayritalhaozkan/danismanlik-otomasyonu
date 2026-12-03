@@ -12,8 +12,9 @@ const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'selcuk_jwt_secret_key_2026';
 const universityApi = new UniversityApiClient();
 const studentFormFields = [
+  'dogum_yeri', 'dogum_tarihi', 'uyruk', 'onceki_mezun_okul', 'aile_ili',
   'kan_grubu', 'cep_tel_no', 'eposta', 'ikamet_turu', 'adres', 'aile_adres_telefon',
-  'engel_durumu', 'engel_orani', 'engel_aciklama', 'kronik_hastalik_durumu',
+  'engel_durumu', 'engel_belgesi_var_mi', 'engel_orani', 'engel_aciklama', 'kronik_hastalik_durumu',
   'kronik_hastalik_aciklama', 'sehit_gazi_cocugu', 'yetistirme_yurdu',
   'anne_ad_soyad', 'anne_tel', 'anne_meslek', 'anne_sosyal_guvence', 'anne_isyeri',
   'anne_aylik_gelir', 'anne_ogrenim_durumu', 'anne_hayatta', 'anne_vefat_yili',
@@ -41,6 +42,18 @@ const integerStudentFormFields = new Set([
   'kardes_uni_kent_disi',
   'toplam_kardes_sayisi'
 ]);
+const dateStudentFormFields = new Set(['dogum_tarihi']);
+const validStudentFormChoices = new Map([
+  ['engel_belgesi_var_mi', new Set(['', 'EVET', 'HAYIR'])]
+]);
+
+function isValidDateOnly(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [, year, month, day] = match;
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  return date.toISOString().slice(0, 10) === value;
+}
 
 // ==============================================================================
 // VERİTABANI BAĞLANTISI (PostgreSQL Pool)
@@ -540,7 +553,7 @@ app.get('/api/v1/students/me', authenticateToken, async (req, res, next) => {
 /**
  * PUT /api/v1/students/me/form
  * Öğrencinin bilgi formunu güncellemesi.
- * KURAL: ÖBS alanları (ad_soyad, tc_kimlik, ogrenci_no, bolum, sinif, ogretim_turu, dogum_yeri_tarihi, uyruk, onceki_mezun_okul)
+ * KURAL: ÖBS alanları (ad_soyad, tc_kimlik, ogrenci_no, bolum, sinif, ogretim_turu, GANO)
  * KESİNLİKLE GÜNCELLENEMEZ. Sadece izin verilen form alanları güncellenir.
  */
 app.put('/api/v1/students/me/form', authenticateToken, async (req, res, next) => {
@@ -578,6 +591,17 @@ app.put('/api/v1/students/me/form', authenticateToken, async (req, res, next) =>
       }
       formData[field] = numberValue;
     } else if (typeof value !== 'string') {
+      return res.status(400).json({
+        success: false,
+        error: `Form alanı geçersiz: ${field}.`
+      });
+    } else if (validStudentFormChoices.has(field) &&
+        !validStudentFormChoices.get(field).has(value)) {
+      return res.status(400).json({
+        success: false,
+        error: `Form alanı geçersiz: ${field}.`
+      });
+    } else if (dateStudentFormFields.has(field) && value !== '' && !isValidDateOnly(value)) {
       return res.status(400).json({
         success: false,
         error: `Form alanı geçersiz: ${field}.`

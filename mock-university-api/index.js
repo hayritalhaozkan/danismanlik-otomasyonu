@@ -84,6 +84,7 @@ app.get('/api/v1/advisors/:sicilNo/students', (req, res) => {
       ogrenci_no: student.ogrenci_no,
       ad_soyad: student.ad_soyad,
       sinif: student.sinif,
+      genel_akademik_not_ortalamasi: student.genel_akademik_not_ortalamasi,
       ogretim_turu: student.ogretim_turu,
       eposta: student.eposta,
       durum: student.durum
@@ -113,6 +114,7 @@ function studentWithRelations(student) {
     ad_soyad: student.ad_soyad,
     tc_kimlik: student.tc_kimlik,
     sinif: student.sinif,
+    genel_akademik_not_ortalamasi: student.genel_akademik_not_ortalamasi,
     ogretim_turu: student.ogretim_turu,
     durum: student.durum,
     kayit_tarihi: student.kayit_tarihi,

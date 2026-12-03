@@ -245,6 +245,52 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
   });
 
   describe('4. TF-ÖİŞL-13 Öğrenci Bilgi Formu Seams', () => {
+    it('öğrencinin girdiği ek bilgileri danışman öğrenci listesinde gösterebilmelidir', async () => {
+      const studentSpy = jest.spyOn(universityApi, 'getAdvisorWithStudents').mockResolvedValue({
+        id: 1,
+        sicil_no: '100001',
+        ogrenciler: [{
+          id: 1,
+          ogrenci_no: '213301001',
+          ad_soyad: 'Ali Kaya',
+          genel_akademik_not_ortalamasi: 3.42
+        }]
+      });
+      const formSpy = jest.spyOn(pool, 'query').mockResolvedValue({
+        rows: [{
+          ogrenci_id: 1,
+          form_data: {
+            dogum_yeri: 'Ankara',
+            dogum_tarihi: '2004-04-15',
+            uyruk: 'T.C.',
+            onceki_mezun_okul: 'Selçuk Anadolu Lisesi',
+            aile_ili: 'Konya',
+            engel_belgesi_var_mi: 'HAYIR'
+          }
+        }]
+      });
+
+      const response = await request(app)
+        .get('/api/v1/advisors/me/students')
+        .set('Authorization', `Bearer ${advisorToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.data.ogrenciler[0]).toMatchObject({
+        genel_akademik_not_ortalamasi: 3.42,
+        dogum_yeri: 'Ankara',
+        dogum_tarihi: '2004-04-15',
+        uyruk: 'T.C.',
+        onceki_mezun_okul: 'Selçuk Anadolu Lisesi',
+        aile_ili: 'Konya',
+        engel_belgesi_var_mi: 'HAYIR'
+      });
+      expect(studentSpy).toHaveBeenCalledWith('100001');
+      expect(formSpy).toHaveBeenCalledWith(
+        expect.stringContaining('SELECT ogrenci_id, form_data FROM ogrenci_formlari'),
+        [[1]]
+      );
+    });
+
     it('Öğrenci formundaki tüm alanları çekebilmelidir', async () => {
       if (!ogrenciToken) return;
 
@@ -252,13 +298,20 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
         id: 1,
         tc_kimlik: '12345678901',
         ogrenci_no: '213301001',
-        ad_soyad: 'Ali Kaya'
+        ad_soyad: 'Ali Kaya',
+        genel_akademik_not_ortalamasi: 3.42
       });
       const formSpy = jest.spyOn(pool, 'query').mockResolvedValue({
         rows: [{
           form_data: {
             kan_grubu: 'A Rh+',
             ikamet_turu: 'KYK Yurdu',
+            dogum_yeri: 'Ankara',
+            dogum_tarihi: '2004-04-15',
+            uyruk: 'T.C.',
+            onceki_mezun_okul: 'Selçuk Anadolu Lisesi',
+            aile_ili: 'Konya',
+            engel_belgesi_var_mi: 'HAYIR',
             anne_ad_soyad: 'Örnek Anne',
             baba_ad_soyad: 'Örnek Baba',
             aile_oturdugu_ev: 'KENDİ EVİ',
@@ -279,6 +332,15 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
         expect(res.body.data).toHaveProperty('baba_ad_soyad');
         expect(res.body.data).toHaveProperty('aile_oturdugu_ev');
         expect(res.body.data).toHaveProperty('burs_aliyor_mu');
+        expect(res.body.data.genel_akademik_not_ortalamasi).toBe(3.42);
+        expect(res.body.data).toMatchObject({
+          dogum_yeri: 'Ankara',
+          dogum_tarihi: '2004-04-15',
+          uyruk: 'T.C.',
+          onceki_mezun_okul: 'Selçuk Anadolu Lisesi',
+          aile_ili: 'Konya',
+          engel_belgesi_var_mi: 'HAYIR'
+        });
       } finally {
         studentSpy.mockRestore();
         formSpy.mockRestore();
@@ -291,15 +353,30 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
       const originalTc = '12345678901';
       const updatedKanGrubu = 'AB Rh+';
       const updatedAdres = 'Selçuklu Bosna Mah. Yeni Adres No:99';
+      const studentEnteredFields = {
+        dogum_yeri: 'Ankara',
+        dogum_tarihi: '2004-04-15',
+        uyruk: 'T.C.',
+        onceki_mezun_okul: 'Selçuk Anadolu Lisesi',
+        aile_ili: 'Konya',
+        engel_belgesi_var_mi: 'EVET'
+      };
 
       const studentSpy = jest.spyOn(universityApi, 'getStudentById').mockResolvedValue({
         id: 1,
         tc_kimlik: originalTc,
         ogrenci_no: '213301001',
-        ad_soyad: 'Ali Kaya'
+        ad_soyad: 'Ali Kaya',
+        genel_akademik_not_ortalamasi: 3.42
       });
       const formSpy = jest.spyOn(pool, 'query').mockResolvedValue({
-        rows: [{ form_data: { kan_grubu: updatedKanGrubu, adres: updatedAdres } }]
+        rows: [{
+          form_data: {
+            kan_grubu: updatedKanGrubu,
+            adres: updatedAdres,
+            ...studentEnteredFields
+          }
+        }]
       });
       try {
         const res = await request(app)
@@ -308,6 +385,8 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
           .send({
             kan_grubu: updatedKanGrubu,
             adres: updatedAdres,
+            ...studentEnteredFields,
+            genel_akademik_not_ortalamasi: 4.0,
             tc_kimlik: '99999999999' // ÖBS alanı (Değiştirilmeye çalışılsa bile değişmemeli!)
           });
 
@@ -316,10 +395,15 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
         expect(res.body.data.kan_grubu).toBe(updatedKanGrubu);
         expect(res.body.data.adres).toBe(updatedAdres);
         expect(res.body.data.tc_kimlik).toBe(originalTc);
-        expect(formSpy).toHaveBeenCalledWith(
-          expect.stringContaining('INSERT INTO ogrenci_formlari'),
-          [1, JSON.stringify({ kan_grubu: updatedKanGrubu, adres: updatedAdres })]
-        );
+        expect(res.body.data.genel_akademik_not_ortalamasi).toBe(3.42);
+        expect(res.body.data).toMatchObject(studentEnteredFields);
+        expect(formSpy.mock.calls[0][0]).toContain('INSERT INTO ogrenci_formlari');
+        expect(formSpy.mock.calls[0][1][0]).toBe(1);
+        expect(JSON.parse(formSpy.mock.calls[0][1][1])).toEqual({
+          kan_grubu: updatedKanGrubu,
+          adres: updatedAdres,
+          ...studentEnteredFields
+        });
       } finally {
         studentSpy.mockRestore();
         formSpy.mockRestore();
@@ -336,6 +420,59 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
 
       expect(response.status).toBe(400);
       expect(response.body.error).toContain('toplam_kardes_sayisi');
+    });
+
+    it('geçersiz doğum tarihi değerini reddetmelidir', async () => {
+      if (!ogrenciToken) return;
+
+      const response = await request(app)
+        .put('/api/v1/students/me/form')
+        .set('Authorization', `Bearer ${ogrenciToken}`)
+        .send({ dogum_tarihi: '2004-02-31' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toContain('dogum_tarihi');
+    });
+
+    it('geçersiz engellilik belgesi seçeneğini reddetmelidir', async () => {
+      if (!ogrenciToken) return;
+
+      const response = await request(app)
+        .put('/api/v1/students/me/form')
+        .set('Authorization', `Bearer ${ogrenciToken}`)
+        .send({ engel_belgesi_var_mi: 'BELKİ' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toContain('engel_belgesi_var_mi');
+    });
+
+    it('boş engellilik belgesi bilgisinin temizlenmesine izin vermelidir', async () => {
+      if (!ogrenciToken) return;
+
+      const studentSpy = jest.spyOn(universityApi, 'getStudentById').mockResolvedValue({
+        id: 1,
+        ogrenci_no: '213301001',
+        ad_soyad: 'Ali Kaya'
+      });
+      const formSpy = jest.spyOn(pool, 'query').mockResolvedValue({
+        rows: [{ form_data: { engel_durumu: 'YOK', engel_belgesi_var_mi: '' } }]
+      });
+
+      try {
+        const response = await request(app)
+          .put('/api/v1/students/me/form')
+          .set('Authorization', `Bearer ${ogrenciToken}`)
+          .send({ engel_durumu: 'YOK', engel_belgesi_var_mi: '' });
+
+        expect(response.status).toBe(200);
+        expect(JSON.parse(formSpy.mock.calls[0][1][1])).toEqual({
+          engel_durumu: 'YOK',
+          engel_belgesi_var_mi: ''
+        });
+      } finally {
+        studentSpy.mockRestore();
+        formSpy.mockRestore();
+      }
     });
   });
 });

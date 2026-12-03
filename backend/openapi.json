@@ -571,6 +571,7 @@
           "ad_soyad": { "type": "string" },
           "sinif": { "type": "integer" },
           "ogretim_turu": { "type": "string" },
+          "genel_akademik_not_ortalamasi": { "type": "number", "minimum": 0, "maximum": 4 },
           "kan_grubu": { "type": "string" },
           "cep_tel_no": { "type": "string" },
           "eposta": { "type": "string" },
@@ -579,8 +580,13 @@
       },
       "StudentFormUpdate": {
         "type": "object",
-        "description": "Tüm alanlar isteğe bağlıdır. ÖBS kaynaklı alanlar bu uç noktada güncellenmez.",
+        "description": "Tüm alanlar isteğe bağlıdır. Kurumsal kayıt ve GANO bilgileri bu uç noktada güncellenmez.",
         "properties": {
+          "dogum_yeri": { "type": "string" },
+          "dogum_tarihi": { "type": "string", "format": "date" },
+          "uyruk": { "type": "string" },
+          "onceki_mezun_okul": { "type": "string" },
+          "aile_ili": { "type": "string" },
           "kan_grubu": { "type": "string" },
           "cep_tel_no": { "type": "string" },
           "eposta": { "type": "string", "format": "email" },
@@ -588,6 +594,7 @@
           "adres": { "type": "string" },
           "aile_adres_telefon": { "type": "string" },
           "engel_durumu": { "type": "string" },
+          "engel_belgesi_var_mi": { "type": "string", "enum": ["EVET", "HAYIR", ""] },
           "engel_orani": { "type": "string" },
           "engel_aciklama": { "type": "string" },
           "kronik_hastalik_durumu": { "type": "string" },
@@ -651,6 +658,7 @@
               "ogrenci_no": { "type": "string" },
               "ad_soyad": { "type": "string" },
               "tc_kimlik": { "type": "string" },
+              "genel_akademik_not_ortalamasi": { "type": "number", "minimum": 0, "maximum": 4 },
               "danisman": { "type": "object", "additionalProperties": true },
               "akademik_bolum": { "type": "object", "additionalProperties": true }
             },
