@@ -12,13 +12,15 @@ const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'selcuk_jwt_secret_key_2026';
 const universityApi = new UniversityApiClient();
 const studentFormFields = [
+  'tc_kimlik_no', 'ogretim_turu', 'cep_tel', 'eposta', 'foto',
   'dogum_yeri', 'dogum_tarihi', 'onceki_mezun_okul', 'aile_ili',
-  'kan_grubu', 'ikamet_turu', 'adres',
+  'aile_adres', 'aile_telefon',
+  'kan_grubu', 'ikamet_turu', 'ikamet_diger_aciklama', 'adres',
   'engel_durumu', 'engel_belgesi_var_mi', 'engel_orani', 'engel_aciklama', 'kronik_hastalik_durumu',
   'kronik_hastalik_aciklama', 'sehit_gazi_cocugu', 'yetistirme_yurdu',
-  'anne_ad_soyad', 'anne_meslek', 'anne_sosyal_guvence', 'anne_isyeri',
+  'anne_ad_soyad', 'anne_cep_tel', 'anne_meslek', 'anne_sosyal_guvence', 'anne_isyeri',
   'anne_aylik_gelir', 'anne_ogrenim_durumu', 'anne_hayatta', 'anne_vefat_yili',
-  'baba_ad_soyad', 'baba_meslek', 'baba_sosyal_guvence', 'baba_isyeri',
+  'baba_ad_soyad', 'baba_cep_tel', 'baba_meslek', 'baba_sosyal_guvence', 'baba_isyeri',
   'baba_aylik_gelir', 'baba_ogrenim_durumu', 'baba_hayatta', 'baba_vefat_yili',
   'anne_baba_birlikte_mi', 'ailede_engelli_birey', 'ailede_engelli_aciklama',
   'aile_aylik_gelir', 'aile_oturdugu_ev', 'aile_mulkleri',
@@ -44,7 +46,8 @@ const integerStudentFormFields = new Set([
 ]);
 const dateStudentFormFields = new Set(['dogum_tarihi']);
 const validStudentFormChoices = new Map([
-  ['engel_belgesi_var_mi', new Set(['', 'EVET', 'HAYIR'])]
+  ['engel_belgesi_var_mi', new Set(['', 'EVET', 'HAYIR'])],
+  ['ogretim_turu', new Set(['', 'N.Ö.', 'İ.Ö.'])]
 ]);
 
 function isValidDateOnly(value) {
@@ -187,7 +190,7 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
 app.get('/api-docs/openapi.json', (req, res) => {
   res.json(openapiSpec);
