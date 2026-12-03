@@ -1,12 +1,15 @@
 const STUDENT_COLUMNS = [
   { header: 'Öğrenci No', key: 'ogrenciNo', width: 18 },
   { header: 'Ad Soyad', key: 'adSoyad', width: 28 },
+  { header: 'Fakülte', key: 'fakulte', width: 28 },
+  { header: 'Bölüm', key: 'bolum', width: 32 },
   { header: 'Sınıf', key: 'sinif', width: 12 },
-  { header: 'Öğretim Türü', key: 'ogretimTuru', width: 18 },
   { header: 'GANO', key: 'gano', width: 12 },
+  { header: 'Öğrenim Durumu', key: 'ogrenimDurumu', width: 24 },
+  { header: 'Mezun Olabilir', key: 'mezunOlabilir', width: 18 },
+  { header: 'Uyruk', key: 'uyruk', width: 20 },
   { header: 'Doğum Yeri', key: 'dogumYeri', width: 20 },
   { header: 'Doğum Tarihi', key: 'dogumTarihi', width: 18 },
-  { header: 'Uyruk', key: 'uyruk', width: 20 },
   { header: 'Önceki Mezun Olduğu Okul', key: 'oncekiOkul', width: 32 },
   { header: 'Ailenin Yaşadığı İl', key: 'aileIli', width: 22 },
   { header: 'Kan Grubu', key: 'kanGrubu', width: 14 },
@@ -29,11 +32,14 @@ function mapStudentRow(student) {
     ogrenciNo: student.ogrenci_no || '',
     adSoyad: student.ad_soyad || '',
     sinif: student.sinif ?? '',
-    ogretimTuru: student.ogretim_turu || '',
-    gano: student.genel_akademik_not_ortalamasi ?? '',
+    fakulte: student.fakulte || '',
+    bolum: student.bolum || '',
+    gano: student.gano ?? '',
+    ogrenimDurumu: student.ogrenim_durumu || '',
+    mezunOlabilir: student.mezun_olabilir === true ? 'Evet' : 'Hayır',
+    uyruk: student.uyruk || '',
     dogumYeri: student.dogum_yeri || '',
     dogumTarihi: student.dogum_tarihi || '',
-    uyruk: student.uyruk || '',
     oncekiOkul: student.onceki_mezun_okul || '',
     aileIli: student.aile_ili || '',
     kanGrubu: student.kan_grubu || '',
@@ -51,7 +57,7 @@ export async function createStudentListWorkbook(students) {
   worksheet.columns = STUDENT_COLUMNS;
   worksheet.addRows(students.map(mapStudentRow));
   worksheet.getRow(1).font = { bold: true };
-  worksheet.autoFilter = { from: 'A1', to: 'O1' };
+  worksheet.autoFilter = { from: 'A1', to: 'R1' };
   worksheet.views = [{ state: 'frozen', ySplit: 1 }];
   return workbook.xlsx.writeBuffer();
 }

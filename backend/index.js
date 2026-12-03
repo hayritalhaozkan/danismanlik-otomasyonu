@@ -12,13 +12,13 @@ const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'selcuk_jwt_secret_key_2026';
 const universityApi = new UniversityApiClient();
 const studentFormFields = [
-  'dogum_yeri', 'dogum_tarihi', 'uyruk', 'onceki_mezun_okul', 'aile_ili',
-  'kan_grubu', 'cep_tel_no', 'eposta', 'ikamet_turu', 'adres', 'aile_adres_telefon',
+  'dogum_yeri', 'dogum_tarihi', 'onceki_mezun_okul', 'aile_ili',
+  'kan_grubu', 'ikamet_turu', 'adres',
   'engel_durumu', 'engel_belgesi_var_mi', 'engel_orani', 'engel_aciklama', 'kronik_hastalik_durumu',
   'kronik_hastalik_aciklama', 'sehit_gazi_cocugu', 'yetistirme_yurdu',
-  'anne_ad_soyad', 'anne_tel', 'anne_meslek', 'anne_sosyal_guvence', 'anne_isyeri',
+  'anne_ad_soyad', 'anne_meslek', 'anne_sosyal_guvence', 'anne_isyeri',
   'anne_aylik_gelir', 'anne_ogrenim_durumu', 'anne_hayatta', 'anne_vefat_yili',
-  'baba_ad_soyad', 'baba_tel', 'baba_meslek', 'baba_sosyal_guvence', 'baba_isyeri',
+  'baba_ad_soyad', 'baba_meslek', 'baba_sosyal_guvence', 'baba_isyeri',
   'baba_aylik_gelir', 'baba_ogrenim_durumu', 'baba_hayatta', 'baba_vefat_yili',
   'anne_baba_birlikte_mi', 'ailede_engelli_birey', 'ailede_engelli_aciklama',
   'aile_aylik_gelir', 'aile_oturdugu_ev', 'aile_mulkleri',
@@ -77,10 +77,18 @@ pool.on('error', (err) => {
 async function ensureDatabaseTables() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ogrenci_formlari (
-      ogrenci_id INT PRIMARY KEY,
+      ogrenci_id BIGINT PRIMARY KEY,
+      ogrenci_no VARCHAR(32),
       form_data JSONB NOT NULL DEFAULT '{}'::jsonb,
       guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    ALTER TABLE ogrenci_formlari
+      ADD COLUMN IF NOT EXISTS ogrenci_no VARCHAR(32);
+    ALTER TABLE ogrenci_formlari
+      ALTER COLUMN ogrenci_id TYPE BIGINT;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_ogrenci_formlari_ogrenci_no
+      ON ogrenci_formlari(ogrenci_no)
+      WHERE ogrenci_no IS NOT NULL;
 
     DROP TABLE IF EXISTS duyuru_alicilari;
     DROP TABLE IF EXISTS duyurular;
@@ -90,15 +98,19 @@ async function ensureDatabaseTables() {
       ogrenci_no VARCHAR(32) NOT NULL,
       not_turu VARCHAR(40) NOT NULL,
       icerik TEXT NOT NULL,
-      yazan_danisman_sicil_no VARCHAR(6) NOT NULL,
+      yazan_danisman_sicil_no VARCHAR(10) NOT NULL,
       yazan_danisman_ad_soyad VARCHAR(150) NOT NULL,
-      guncelleyen_danisman_sicil_no VARCHAR(6),
+      guncelleyen_danisman_sicil_no VARCHAR(10),
       guncelleyen_danisman_ad_soyad VARCHAR(150),
       olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
       guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS idx_ogrenci_notlari_ogrenci
       ON ogrenci_notlari(ogrenci_no, olusturulma_tarihi DESC);
+    ALTER TABLE ogrenci_notlari
+      ALTER COLUMN yazan_danisman_sicil_no TYPE VARCHAR(10);
+    ALTER TABLE ogrenci_notlari
+      ALTER COLUMN guncelleyen_danisman_sicil_no TYPE VARCHAR(10);
   `);
 
   const legacyTablesResult = await pool.query(`
@@ -116,21 +128,21 @@ async function ensureDatabaseTables() {
 
       if (legacyTables.students) {
         await client.query(`
-          INSERT INTO ogrenci_formlari (ogrenci_id, form_data)
-          SELECT id,
+          INSERT INTO ogrenci_formlari (ogrenci_id, ogrenci_no, form_data)
+          SELECT id, ogrenci_no,
                  to_jsonb(o) - ARRAY[
                    'id', 'danisman_id', 'ogrenci_no', 'ad_soyad', 'tc_kimlik',
                    'sinif', 'ogretim_turu', 'dogum_yeri_tarihi', 'uyruk',
                    'onceki_mezun_okul', 'durum', 'kayit_tarihi', 'olusturulma_tarihi'
                  ]::text[]
           FROM ogrenciler AS o
-          ON CONFLICT (ogrenci_id) DO NOTHING
+          ON CONFLICT DO NOTHING
         `);
 
         const missingForms = await client.query(`
           SELECT count(*) FROM ogrenciler o
-          LEFT JOIN ogrenci_formlari f ON f.ogrenci_id = o.id
-          WHERE f.ogrenci_id IS NULL
+          LEFT JOIN ogrenci_formlari f ON f.ogrenci_no = o.ogrenci_no
+          WHERE f.ogrenci_no IS NULL
         `);
         if (Number(missingForms.rows[0].count) > 0) {
           throw new Error('Legacy student form data migration was incomplete.');
@@ -180,12 +192,13 @@ app.use(express.json());
 app.get('/api-docs/openapi.json', (req, res) => {
   res.json(openapiSpec);
 });
-const mockApiPublicUrl = process.env.MOCK_API_PUBLIC_URL || 'http://localhost:4000';
+const universityApiOpenApiUrl = process.env.UNIVERSITY_API_OPENAPI_URL
+  || 'https://tf.selcuk.edu.tr/testapi/openapi.json';
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(null, {
   swaggerOptions: {
     urls: [
       { url: '/api-docs/openapi.json', name: 'Uygulama API’si (Frontend ↔ Backend)' },
-      { url: `${mockApiPublicUrl}/openapi.json`, name: 'Bilgi İşlem Mock API’si' }
+      { url: universityApiOpenApiUrl, name: 'Selçuk Test API' }
     ],
     'urls.primaryName': 'Uygulama API’si (Frontend ↔ Backend)'
   }
@@ -220,39 +233,42 @@ const authenticateToken = (req, res, next) => {
   });
 };
 
-async function mergeStudentWithForm(student) {
-  const formResult = await pool.query(
-    'SELECT form_data FROM ogrenci_formlari WHERE ogrenci_id = $1',
-    [student.id]
+function editableFormData(formData) {
+  return Object.fromEntries(
+    studentFormFields
+      .filter((field) => Object.hasOwn(formData, field))
+      .map((field) => [field, formData[field]])
   );
-  return { ...student, ...(formResult.rows[0]?.form_data || {}) };
 }
 
-async function getStudentWithForm(studentId) {
-  const student = await universityApi.getStudentById(studentId);
+async function mergeStudentWithForm(student) {
+  const formResult = await pool.query(
+    'SELECT form_data FROM ogrenci_formlari WHERE ogrenci_no = $1',
+    [student.ogrenci_no]
+  );
+  return { ...student, ...editableFormData(formResult.rows[0]?.form_data || {}) };
+}
+
+async function getStudentWithForm(studentNo) {
+  const student = await universityApi.getStudentByNumber(studentNo);
   return mergeStudentWithForm(student);
 }
 
 async function getAdvisorWithStudentForms(advisorId) {
   const advisor = await universityApi.getAdvisorWithStudents(advisorId);
-  const studentIds = advisor.ogrenciler.map((student) => student.id);
-  if (studentIds.length === 0) return advisor;
+  const studentNos = advisor.ogrenciler.map((student) => student.ogrenci_no);
+  if (studentNos.length === 0) return advisor;
 
   const formsResult = await pool.query(
-    'SELECT ogrenci_id, form_data FROM ogrenci_formlari WHERE ogrenci_id = ANY($1::int[])',
-    [studentIds]
+    'SELECT ogrenci_no, form_data FROM ogrenci_formlari WHERE ogrenci_no = ANY($1::varchar[])',
+    [studentNos]
   );
   const formsByStudentId = new Map(
-    formsResult.rows.map((row) => [row.ogrenci_id, row.form_data || {}])
+    formsResult.rows.map((row) => [row.ogrenci_no, row.form_data || {}])
   );
   advisor.ogrenciler = advisor.ogrenciler.map((student) => {
-    const formData = formsByStudentId.get(student.id) || {};
-    const editableFields = Object.fromEntries(
-      studentFormFields
-        .filter((field) => Object.hasOwn(formData, field))
-        .map((field) => [field, formData[field]])
-    );
-    return { ...student, ...editableFields };
+    const formData = formsByStudentId.get(student.ogrenci_no) || {};
+    return { ...student, ...editableFormData(formData) };
   });
   return advisor;
 }
@@ -343,6 +359,7 @@ app.post('/api/v1/auth/login', async (req, res, next) => {
       user_id: user.user_id,
       username: user.username,
       rol: user.rol,
+      ogrenci_no: user.ogrenci_no,
       referans_id: user.referans_id,
       sicil_no: user.sicil_no,
       ad_soyad: user.ad_soyad || user.username
@@ -540,10 +557,10 @@ app.get('/api/v1/students/me', authenticateToken, async (req, res, next) => {
     });
   }
 
-  const studentId = req.user.referans_id;
+  const studentNo = req.user.ogrenci_no || req.user.referans_id;
 
   try {
-    const student = await getStudentWithForm(studentId);
+    const student = await getStudentWithForm(studentNo);
     return res.status(200).json({ success: true, data: student });
   } catch (error) {
     next(error);
@@ -553,8 +570,8 @@ app.get('/api/v1/students/me', authenticateToken, async (req, res, next) => {
 /**
  * PUT /api/v1/students/me/form
  * Öğrencinin bilgi formunu güncellemesi.
- * KURAL: ÖBS alanları (ad_soyad, tc_kimlik, ogrenci_no, bolum, sinif, ogretim_turu, GANO)
- * KESİNLİKLE GÜNCELLENEMEZ. Sadece izin verilen form alanları güncellenir.
+ * Üniversite API'sinden gelen akademik kayıtlar güncellenemez; yalnızca izinli
+ * öğrenci formu alanları uygulama veritabanına kaydedilir.
  */
 app.put('/api/v1/students/me/form', authenticateToken, async (req, res, next) => {
   if (req.user.rol !== 'OGRENCI') {
@@ -564,7 +581,8 @@ app.put('/api/v1/students/me/form', authenticateToken, async (req, res, next) =>
     });
   }
 
-  const studentId = req.user.referans_id;
+  const studentNo = req.user.ogrenci_no || req.user.referans_id;
+  const studentId = Number(studentNo);
   const formInput = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
     ? req.body
     : {};
@@ -612,36 +630,25 @@ app.put('/api/v1/students/me/form', authenticateToken, async (req, res, next) =>
   }
 
   try {
-    const student = await universityApi.getStudentById(studentId);
+    const student = await universityApi.getStudentByNumber(studentNo);
     const updateRes = await pool.query(
-      `INSERT INTO ogrenci_formlari (ogrenci_id, form_data)
-       VALUES ($1, $2::jsonb)
+      `INSERT INTO ogrenci_formlari (ogrenci_id, ogrenci_no, form_data)
+       VALUES ($1, $2, $3::jsonb)
        ON CONFLICT (ogrenci_id) DO UPDATE SET
          form_data = ogrenci_formlari.form_data || EXCLUDED.form_data,
          guncellenme_tarihi = CURRENT_TIMESTAMP
        RETURNING form_data`,
-      [studentId, JSON.stringify(formData)]
+      [studentId, studentNo, JSON.stringify(formData)]
     );
 
     return res.status(200).json({
       success: true,
       message: 'Öğrenci Bilgi Formu başarıyla kaydedildi.',
-      data: { ...student, ...updateRes.rows[0].form_data }
+      data: { ...student, ...editableFormData(updateRes.rows[0].form_data) }
     });
   } catch (error) {
     next(error);
   }
-});
-
-// Eski PUT /contact endpoint'i ile geriye dönük tam uyumluluk
-app.put('/api/v1/students/me/contact', authenticateToken, async (req, res, next) => {
-  const { telefon, eposta } = req.body;
-  req.body = { cep_tel_no: telefon, eposta };
-  return app._router.handle(
-    Object.assign(req, { url: '/api/v1/students/me/form', method: 'PUT' }),
-    res,
-    next
-  );
 });
 
 /**

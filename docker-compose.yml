@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # 1. PostgreSQL Veritabanı Servisi
   db:
@@ -24,26 +22,7 @@ services:
     networks:
       - selcuk_network
 
-  # 2. Bilgi İşlem verilerinin geliştirme mock servisi
-  mock-university-api:
-    build:
-      context: ./mock-university-api
-      dockerfile: Dockerfile
-    container_name: selcuk_university_mock_api
-    restart: always
-    environment:
-      PORT: 4000
-    ports:
-      - "4000:4000"
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    networks:
-      - selcuk_network
-
-  # 3. Uygulamanın kendi REST API backend servisi
+  # 2. Uygulama REST API servisi
   backend:
     build:
       context: ./backend
@@ -59,19 +38,16 @@ services:
       DB_NAME: ${DB_NAME}
       NODE_ENV: ${NODE_ENV}
       JWT_SECRET: ${JWT_SECRET}
-      UNIVERSITY_API_BASE_URL: ${UNIVERSITY_API_BASE_URL:-http://mock-university-api:4000/api/v1}
-      MOCK_API_PUBLIC_URL: ${MOCK_API_PUBLIC_URL:-http://localhost:4000}
+      UNIVERSITY_API_BASE_URL: ${UNIVERSITY_API_BASE_URL:-https://tf.selcuk.edu.tr/testapi}
     ports:
       - "${PORT}:${PORT}"
     depends_on:
       db:
         condition: service_healthy
-      mock-university-api:
-        condition: service_healthy
     networks:
       - selcuk_network
 
-  # 4. React (Vite + Tailwind CSS) Frontend Servisi
+  # 3. React (Vite + Tailwind CSS) Frontend servisi
   frontend:
     build:
       context: ./frontend

@@ -4,22 +4,21 @@ import { ADVANCED_FILTER_FIELDS, filterStudentsByCriteria } from './studentFilte
 import { createStudentListWorkbook } from './studentListExport.js';
 import { createNotesCsv, createNotesWorkbook } from './studentNotesExport.js';
 import SelectField from './SelectField.jsx';
+import { createZimbraComposeUrl, getStudentEmailRecipients } from './zimbraCompose.js';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1';
-const ZIMBRA_WEBMAIL_URL = 'https://ogrposta.selcuk.edu.tr/';
-const formatEducationType = (educationType) => {
-  if (educationType === 'N.Ö.') return 'Normal Öğretim';
-  if (educationType === 'İ.Ö.') return 'İkinci Öğretim';
-  return educationType || 'Normal Öğretim';
-};
-
-const createZimbraComposeUrl = (recipients) => {
-  const url = new URL(ZIMBRA_WEBMAIL_URL);
-  url.searchParams.set('view', 'compose');
-  url.searchParams.set('to', recipients.join(','));
-  return url.toString();
-};
-
+const advisorDemoAccounts = [
+  { email: 'ekaraca@selcuk.edu.tr', password: 'Danisman2026!', name: 'Doç. Dr. Ecrin Karaca' },
+  { email: 'ytemiz@selcuk.edu.tr', password: 'Deniz42#', name: 'Prof. Dr. Yasemin Temiz' }
+];
+const studentDemoAccounts = [
+  { number: '202633001', password: 'Ogrenci2026!', name: 'Erkan Yavuz' },
+  { number: '210234084', password: 'Kartal25!', name: 'Ayna Orazova' },
+  { number: '220234001', password: 'Nehir30_', name: 'Furkan Taş' },
+  { number: '230234012', password: 'Kalem74-', name: 'Ceren Tunç' },
+  { number: '240234020', password: 'Deniz26-', name: 'Nur Yıldız' },
+  { number: '250234111', password: 'Deniz80!', name: 'Meryem Şimşek' }
+];
 const handleStudentFormPrint = () => {
   const resetPrintMode = () => document.body.classList.remove('student-form-printing');
   document.body.classList.add('student-form-printing');
@@ -313,92 +312,27 @@ function LoginPage() {
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {loginType === 'personnel' && (
-                <>
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('ayilmaz@selcuk.edu.tr', 'selcuk123', 'personnel')}
-                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
-                >
-                  <div className="font-bold">
-                    <span>Danışman</span>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('zeynep.arslan@selcuk.edu.tr', 'selcuk123', 'personnel')}
-                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
-                >
-                  <div className="font-bold">
-                    <span>Danışman 2</span>
-                  </div>
-                </button>
-                </>
-                )}
+                {loginType === 'personnel' && advisorDemoAccounts.map((account) => (
+                  <button
+                    key={account.email}
+                    type="button"
+                    onClick={() => handleQuickLogin(account.email, account.password, 'personnel')}
+                    className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
+                  >
+                    <span className="font-bold">{account.name}</span>
+                  </button>
+                ))}
 
-                {loginType === 'student' && (
-                <>
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('213301001', 'selcuk123', 'student')}
-                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
-                >
-                  <div className="font-bold">
-                    <span>Öğrenci 1</span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('213301002', 'selcuk123', 'student')}
-                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
-                >
-                  <div className="font-bold">
-                    <span>Öğrenci 2</span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('213301003', 'selcuk123', 'student')}
-                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
-                >
-                  <div className="font-bold">
-                    <span>Öğrenci 3</span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('223401001', 'selcuk123', 'student')}
-                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
-                >
-                  <div className="font-bold">
-                    <span>Öğrenci 4</span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('223401002', 'selcuk123', 'student')}
-                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
-                >
-                  <div className="font-bold">
-                    <span>Öğrenci 5</span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('223401003', 'selcuk123', 'student')}
-                  className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
-                >
-                  <div className="font-bold">
-                    <span>Öğrenci 6</span>
-                  </div>
-                </button>
-                </>
-                )}
+                {loginType === 'student' && studentDemoAccounts.map((account) => (
+                  <button
+                    key={account.number}
+                    type="button"
+                    onClick={() => handleQuickLogin(account.number, account.password, 'student')}
+                    className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
+                  >
+                    <span className="font-bold">{account.name}</span>
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -425,7 +359,6 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
   // Filtreler
   const [searchTerm, setSearchTerm] = useState('');
   const [classFilter, setClassFilter] = useState('ALL');
-  const [educationTypeFilter, setEducationTypeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [advancedFilters, setAdvancedFilters] = useState([]);
   const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
@@ -458,18 +391,13 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
       const data = await res.json();
       if (data.success) {
         setAdvisorData(data.data);
-        onAcademicUnitChange?.(
-          getAcademicUnitLabel({
-            fakulte: data.data.bolum?.fakulte?.ad,
-            ad: data.data.bolum?.ad
-          }) || 'Fakülte ve bölüm bilgisi bulunamadı'
-        );
+        onAcademicUnitChange?.('Danışmanlık Portalı');
       } else {
         throw new Error(data.error || 'Veri yüklenemedi.');
       }
     } catch (err) {
       setError(err.message);
-      onAcademicUnitChange?.('Fakülte ve bölüm bilgisi alınamadı');
+      onAcademicUnitChange?.('Danışmanlık Portalı');
     } finally {
       setLoading(false);
     }
@@ -694,7 +622,6 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
   const clearStudentFilters = () => {
     setSearchTerm('');
     setClassFilter('ALL');
-    setEducationTypeFilter('ALL');
     setStatusFilter('ALL');
     setAdvancedFilters([]);
   };
@@ -703,14 +630,13 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
   const stats = useMemo(() => {
     const list = advisorData?.ogrenciler || [];
     const total = list.length;
-    const noCount = list.filter((s) => s.ogretim_turu === 'N.Ö.').length;
-    const ioCount = list.filter((s) => s.ogretim_turu === 'İ.Ö.').length;
+    const graduationEligible = list.filter((student) => student.mezun_olabilir).length;
     const specialNeeds = list.filter(
       (s) => (s.engel_durumu && s.engel_durumu !== 'YOK') || (s.kronik_hastalik_durumu && s.kronik_hastalik_durumu !== 'YOK')
     ).length;
     const scholarshipCount = list.filter((s) => s.burs_aliyor_mu === 'EVET').length;
 
-    return { total, noCount, ioCount, specialNeeds, scholarshipCount };
+    return { total, graduationEligible, specialNeeds, scholarshipCount };
   }, [advisorData]);
 
   // Filtreleme Mantığı
@@ -721,23 +647,19 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
       const matchSearch =
         !term ||
         std.ad_soyad?.toLowerCase().includes(term) ||
-        std.ogrenci_no?.toLowerCase().includes(term) ||
-        std.tc_kimlik?.toLowerCase().includes(term) ||
-        std.cep_tel_no?.toLowerCase().includes(term);
+        std.ogrenci_no?.toLowerCase().includes(term);
 
       const matchClass = classFilter === 'ALL' || std.sinif?.toString() === classFilter;
-      const matchEducation =
-        educationTypeFilter === 'ALL' || std.ogretim_turu === educationTypeFilter;
       const matchStatus =
         statusFilter === 'ALL' ||
         (statusFilter === 'SPECIAL' &&
           ((std.engel_durumu && std.engel_durumu !== 'YOK') ||
             (std.kronik_hastalik_durumu && std.kronik_hastalik_durumu !== 'YOK')));
 
-      return matchSearch && matchClass && matchEducation && matchStatus;
+      return matchSearch && matchClass && matchStatus;
     });
     return filterStudentsByCriteria(basicFilteredStudents, advancedFilters);
-  }, [advisorData, searchTerm, classFilter, educationTypeFilter, statusFilter, advancedFilters]);
+  }, [advisorData, searchTerm, classFilter, statusFilter, advancedFilters]);
 
   const allVisibleStudentsSelected =
     filteredStudents.length > 0 &&
@@ -749,7 +671,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
     [advisorData, selectedStudentNos]
   );
   const selectedRecipientEmails = useMemo(
-    () => [...new Set(selectedStudents.map((student) => student.eposta?.trim()).filter(Boolean))],
+    () => getStudentEmailRecipients(selectedStudents.map((student) => student.ogrenci_no)),
     [selectedStudents]
   );
 
@@ -823,8 +745,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
             </span>
             <h1 className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">Öğrenci Danışmanlık Paneli</h1>
             <p className="mt-1 text-sm text-slate-500">
-              {advisorData?.bolum?.fakulte?.ad || 'Teknoloji Fakültesi'}
-              {advisorData?.bolum?.ad ? ` · ${advisorData.bolum.ad}` : ''}
+              Sicil No: {advisorData?.danisman_sicil || '—'}
             </p>
           </div>
         </div>
@@ -843,10 +764,9 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
 
         <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div>
-            <div className="text-xs font-medium text-slate-500">Öğretim dağılımı</div>
+            <div className="text-xs font-medium text-slate-500">Mezuniyet durumu</div>
             <div className="mt-1 space-y-0.5 text-xs font-semibold text-slate-700">
-              <div><span className="text-[#003366]">{stats.noCount}</span> Normal Öğretim</div>
-              <div><span className="text-[#B08A00]">{stats.ioCount}</span> İkinci Öğretim</div>
+              <div><span className="text-[#003366]">{stats.graduationEligible}</span> Mezuniyete uygun</div>
             </div>
           </div>
           <div className="rounded-xl bg-[#FFF7D6] p-2.5 text-[#6B5300]">
@@ -900,12 +820,12 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                 type="search"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Ad, öğrenci no, T.C. veya telefonla ara"
+                placeholder="Ad veya öğrenci numarasıyla ara"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-800 outline-none transition focus:border-[#F2C94C] focus:bg-white focus:ring-2 focus:ring-[#F2C94C]/30"
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <SelectField
                 aria-label="Sınıfa göre filtrele"
                 value={classFilter}
@@ -914,16 +834,6 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
               >
                 <option value="ALL">Tüm sınıflar</option>
                 {['1', '2', '3', '4'].map((cls) => <option key={cls} value={cls}>{cls}. Sınıf</option>)}
-              </SelectField>
-              <SelectField
-                aria-label="Öğretim türüne göre filtrele"
-                value={educationTypeFilter}
-                onChange={(e) => setEducationTypeFilter(e.target.value)}
-                className="min-w-0"
-              >
-                <option value="ALL">Tüm öğretim türleri</option>
-                <option value="N.Ö.">Normal Öğretim</option>
-                <option value="İ.Ö.">İkinci Öğretim</option>
               </SelectField>
               <SelectField
                 aria-label="Özel duruma göre filtrele"
@@ -1084,7 +994,10 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
               <p className="text-sm font-semibold text-slate-700">
                 {selectedStudents.length > 0
                   ? `${selectedStudents.length} öğrenci seçildi · ${selectedRecipientEmails.length} e-posta adresi`
-                  : 'E-posta için öğrenci seçin.'}
+                  : 'Zimbra’ya yönlendirmek için öğrenci seçin.'}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Alıcı adresleri öğrenci numarasından oluşturulur.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1115,7 +1028,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
               )}
               {selectedRecipientEmails.length > 0 && (
                 <a
-                  href={createZimbraComposeUrl(selectedRecipientEmails)}
+                  href={createZimbraComposeUrl(selectedStudents.map((student) => student.ogrenci_no))}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 rounded-lg bg-[#F2C94C] px-4 py-2 text-xs font-bold text-[#003366] transition-colors hover:bg-[#E9B93F]"
@@ -1131,12 +1044,12 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
         {filteredStudents.length > 0 ? (
           <>
             <div className="hidden overflow-x-auto lg:block">
-              <table className="w-full min-w-[760px] text-left text-sm">
+              <table className="w-full min-w-[700px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
                   <tr>
+                    <th className="px-5 py-3.5">Alıcı</th>
                     <th className="px-5 py-3.5">Öğrenci</th>
                     <th className="px-5 py-3.5">Akademik bilgi</th>
-                    <th className="px-5 py-3.5">Telefon</th>
                     <th className="px-5 py-3.5">Durum</th>
                     <th className="px-5 py-3.5 text-right">Form</th>
                   </tr>
@@ -1146,39 +1059,37 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                     const hasSpecial =
                       (std.engel_durumu && std.engel_durumu !== 'YOK') ||
                       (std.kronik_hastalik_durumu && std.kronik_hastalik_durumu !== 'YOK');
-                    const hasEmail = Boolean(std.eposta?.trim());
                     const isStudentSelected = selectedStudentNos.includes(std.ogrenci_no);
-
                     return (
                       <tr
                         key={std.ogrenci_no}
-                        onClick={() => toggleStudentSelection(std.ogrenci_no)}
-                        className={`cursor-pointer transition-colors ${isStudentSelected ? 'bg-[#FFFCF1]' : 'hover:bg-[#FFFCF1]'}`}
+                        className={`transition-colors ${isStudentSelected ? 'bg-[#FFFCF1]' : 'hover:bg-[#FFFCF1]'}`}
                       >
                         <td className="px-5 py-3.5">
-                          <div className="flex items-center gap-3">
-                            <input
-                              type="checkbox"
-                              checked={isStudentSelected}
-                              aria-label={`${std.ad_soyad} için alıcı seç`}
-                              title={hasEmail ? 'E-posta alıcısı olarak seç' : 'E-posta adresi bulunmuyor'}
-                              onClick={(event) => event.stopPropagation()}
-                              onChange={() => toggleStudentSelection(std.ogrenci_no)}
-                              className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#B08A00] focus:ring-[#F2C94C]"
-                            />
-                            <div>
-                              <div className="font-semibold text-slate-800">{std.ad_soyad}</div>
-                              <div className="mt-0.5 text-xs text-slate-500">Öğrenci No: {std.ogrenci_no}</div>
-                            </div>
+                          <input
+                            type="checkbox"
+                            checked={isStudentSelected}
+                            aria-label={`${std.ad_soyad} için e-posta alıcısı seç`}
+                            onChange={() => toggleStudentSelection(std.ogrenci_no)}
+                            className="h-4 w-4 rounded border-slate-300 accent-[#B08A00] focus:ring-[#F2C94C]"
+                          />
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div>
+                            <div className="font-semibold text-slate-800">{std.ad_soyad}</div>
+                            <div className="mt-0.5 text-xs text-slate-500">Öğrenci No: {std.ogrenci_no}</div>
                           </div>
                         </td>
                         <td className="px-5 py-3.5">
                           <div className="font-medium text-slate-700">{std.sinif}. Sınıf</div>
-                          <div className="mt-0.5 text-xs text-slate-500">{formatEducationType(std.ogretim_turu)}</div>
+                          <div className="mt-0.5 text-xs text-slate-500">GANO: {std.gano ?? '—'}</div>
                         </td>
-                        <td className="px-5 py-3.5 text-slate-600">{std.cep_tel_no || std.telefon || '—'}</td>
                         <td className="px-5 py-3.5">
-                          {hasSpecial ? (
+                          {std.ogrenim_durumu ? (
+                            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                              {std.ogrenim_durumu}
+                            </span>
+                          ) : hasSpecial ? (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF7D6] px-2.5 py-1 text-xs font-semibold text-[#6B5300]">
                               <Icons.AlertCircle className="h-3.5 w-3.5" />
                               Özel durum
@@ -1212,25 +1123,20 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                 const hasSpecial =
                   (std.engel_durumu && std.engel_durumu !== 'YOK') ||
                   (std.kronik_hastalik_durumu && std.kronik_hastalik_durumu !== 'YOK');
-                const hasEmail = Boolean(std.eposta?.trim());
                 const isStudentSelected = selectedStudentNos.includes(std.ogrenci_no);
-
                 return (
                   <div
                     key={std.ogrenci_no}
-                    onClick={() => toggleStudentSelection(std.ogrenci_no)}
-                    className={`flex cursor-pointer gap-3 p-4 transition-colors ${isStudentSelected ? 'bg-[#FFFCF1]' : 'hover:bg-[#FFFCF1]'}`}
+                    className={`flex gap-3 p-4 transition-colors ${isStudentSelected ? 'bg-[#FFFCF1]' : 'hover:bg-[#FFFCF1]'}`}
                   >
                     <input
                       type="checkbox"
                       checked={isStudentSelected}
-                      aria-label={`${std.ad_soyad} için alıcı seç`}
-                      title={hasEmail ? 'E-posta alıcısı olarak seç' : 'E-posta adresi bulunmuyor'}
-                      onClick={(event) => event.stopPropagation()}
+                      aria-label={`${std.ad_soyad} için e-posta alıcısı seç`}
                       onChange={() => toggleStudentSelection(std.ogrenci_no)}
                       className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-[#B08A00] focus:ring-[#F2C94C]"
                     />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="truncate font-semibold text-slate-800">{std.ad_soyad}</div>
@@ -1244,13 +1150,12 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                       </div>
                       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
                         <span>{std.sinif}. Sınıf</span>
-                        <span>{formatEducationType(std.ogretim_turu)}</span>
-                        <span>{std.cep_tel_no || std.telefon || 'Telefon belirtilmemiş'}</span>
+                        <span>GANO: {std.gano ?? '—'}</span>
+                        {std.ogrenim_durumu && <span>{std.ogrenim_durumu}</span>}
                       </div>
                       <button
                         type="button"
                         onClick={(event) => {
-                          event.stopPropagation();
                           handleOpenStudentDetail(std.ogrenci_no);
                         }}
                         className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#003366]"
@@ -1320,7 +1225,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                       {selectedStudent.ad_soyad}
                     </h3>
                     <div className="mt-0.5 truncate text-[11px] text-slate-500 sm:text-xs">
-                      Öğrenci No: {selectedStudent.ogrenci_no} · {selectedStudent.sinif || '1'}. Sınıf · {formatEducationType(selectedStudent.ogretim_turu)}
+                      Öğrenci No: {selectedStudent.ogrenci_no} · {selectedStudent.sinif}. Sınıf · GANO: {selectedStudent.gano ?? '—'}
                     </div>
                   </div>
                 </div>
@@ -1411,59 +1316,51 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                           <div>
                             <span className="text-[#666666] block">Bölüm:</span>
-                            <strong className="text-[#333333] text-sm">{selectedStudent.akademik_bolum?.ad || 'Bilgisayar Mühendisliği'}</strong>
-                          </div>
-                          <div>
-                            <span className="text-[#666666] block">Öğretim Türü:</span>
-                            <strong className="text-[#333333] text-sm">{formatEducationType(selectedStudent.ogretim_turu)}</strong>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.bolum || '—'}</strong>
                           </div>
                           <div>
                             <span className="text-[#666666] block">Sınıf:</span>
-                            <strong className="text-[#333333] text-sm">{selectedStudent.sinif}. Sınıf</strong>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.sinif}</strong>
                           </div>
                           <div>
                             <span className="text-[#666666] block">GANO:</span>
-                            <strong className="text-[#333333] text-sm">{selectedStudent.genel_akademik_not_ortalamasi ?? '-'}</strong>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.gano ?? '—'}</strong>
                           </div>
                           <div>
-                            <span className="text-[#666666] block">Doğum Yeri:</span>
-                            <strong className="text-[#333333] text-sm">{selectedStudent.dogum_yeri || '-'}</strong>
-                          </div>
-                          <div>
-                            <span className="text-[#666666] block">Doğum Tarihi:</span>
-                            <strong className="text-[#333333] text-sm">{selectedStudent.dogum_tarihi || '-'}</strong>
+                            <span className="text-[#666666] block">Fakülte:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.fakulte || '—'}</strong>
                           </div>
                           <div>
                             <span className="text-[#666666] block">Uyruğu:</span>
-                            <strong className="text-[#333333] text-sm">{selectedStudent.uyruk || '-'}</strong>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.uyruk || '—'}</strong>
                           </div>
                           <div>
-                            <span className="text-[#666666] block">Önceki Mezun Okul:</span>
-                            <strong className="text-[#333333] text-sm">{selectedStudent.onceki_mezun_okul || '-'}</strong>
+                            <span className="text-[#666666] block">Öğrenim durumu:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.ogrenim_durumu || '—'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Mezun olabilir:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.mezun_olabilir ? 'Evet' : 'Hayır'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[#666666] block">Danışman:</span>
+                            <strong className="text-[#333333] text-sm">{selectedStudent.danisman || '—'}</strong>
                           </div>
                         </div>
                       </div>
                     )}
 
-                    {/* 2. Kişisel & İletişim Bilgileri */}
+                    {/* 2. Kişisel Bilgiler */}
                     {(activeDrawerTab === 'all' || activeDrawerTab === 'contact') && (
                       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                         <div className="mb-3 flex items-center gap-1.5 border-b border-[#F2C94C]/70 pb-2 text-sm font-bold text-[#003366]">
                           <Icons.User className="h-4 w-4 text-[#B08A00]" />
-                          <span>2. İletişim & İkametgah Bilgileri</span>
+                          <span>2. Kişisel Bilgiler</span>
                         </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-3 text-xs">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-3 text-xs">
                           <div>
                             <span className="text-[#666666] block">Kan Grubu:</span>
                             <strong className="text-rose-700 text-base">{selectedStudent.kan_grubu || '-'}</strong>
-                          </div>
-                          <div>
-                            <span className="text-[#666666] block">Cep Tel No:</span>
-                            <strong className="text-[#333333] text-sm">{selectedStudent.cep_tel_no || selectedStudent.telefon || '-'}</strong>
-                          </div>
-                          <div>
-                            <span className="text-[#666666] block">E-Posta:</span>
-                            <strong className="text-[#333333] text-sm truncate block">{selectedStudent.eposta || '-'}</strong>
                           </div>
                           <div>
                             <span className="text-[#666666] block">İkamet Türü:</span>
@@ -1474,10 +1371,6 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                           <div>
                             <span className="text-[#666666] block mb-1">Öğrencinin Konya'daki İkamet Adresi:</span>
                             <span className="block rounded-lg border border-slate-100 bg-slate-50/70 p-3 text-[#333333]">{selectedStudent.adres || 'Belirtilmedi'}</span>
-                          </div>
-                          <div>
-                            <span className="text-[#666666] block mb-1">Ailenin Halen Oturmakta Olduğu Adres ve Tel:</span>
-                            <span className="block rounded-lg border border-slate-100 bg-slate-50/70 p-3 text-[#333333]">{selectedStudent.aile_adres_telefon || 'Belirtilmedi'}</span>
                           </div>
                           <div>
                             <span className="text-[#666666] block mb-1">Ailenin Yaşadığı İl:</span>
@@ -1541,7 +1434,6 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                               </span>
                             </div>
                             <p><strong>Ad Soyad:</strong> {selectedStudent.anne_ad_soyad || '-'}</p>
-                            <p><strong>Telefon:</strong> {selectedStudent.anne_tel || '-'}</p>
                             <p><strong>Meslek:</strong> {selectedStudent.anne_meslek || '-'}</p>
                             <p><strong>İşyeri:</strong> {selectedStudent.anne_isyeri || '-'}</p>
                             <p><strong>Öğrenim:</strong> {selectedStudent.anne_ogrenim_durumu || '-'}</p>
@@ -1557,7 +1449,6 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                               </span>
                             </div>
                             <p><strong>Ad Soyad:</strong> {selectedStudent.baba_ad_soyad || '-'}</p>
-                            <p><strong>Telefon:</strong> {selectedStudent.baba_tel || '-'}</p>
                             <p><strong>Meslek:</strong> {selectedStudent.baba_meslek || '-'}</p>
                             <p><strong>İşyeri:</strong> {selectedStudent.baba_isyeri || '-'}</p>
                             <p><strong>Öğrenim:</strong> {selectedStudent.baba_ogrenim_durumu || '-'}</p>
@@ -1892,27 +1783,23 @@ function StudentPrintDocument({ formData }) {
           <tr>
             <th>ADI SOYADI</th>
             <td colSpan="3">{value(formData?.ad_soyad)}</td>
-            <td rowSpan="6" className="student-print-photo">FOTO</td>
+            <td rowSpan="5" className="student-print-photo">FOTO</td>
           </tr>
           <tr>
             <th>ÖĞRENCİ NO</th><td>{value(formData?.ogrenci_no)}</td>
-            <th>T.C. KİMLİK NO</th><td>{value(formData?.tc_kimlik)}</td>
+            <th>SINIF</th><td>{value(formData?.sinif)}</td>
           </tr>
           <tr>
-            <th>BÖLÜMÜ</th><td>{value(formData?.akademik_bolum?.ad)}</td>
-            <th>ÖĞRETİM TÜRÜ</th>
-            <td>{formatEducationType(formData?.ogretim_turu)}{formData?.sinif ? ` · ${formData.sinif}. Sınıf` : ''}</td>
+            <th>FAKÜLTE</th><td>{value(formData?.fakulte)}</td>
+            <th>BÖLÜMÜ</th><td>{value(formData?.bolum)}</td>
           </tr>
           <tr>
-            <th>CEP TEL NO</th><td>{value(formData?.cep_tel_no)}</td>
-            <th>KAN GRUBU</th><td>{value(formData?.kan_grubu || 'A Rh+')}</td>
+            <th>GANO</th><td>{value(formData?.gano)}</td>
+            <th>UYRUK</th><td>{value(formData?.uyruk)}</td>
           </tr>
           <tr>
-            <th>E-POSTA</th><td colSpan="3">{value(formData?.eposta)}</td>
-          </tr>
-          <tr>
-            <th>DOĞUM YERİ</th><td>{value(formData?.dogum_yeri)}</td>
-            <th>DOĞUM TARİHİ</th><td>{value(formData?.dogum_tarihi)}</td>
+            <th>ÖĞRENİM DURUMU</th><td>{value(formData?.ogrenim_durumu)}</td>
+            <th>MEZUN OLABİLİR</th><td>{formData?.mezun_olabilir ? 'EVET' : 'HAYIR'}</td>
           </tr>
           <tr>
             <th>ADRESİ</th><td colSpan="4">{value(formData?.adres)}</td>
@@ -1925,10 +1812,6 @@ function StudentPrintDocument({ formData }) {
                 ['Ailesiyle', 'AİLESİYLE'], ['Diğer', 'DİĞER']
               ])}
             </td>
-          </tr>
-          <tr>
-            <th>AİLENİZİN HALEN OTURMAKTA OLDUĞU EV ADRESİ VE TELEFON NUMARASI</th>
-            <td colSpan="4">{value(formData?.aile_adres_telefon)}</td>
           </tr>
           <tr>
             <th>AİLENİZİN YAŞADIĞI İL</th><td colSpan="4">{value(formData?.aile_ili)}</td>
@@ -1970,7 +1853,7 @@ function StudentPrintDocument({ formData }) {
           </tr>
           <tr>
             <th>GENEL AKADEMİK NOT ORTALAMASI (GANO)</th>
-            <td colSpan="3">{value(formData?.genel_akademik_not_ortalamasi)}</td>
+            <td colSpan="3">{value(formData?.gano)}</td>
           </tr>
         </tbody>
       </table>
@@ -1985,11 +1868,8 @@ function StudentPrintDocument({ formData }) {
         </colgroup>
         <tbody>
           <tr>
-            <th rowSpan="6" className="student-print-parent-side">ANNE</th>
+            <th rowSpan="5" className="student-print-parent-side">ANNE</th>
             <th>ADI SOYADI</th><td colSpan="3">{value(formData?.anne_ad_soyad)}</td>
-          </tr>
-          <tr>
-            <th>CEP TEL NO</th><td colSpan="3">{value(formData?.anne_tel)}</td>
           </tr>
           <tr>
             <th>MESLEĞİ</th><td>{value(formData?.anne_meslek)}</td>
@@ -2008,11 +1888,8 @@ function StudentPrintDocument({ formData }) {
             <td colSpan="3">{parentStatus(formData?.anne_hayatta || 'SAĞ', formData?.anne_vefat_yili)}</td>
           </tr>
           <tr>
-            <th rowSpan="6" className="student-print-parent-side">BABA</th>
+            <th rowSpan="5" className="student-print-parent-side">BABA</th>
             <th>ADI SOYADI</th><td colSpan="3">{value(formData?.baba_ad_soyad)}</td>
-          </tr>
-          <tr>
-            <th>CEP TEL NO</th><td colSpan="3">{value(formData?.baba_tel)}</td>
           </tr>
           <tr>
             <th>MESLEĞİ</th><td>{value(formData?.baba_meslek)}</td>
@@ -2101,7 +1978,7 @@ function StudentPrintDocument({ formData }) {
 function getAcademicUnitLabel(academicUnit) {
   return [
     academicUnit?.fakulte,
-    academicUnit?.ad ? `${academicUnit.ad} Bölümü` : null
+    academicUnit?.bolum || academicUnit?.ad
   ].filter(Boolean).join(' ');
 }
 
@@ -2128,9 +2005,7 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
       const data = await res.json();
       if (data.success) {
         setFormData(data.data);
-        onAcademicUnitChange?.(
-          getAcademicUnitLabel(data.data.akademik_bolum) || 'Fakülte ve bölüm bilgisi bulunamadı'
-        );
+        onAcademicUnitChange?.(getAcademicUnitLabel(data.data));
       } else {
         throw new Error(data.error || 'Veri yüklenemedi.');
       }
@@ -2198,20 +2073,14 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
     if (!formData) return 0;
     const fields = [
       formData.kan_grubu,
-      formData.cep_tel_no,
-      formData.eposta,
       formData.ikamet_turu,
       formData.adres,
-      formData.aile_adres_telefon,
       formData.dogum_yeri,
       formData.dogum_tarihi,
-      formData.uyruk,
       formData.onceki_mezun_okul,
       formData.aile_ili,
       formData.anne_ad_soyad,
-      formData.anne_tel,
       formData.baba_ad_soyad,
-      formData.baba_tel,
       formData.aile_oturdugu_ev
     ];
     const filled = fields.filter((f) => f && f.toString().trim().length > 0).length;
@@ -2243,7 +2112,7 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
             </span>
             <span className="rounded-lg bg-[#FFF7D6] px-3 py-2 font-medium text-[#6B5300]">
               <strong className="font-semibold text-slate-800">{formData?.sinif}. Sınıf</strong>
-              <span className="ml-1">· {formatEducationType(formData?.ogretim_turu)}</span>
+              <span className="ml-1">· {formData?.ogrenim_durumu}</span>
             </span>
           </div>
         </div>
@@ -2273,7 +2142,7 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
             {[
               { id: 'ALL', label: 'Tümü' },
               { id: '1', label: 'Akademik' },
-              { id: '2', label: 'İletişim' },
+              { id: '2', label: 'Kişisel bilgiler' },
               { id: '3', label: 'Sağlık' },
               { id: '4', label: 'Aile' },
               { id: '5', label: 'Sosyo-ekonomik' },
@@ -2331,11 +2200,14 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
 
             <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 md:grid-cols-4">
               <ReadOnlyField label="Adı Soyadı" value={formData?.ad_soyad} />
-              <ReadOnlyField label="T.C. Kimlik No" value={formData?.tc_kimlik} />
               <ReadOnlyField label="Öğrenci No" value={formData?.ogrenci_no} highlight />
-              <ReadOnlyField label="Bölümü" value={formData?.akademik_bolum?.ad || 'Bilgisayar Mühendisliği'} />
-              <ReadOnlyField label="Öğretim Türü" value={formatEducationType(formData?.ogretim_turu)} />
-              <ReadOnlyField label="GANO" value={formData?.genel_akademik_not_ortalamasi} />
+              <ReadOnlyField label="Fakülte" value={formData?.fakulte} />
+              <ReadOnlyField label="Bölümü" value={formData?.bolum} />
+              <ReadOnlyField label="Sınıf" value={formData?.sinif} />
+              <ReadOnlyField label="GANO" value={formData?.gano} />
+              <ReadOnlyField label="Öğrenim durumu" value={formData?.ogrenim_durumu} />
+              <ReadOnlyField label="Mezun olabilir" value={formData?.mezun_olabilir ? 'Evet' : 'Hayır'} />
+              <ReadOnlyField label="Uyruk" value={formData?.uyruk} />
             </dl>
           </section>
         )}
@@ -2372,31 +2244,6 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                 </SelectField>
               </div>
 
-              <div>
-                <label className="block text-sm font-semibold text-[#333333] mb-1">Cep Telefonu</label>
-                <input
-                  type="text"
-                  name="cep_tel_no"
-                  value={formData?.cep_tel_no || ''}
-                  onChange={handleChange}
-                  placeholder="+90 555 000 0000"
-                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white text-[#333333] transition-colors"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold text-[#333333] mb-1">E-Posta Adresi</label>
-                <input
-                  type="email"
-                  name="eposta"
-                  value={formData?.eposta || ''}
-                  onChange={handleChange}
-                  placeholder="ogrenci@ogr.selcuk.edu.tr"
-                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white text-[#333333] transition-colors"
-                  required
-                />
-              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -2428,19 +2275,6 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
               </div>
             </div>
 
-            <div>
-              <label className="block text-sm font-semibold text-[#333333] mb-1">
-                Ailenizin Halen Oturmakta Olduğu Ev Adresi ve Telefon Numarası
-              </label>
-              <input
-                type="text"
-                name="aile_adres_telefon"
-                value={formData?.aile_adres_telefon || ''}
-                onChange={handleChange}
-                placeholder="Adres ve sabit/cep telefon numarası"
-                className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
-              />
-            </div>
             <label className="block text-sm font-semibold text-[#333333] sm:max-w-sm">
               Ailenizin Yaşadığı İl
               <input
@@ -2457,7 +2291,6 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
               {[
                 { name: 'dogum_yeri', label: 'Doğum Yeri', type: 'text', placeholder: 'Örn. Ankara' },
                 { name: 'dogum_tarihi', label: 'Doğum Tarihi', type: 'date' },
-                { name: 'uyruk', label: 'Uyruğu', type: 'text', placeholder: 'Örn. T.C.' },
                 { name: 'onceki_mezun_okul', label: 'Önceki Mezun Olduğu Okul', type: 'text' }
               ].map((field) => (
                 <label key={field.name} className="block text-sm font-semibold text-[#333333]">
@@ -2700,27 +2533,15 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#666666] mb-1">Cep Tel No</label>
-                    <input
-                      type="text"
-                      name="anne_tel"
-                      value={formData?.anne_tel || ''}
-                      onChange={handleChange}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#666666] mb-1">Mesleği</label>
-                    <input
-                      type="text"
-                      name="anne_meslek"
-                      value={formData?.anne_meslek || ''}
-                      onChange={handleChange}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
-                    />
-                  </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#666666] mb-1">Mesleği</label>
+                  <input
+                    type="text"
+                    name="anne_meslek"
+                    value={formData?.anne_meslek || ''}
+                    onChange={handleChange}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -2816,27 +2637,15 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#666666] mb-1">Cep Tel No</label>
-                    <input
-                      type="text"
-                      name="baba_tel"
-                      value={formData?.baba_tel || ''}
-                      onChange={handleChange}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#666666] mb-1">Mesleği</label>
-                    <input
-                      type="text"
-                      name="baba_meslek"
-                      value={formData?.baba_meslek || ''}
-                      onChange={handleChange}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
-                    />
-                  </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#666666] mb-1">Mesleği</label>
+                  <input
+                    type="text"
+                    name="baba_meslek"
+                    value={formData?.baba_meslek || ''}
+                    onChange={handleChange}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -3232,7 +3041,7 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                   Öğrenci danışmanlık sayfası
                 </p>
                 <h1 className="text-base font-bold text-slate-900 sm:text-2xl">
-                  {getAcademicUnitLabel(formData?.akademik_bolum) || 'Fakülte ve bölüm bilgisi bulunamadı'}
+                  {getAcademicUnitLabel(formData) || 'Akademik birim bilgisi bulunamadı'}
                 </h1>
               </div>
             </div>
@@ -3247,31 +3056,9 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                     Akademik Danışman
                   </p>
                   <p className="truncate text-sm font-bold text-[#003366] sm:text-base">
-                    {[formData?.danisman?.unvan, formData?.danisman?.ad_soyad].filter(Boolean).join(' ')}
+                    {formData?.danisman || 'Danışman bilgisi bulunamadı'}
                   </p>
                 </div>
-              </div>
-              <div className="flex flex-wrap gap-2 pl-[52px] text-xs sm:justify-end sm:pl-0">
-                {formData?.danisman?.telefon && (
-                  <a
-                    href={`tel:${formData.danisman.telefon}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-medium text-slate-600 transition-colors hover:border-[#F2C94C] hover:text-[#003366]"
-                  >
-                    <Icons.Phone className="h-4 w-4 text-[#8A6B00]" />
-                    {formData.danisman.telefon}
-                  </a>
-                )}
-                {formData?.danisman?.eposta && (
-                  <a
-                    href={createZimbraComposeUrl([formData.danisman.eposta])}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-medium text-slate-600 transition-colors hover:border-[#F2C94C] hover:text-[#003366] sm:max-w-[260px]"
-                  >
-                    <Icons.Mail className="h-4 w-4 shrink-0 text-[#8A6B00]" />
-                    <span className="break-all">{formData.danisman.eposta}</span>
-                  </a>
-                )}
               </div>
             </div>
           </section>
@@ -3305,10 +3092,13 @@ export default function App() {
   }, [isStudentMenuOpen]);
 
   const login = async (username, password, expectedRole) => {
+    const email = expectedRole === 'OGRENCI' && /^\d+$/.test(username)
+      ? `${username}@ogr.selcuk.edu.tr`
+      : username.trim();
     const res = await fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password })
+      body: JSON.stringify({ username: email, password })
     });
     const data = await res.json();
     if (!res.ok || !data.success) {

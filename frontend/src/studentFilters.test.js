@@ -5,7 +5,7 @@ import { filterStudentsByCriteria } from './studentFilters.js';
 const students = [
   {
     ogrenci_no: '213301001',
-    genel_akademik_not_ortalamasi: 3.65,
+    gano: 3.65,
     dogum_yeri: 'Ankara',
     dogum_tarihi: '2004-04-15',
     aile_ili: 'Ankara',
@@ -14,7 +14,7 @@ const students = [
   },
   {
     ogrenci_no: '213301002',
-    genel_akademik_not_ortalamasi: 3.42,
+    gano: 3.42,
     dogum_yeri: 'Konya',
     dogum_tarihi: '2003-08-20',
     aile_ili: 'Ankara',
@@ -23,7 +23,7 @@ const students = [
   },
   {
     ogrenci_no: '213301003',
-    genel_akademik_not_ortalamasi: null,
+    gano: null,
     dogum_yeri: 'Ankara',
     dogum_tarihi: '2005-01-03',
     aile_ili: 'Konya',

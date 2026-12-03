@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Selçuk Üniversitesi Öğrenci Danışmanlık API",
-    "description": "Uygulamanın kendi API sözleşmesidir (Frontend ↔ Backend). Kurumsal kimlik ve ÖBS bilgileri ayrı Bilgi İşlem Mock API servisinden alınır; uygulama PostgreSQL'inde öğrenci formları ve danışman notları saklanır.",
+    "description": "Uygulama API sözleşmesi. Kimlik doğrulama ve akademik kayıtlar Selçuk Üniversitesi Test API'sinden alınır; öğrenci formları ve danışman notları uygulama PostgreSQL'inde saklanır.",
     "version": "1.0.0",
     "contact": {
       "name": "Selçuk Üniversitesi Bilgisayar Mühendisliği"
@@ -11,7 +11,7 @@
   "servers": [
     {
       "url": "/",
-      "description": "Uygulama API sunucusu; kurumsal veri sağlayıcısından ayrıdır"
+      "description": "Uygulama API sunucusu; üniversite Test API'si backend tarafından çağrılır."
     }
   ],
   "tags": [
@@ -49,7 +49,7 @@
       "post": {
         "tags": ["Kimlik doğrulama"],
         "summary": "Kullanıcı girişi yap",
-        "description": "Kimlik bilgilerini Bilgi İşlem Mock API'sine iletir ve 8 saat geçerli uygulama JWT'si döndürür.",
+        "description": "Kimlik bilgilerini Selçuk Üniversitesi Test API'sinde doğrular ve 8 saat geçerli uygulama JWT'si döndürür.",
         "requestBody": {
           "required": true,
           "content": {
@@ -70,7 +70,7 @@
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": {
-            "description": "Hesap askıya alınmış",
+            "description": "Test API hesabı desteklenen bir öğrenci veya danışman hesabı değil",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/ErrorResponse" }
@@ -104,7 +104,7 @@
     "/api/v1/advisors/me/students": {
       "get": {
         "tags": ["Danışman"],
-        "summary": "Mock Bilgi İşlem verisinden danışman, öğrenciler ve bölüm bilgisini getir",
+        "summary": "Üniversite Test API'sinden danışman ve öğrencilerini getir",
         "security": [{ "bearerAuth": [] }],
         "responses": {
           "200": {
@@ -287,7 +287,7 @@
       "put": {
         "tags": ["Öğrenci"],
         "summary": "Öğrenci bilgi formunu güncelle",
-        "description": "Yalnızca öğrenci rolü kullanabilir. İstek gövdesinde gönderilen izinli alanlar güncellenir; ÖBS kaynaklı alanlar (ör. ad_soyad, tc_kimlik, ogrenci_no, sinif) değiştirilemez. Gönderilmeyen alanlar korunur.",
+        "description": "Yalnızca öğrenci rolü kullanabilir. İstek gövdesinde gönderilen izinli form alanları güncellenir; üniversite API'si kaynaklı akademik kayıtlar değiştirilemez. Gönderilmeyen alanlar korunur.",
         "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
@@ -313,36 +313,6 @@
         }
       }
     },
-    "/api/v1/students/me/contact": {
-      "put": {
-        "tags": ["Öğrenci"],
-        "summary": "Öğrenci iletişim bilgilerini güncelle (geriye dönük uyumluluk)",
-        "description": "Eski istemcilerle uyumluluk için korunmuştur. telefon alanı cep_tel_no olarak eşlenir ve form güncelleme uç noktasının yetkilendirmesi uygulanır.",
-        "security": [{ "bearerAuth": [] }],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": { "$ref": "#/components/schemas/ContactUpdate" }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "İletişim bilgileri kaydedildi",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/StudentResponse" }
-              }
-            }
-          },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "502": { "$ref": "#/components/responses/BadGateway" },
-          "500": { "$ref": "#/components/responses/ServerError" }
-        }
-      }
-    },
     "/api/v1/students/{ogrenci_no}": {
       "get": {
         "tags": ["Öğrenci"],
@@ -355,7 +325,7 @@
             "required": true,
             "description": "Öğrenci numarası",
             "schema": { "type": "string" },
-            "example": "213301001"
+            "example": "202633001"
           }
         ],
         "responses": {
@@ -466,7 +436,7 @@
         "type": "object",
         "required": ["username", "password"],
         "properties": {
-          "username": { "type": "string", "example": "213301001" },
+          "username": { "type": "string", "example": "202633001@ogr.selcuk.edu.tr" },
           "password": { "type": "string", "format": "password", "example": "your-password" }
         }
       },
@@ -481,11 +451,12 @@
       "AuthenticatedUser": {
         "type": "object",
         "properties": {
-          "user_id": { "type": "integer" },
+          "user_id": { "type": "string" },
           "username": { "type": "string" },
           "rol": { "type": "string", "enum": ["DANISMAN", "OGRENCI"] },
-          "referans_id": { "type": "integer" },
-          "sicil_no": { "type": "string", "description": "Danışman oturumlarında altı haneli sicil numarası." },
+          "ogrenci_no": { "type": "string", "description": "Öğrenci oturumlarında üniversite öğrenci numarası." },
+          "referans_id": { "type": "string" },
+          "sicil_no": { "type": "string", "description": "Danışman oturumlarında danışman sicil numarası." },
           "ad_soyad": { "type": "string" },
           "profil": { "type": "object", "additionalProperties": true }
         }
@@ -548,13 +519,11 @@
             "type": "object",
             "description": "Danışman bilgisi ve ogrenciler alanında öğrenci özetleri bulunur.",
             "properties": {
-              "id": { "type": "integer" },
-              "sicil_no": { "type": "string" },
-              "unvan": { "type": "string" },
-              "ad_soyad": { "type": "string" },
-              "eposta": { "type": "string" },
-              "telefon": { "type": "string" },
-              "bolum": { "type": "object", "additionalProperties": true },
+              "danisman_sicil": { "type": "string" },
+              "danisman": { "type": "string" },
+              "sicil_no": { "type": "string", "description": "danisman_sicil alanının uygulama uyumluluk alanı." },
+              "ad_soyad": { "type": "string", "description": "danisman alanının uygulama uyumluluk alanı." },
+              "ogrenci_sayisi": { "type": "integer" },
               "ogrenciler": {
                 "type": "array",
                 "items": { "$ref": "#/components/schemas/StudentSummary" }
@@ -566,16 +535,17 @@
       "StudentSummary": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
           "ogrenci_no": { "type": "string" },
           "ad_soyad": { "type": "string" },
           "sinif": { "type": "integer" },
-          "ogretim_turu": { "type": "string" },
-          "genel_akademik_not_ortalamasi": { "type": "number", "minimum": 0, "maximum": 4 },
-          "kan_grubu": { "type": "string" },
-          "cep_tel_no": { "type": "string" },
-          "eposta": { "type": "string" },
-          "durum": { "type": "string" }
+          "fakulte": { "type": "string" },
+          "bolum": { "type": "string" },
+          "gano": { "type": "number", "minimum": 0, "maximum": 4 },
+          "mezun_olabilir": { "type": "boolean" },
+          "ogrenim_durumu": { "type": "string" },
+          "uyruk": { "type": "string" },
+          "danisman_sicil": { "type": "string" },
+          "danisman": { "type": "string" }
         }
       },
       "StudentFormUpdate": {
@@ -584,12 +554,9 @@
         "properties": {
           "dogum_yeri": { "type": "string" },
           "dogum_tarihi": { "type": "string", "format": "date" },
-          "uyruk": { "type": "string" },
           "onceki_mezun_okul": { "type": "string" },
           "aile_ili": { "type": "string" },
           "kan_grubu": { "type": "string" },
-          "cep_tel_no": { "type": "string" },
-          "eposta": { "type": "string", "format": "email" },
           "ikamet_turu": { "type": "string" },
           "adres": { "type": "string" },
           "aile_adres_telefon": { "type": "string" },
@@ -638,13 +605,6 @@
           "calisma_gelir_miktari": { "type": "number" }
         }
       },
-      "ContactUpdate": {
-        "type": "object",
-        "properties": {
-          "telefon": { "type": "string", "description": "cep_tel_no alanına eşlenir." },
-          "eposta": { "type": "string", "format": "email" }
-        }
-      },
       "StudentResponse": {
         "type": "object",
         "properties": {
@@ -652,15 +612,19 @@
           "message": { "type": "string" },
           "data": {
             "type": "object",
-            "description": "Öğrenci kayıt ve form alanları, danisman ve akademik_bolum nesneleriyle birlikte.",
+            "description": "Üniversite Test API'sinden gelen öğrenci kayıt alanları ile öğrencinin doldurduğu form alanları.",
             "properties": {
-              "id": { "type": "integer" },
               "ogrenci_no": { "type": "string" },
               "ad_soyad": { "type": "string" },
-              "tc_kimlik": { "type": "string" },
-              "genel_akademik_not_ortalamasi": { "type": "number", "minimum": 0, "maximum": 4 },
-              "danisman": { "type": "object", "additionalProperties": true },
-              "akademik_bolum": { "type": "object", "additionalProperties": true }
+              "fakulte": { "type": "string" },
+              "bolum": { "type": "string" },
+              "sinif": { "type": "integer" },
+              "gano": { "type": "number", "minimum": 0, "maximum": 4 },
+              "mezun_olabilir": { "type": "boolean" },
+              "ogrenim_durumu": { "type": "string" },
+              "uyruk": { "type": "string" },
+              "danisman_sicil": { "type": "string" },
+              "danisman": { "type": "string" }
             },
             "additionalProperties": true
           }

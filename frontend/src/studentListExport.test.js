@@ -8,9 +8,12 @@ test('student export contains only supplied filtered rows and relevant criteria'
     {
       ogrenci_no: '213301001',
       ad_soyad: 'Ali Kaya',
+      fakulte: 'Teknoloji Fakültesi',
+      bolum: 'Bilgisayar Mühendisliği Bölümü',
       sinif: 3,
-      ogretim_turu: 'N.Ö.',
-      genel_akademik_not_ortalamasi: 3.65,
+      gano: 3.65,
+      ogrenim_durumu: 'Aktif',
+      mezun_olabilir: false,
       dogum_yeri: 'Ankara',
       dogum_tarihi: '2004-04-15',
       uyruk: 'T.C.',
@@ -35,12 +38,15 @@ test('student export contains only supplied filtered rows and relevant criteria'
   assert.deepEqual(rows[0], [
     'Öğrenci No',
     'Ad Soyad',
+    'Fakülte',
+    'Bölüm',
     'Sınıf',
-    'Öğretim Türü',
     'GANO',
+    'Öğrenim Durumu',
+    'Mezun Olabilir',
+    'Uyruk',
     'Doğum Yeri',
     'Doğum Tarihi',
-    'Uyruk',
     'Önceki Mezun Olduğu Okul',
     'Ailenin Yaşadığı İl',
     'Kan Grubu',
@@ -52,12 +58,15 @@ test('student export contains only supplied filtered rows and relevant criteria'
   assert.deepEqual(rows[1], [
     '213301001',
     'Ali Kaya',
+    'Teknoloji Fakültesi',
+    'Bilgisayar Mühendisliği Bölümü',
     3,
-    'N.Ö.',
     3.65,
+    'Aktif',
+    'Hayır',
+    'T.C.',
     'Ankara',
     '2004-04-15',
-    'T.C.',
     'Selçuk Anadolu Lisesi',
     'Ankara',
     'AB Rh+',
@@ -66,5 +75,5 @@ test('student export contains only supplied filtered rows and relevant criteria'
     'EVET',
     'HAYIR'
   ]);
-  assert.equal(rows[2][12], 'Belirtilmedi');
+  assert.equal(rows[2][15], 'Belirtilmedi');
 });

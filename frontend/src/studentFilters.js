@@ -28,7 +28,7 @@ export const ADVANCED_FILTER_FIELDS = [
     label: 'GANO',
     type: 'number',
     operators: numericOperators,
-    getValue: (student) => student.genel_akademik_not_ortalamasi
+    getValue: (student) => student.gano
   },
   {
     key: 'dogum_yeri',

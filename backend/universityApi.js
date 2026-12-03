@@ -1,4 +1,17 @@
-const DEFAULT_BASE_URL = 'http://localhost:4000/api/v1';
+const DEFAULT_BASE_URL = 'https://tf.selcuk.edu.tr/testapi';
+
+const advisorSicilByEmail = new Map([
+  ['ekaraca@selcuk.edu.tr', '7121'],
+  ['ytemiz@selcuk.edu.tr', '4549'],
+  ['eyalcin@selcuk.edu.tr', '10977'],
+  ['nunal@selcuk.edu.tr', '8846'],
+  ['earslan@selcuk.edu.tr', '4179'],
+  ['ygurbuz@selcuk.edu.tr', '7283'],
+  ['hdinc@selcuk.edu.tr', '5178'],
+  ['ocoskun@selcuk.edu.tr', '8608'],
+  ['btoprak@selcuk.edu.tr', '11729'],
+  ['uacar@selcuk.edu.tr', '4296']
+]);
 
 class UniversityApiError extends Error {
   constructor(message, statusCode = 502) {
@@ -42,38 +55,100 @@ class UniversityApiClient {
 
     if (!response.ok) {
       throw new UniversityApiError(
-        payload.error || 'Üniversite bilgi servisi isteği reddetti.',
+        payload.detail || payload.error || 'Üniversite bilgi servisi isteği reddetti.',
         response.status
       );
     }
-    if (payload.success !== true || payload.data === undefined) {
+
+    return payload;
+  }
+
+  async login(email, password) {
+    const normalizedEmail = email.trim().toLocaleLowerCase('en-US');
+    const verification = await this.request('/hesap/dogrula', {
+      method: 'POST',
+      body: { eposta: normalizedEmail, sifre: password }
+    });
+
+    if (
+      typeof verification.dogrulandi !== 'boolean' ||
+      typeof verification.eposta !== 'string'
+    ) {
       throw new UniversityApiError(
-        'Üniversite bilgi servisi beklenen yanıt biçimini döndürmedi.',
+        'Üniversite bilgi servisi hesap doğrulaması için beklenen yanıtı döndürmedi.',
+        502
+      );
+    }
+    if (!verification.dogrulandi) {
+      throw new UniversityApiError('E-posta veya şifre hatalı.', 401);
+    }
+    if (verification.eposta.toLocaleLowerCase('en-US') !== normalizedEmail) {
+      throw new UniversityApiError(
+        'Üniversite bilgi servisi doğrulanan hesapla eşleşmeyen bir yanıt döndürdü.',
         502
       );
     }
 
-    return payload.data;
+    const studentMatch = /^(\d+)@ogr\.selcuk\.edu\.tr$/.exec(normalizedEmail);
+    if (studentMatch) {
+      const student = await this.getStudentByNumber(studentMatch[1]);
+      if (student.ogrenci_no !== studentMatch[1]) {
+        throw new UniversityApiError(
+          'Üniversite bilgi servisi öğrenci numarasıyla eşleşmeyen bir kayıt döndürdü.',
+          502
+        );
+      }
+
+      return {
+        user_id: normalizedEmail,
+        username: normalizedEmail,
+        rol: 'OGRENCI',
+        ogrenci_no: student.ogrenci_no,
+        referans_id: student.ogrenci_no,
+        ad_soyad: student.ad_soyad,
+        profil: student
+      };
+    }
+
+    const sicil = advisorSicilByEmail.get(normalizedEmail);
+    if (!sicil) {
+      throw new UniversityApiError(
+        'Bu test API hesabı için danışman sicil bilgisi bulunamadı.',
+        403
+      );
+    }
+
+    const advisor = await this.getAdvisorWithStudents(sicil);
+    if (advisor.danisman_sicil !== sicil) {
+      throw new UniversityApiError(
+        'Üniversite bilgi servisi sicil numarasıyla eşleşmeyen bir danışman döndürdü.',
+        502
+      );
+    }
+
+    return {
+      user_id: normalizedEmail,
+      username: normalizedEmail,
+      rol: 'DANISMAN',
+      sicil_no: sicil,
+      ad_soyad: advisor.danisman,
+      profil: advisor
+    };
   }
 
-  async login(username, password) {
-    const data = await this.request('/auth/login', {
-      method: 'POST',
-      body: { username, password }
-    });
-    return data.user;
-  }
-
-  async getAdvisorWithStudents(advisorId) {
-    return this.request(`/advisors/${encodeURIComponent(advisorId)}/students`);
-  }
-
-  async getStudentById(studentId) {
-    return this.request(`/students/${encodeURIComponent(studentId)}`);
+  async getAdvisorWithStudents(advisorSicil) {
+    const advisor = await this.request(
+      `/danisman/${encodeURIComponent(advisorSicil)}/ogrenciler`
+    );
+    return {
+      ...advisor,
+      sicil_no: advisor.danisman_sicil,
+      ad_soyad: advisor.danisman
+    };
   }
 
   async getStudentByNumber(studentNumber) {
-    return this.request(`/students/by-number/${encodeURIComponent(studentNumber)}`);
+    return this.request(`/ogrenci/${encodeURIComponent(studentNumber)}`);
   }
 }
 

@@ -1,84 +1,65 @@
-# Selçuk Üniversitesi Teknoloji Fakültesi — Öğrenci Danışmanlık Otomasyonu (Tam Prototip)
+# Selçuk Üniversitesi Öğrenci Danışmanlık Otomasyonu
 
-Bu proje, Selçuk Üniversitesi Teknoloji Fakültesi Bilgisayar Mühendisliği Bölümü için geliştirilmiş, **API-First**, **Decoupled (Ayrık)**, **Rol Tabanlı (Danışman / Öğrenci)** ve **Mikroservis/Docker** mimarisine sahip tam prototip danışmanlık otomasyonudur.
+Danışman ve öğrenci portalları sağlayan prototip uygulama. Kimlik doğrulama ve akademik kayıtlar resmi Selçuk Üniversitesi Test API'sinden alınır; öğrenci bilgi formları ve danışman notları uygulamanın PostgreSQL veritabanında tutulur.
 
----
+## Mimari
 
-## 🏛 Mimarisi ve Teknoloji Yığını
+- **Frontend:** React, Vite ve Tailwind CSS
+- **Uygulama API'si:** Node.js ve Express; JWT oturumları, uygulama uç noktaları ve üniversite API adaptörü
+- **Üniversite veri kaynağı:** `https://tf.selcuk.edu.tr/testapi`
+- **Uygulama veritabanı:** PostgreSQL; öğrenci tarafından doldurulan form alanları ve danışman notları
+- **Yerel geliştirme:** Docker Compose
 
-- **Uygulama veritabanı:** PostgreSQL 15; öğrenci formları ve danışman notları saklanır.
-- **Uygulama API:** Node.js + Express.js REST API; frontend bu servisi çağırır, JWT yetkilendirmesini yönetir.
-- **Bilgi İşlem Mock API:** Ayrı Express servisi; geliştirme/demo sırasında kimlik doğrulama, öğrenci ve danışman verilerini sağlar. Mock fixture'ları `mock-university-api/data.json` içindedir, PostgreSQL'e yazılmaz.
-- **Frontend UI:** React 18 (Vite tabanlı) + Tailwind CSS + Context API Role Routing
-- **Tasarım Sistemi:** `.agents/skills/design/SKILL.md` (Selçuk Üniversitesi Kurumsal Kimlik Rehberi: `#003366` Selçuk Laciverti, `#0088CC` Vurgu, `#F8F9FA` Arka Plan, zebra tablolar, yumuşak gölgeler)
-- **Test ve TDD:** `.agents/skills/tdd/SKILL.md` kurallarına uygun public seam testleri (`backend/api.test.js`)
-- **Orkestrasyon:** Docker Compose; PostgreSQL, uygulama API'si, Bilgi İşlem Mock API'si ve frontend ayrı servislerdir.
+Veri akışı: `Frontend → Uygulama API → (Selçuk Test API + PostgreSQL)`. Compose yerel bir üniversite mock servisi başlatmaz. Servis adresi gerekirse `UNIVERSITY_API_BASE_URL` ile değiştirilebilir; varsayılan adres resmi Test API'dir. Üniversite API'sinde bulunmayan öğrenci formu bilgileri ve danışman notları yalnızca uygulamanın veritabanında saklanır.
 
-Veri akışı: `Frontend → Uygulama API → (Bilgi İşlem Mock API + PostgreSQL)`. Gerçek kurumsal API hazır olduğunda backend'deki provider/adapter gerçek sözleşmeye göre uyarlanır (gerekirse `UNIVERSITY_API_BASE_URL` değiştirilir); frontend'in uygulama API sözleşmesi değişmez. Formlar ve danışman notları uygulamanın kendi verisidir, kurumsal mock servisinden alınmaz. Eski PostgreSQL kurulumlarında başlangıç migrasyonu eski kurumsal tabloları kaldırır; uygulama veritabanında formlar ve danışman notları kalır. Duyuru tabloları ve kayıtları başlangıçta kaldırılır.
+## Özellikler
 
----
+### Danışman portalı
 
-## 👥 Roller ve Kullanıcı Senaryoları
+- Resmi Test API'sinden danışman sicil numarasına göre öğrenci listesini görüntüleme
+- Öğrencileri seçip Zimbra'da e-posta oluşturma; adresler öğrenci numarasından `ogrenci_no@ogr.selcuk.edu.tr` biçiminde oluşturulur.
+- GANO, akademik durum, aile ve öğrenci formu bilgilerine göre gelişmiş filtreleme
+- Filtrelenmiş öğrenci listesini Excel'e aktarma
+- Öğrenci formunu görüntüleme
+- Öğrenci bazında özel danışman notları ekleme, düzenleme, silme ve Excel/CSV olarak dışa aktarma
 
-1. **Akademik Danışman Portalı (`/danisman`):**
-   - Danışman profil kartı, fakülte ve bölüm bilgileri
-   - Danışmana bağlı öğrencilerin aranabilir, sayfalanabilir veri tablosu
-   - GANO, doğum yeri/tarihi, uyruk, okul, aile ili, kan grubu, özel durum ve burs alanlarında birleştirilebilir gelişmiş filtreler; sonuçları Excel'e aktarma
-   - Öğrenci detay çekmecesinden özel danışman notu ekleme, düzenleme, silme ve geçmiş notları inceleme
-   - Notları öğrenci bazında veya tüm öğrenciler için Excel (`.xlsx`) ya da CSV olarak dışa aktarma
+### Öğrenci portalı
 
-2. **Öğrenci Portalı (`/ogrenci`):**
-   - **Akademik Durum (Salt Okunur):** Sınıf, GNO (Rektörlük onaylı rozet), Öğrenim Durumu, Kayıt Tarihi
-   - Mock API'de bulunmayan doğum bilgileri, uyruk, önceki okul, aile ili ve engellilik belgesi bilgisini öğrenci formdan girebilir; danışman aynı formda görüntüler.
-   - **Sorumlu Danışman Kartı:** Danışmanın kurumsal e-posta ve iletişim bilgileri
-   - **İletişim Bilgilerini Güncelleme Formu:** Öğrenci telefon ve kurumsal e-postasını anında güncelleyebilir (`PUT /api/v1/students/me/contact`). Güncellenen bilgi danışmanın ekranına anlık yansır.
+- Üniversite Test API'sinden gelen akademik ve danışman bilgilerini görüntüleme
+- Doğum yeri/tarihi, önceki okul, aile ili ve diğer form bilgilerini düzenleyip kaydetme
+- Bilgi formunu PDF olarak dışa aktarma
 
----
+Üniversite API'sinde bulunmayan e-posta/telefon iletişim bilgileri gösterilmez veya güncellenmez. Zimbra alıcı adresleri öğrenci numarasından oluşturulur. API'den gelen GANO, uyruk ve diğer akademik kayıt bilgileri öğrenci tarafından değiştirilemez.
 
-## 🔑 Hazır Test Hesapları (Demo Accounts)
+## Test hesapları
 
-Giriş ekranında (`/login`) tek tıkla test edebileceğiniz veya manuel girebileceğiniz hazır hesaplar:
+Giriş ekranındaki hızlı giriş seçenekleri resmi Test API'si için yayımlanan test hesaplarından oluşturulmuştur. Test hesaplarının güncel listesi ve şifreleri [Test API test verileri sayfasında](https://tf.selcuk.edu.tr/testapi/test-verileri) bulunur. Öğrenci girişi öğrenci numarasıyla yapılır; personel girişi kurumsal e-posta adresini kullanır.
 
-| Rol | Kullanıcı Adı | Şifre | Açıklama |
-| :--- | :--- | :--- | :--- |
-| 👨‍🏫 **Akademik Danışman** | `ayilmaz@selcuk.edu.tr` | `selcuk123` | Dr. Öğr. Üyesi Ahmet Yılmaz |
-| 🎓 **Öğrenci 1** | `213301001` | `selcuk123` | Ali Kaya (3. Sınıf, GNO: 3.42) |
-| 🎓 **Öğrenci 2** | `213301002` | `selcuk123` | Ayşe Demir (2. Sınıf, GNO: 3.85) |
-| 🎓 **Öğrenci 3** | `213301003` | `selcuk123` | Mehmet Çelik (4. Sınıf, GNO: 2.91) |
-| 👨‍🏫 **Akademik Danışman** | `zeynep.arslan@selcuk.edu.tr` | `selcuk123` | Zeynep Arslan (Edebiyat Fakültesi, Türk Dili ve Edebiyatı) |
-| 🎓 **Öğrenci 4** | `223401001` | `selcuk123` | Deniz Yıldız |
-| 🎓 **Öğrenci 5** | `223401002` | `selcuk123` | Ece Aydın |
-| 🎓 **Öğrenci 6** | `223401003` | `selcuk123` | Mert Şahin |
+## Docker ile çalıştırma
 
----
-
-## 🚀 Hızlı Başlangıç (Docker ile Tek Komutla Çalıştırma)
-
-Projeyi ayağa kaldırmak için:
+Repo kökünde Compose değişkenlerini sağlayan `.env` dosyası gerekir. Ardından:
 
 ```bash
 docker compose up --build
 ```
 
-Servisler başarıyla başlatıldığında:
-- **Web Portalı (Frontend):** [http://localhost:5173](http://localhost:5173)
-- **REST API (Backend):** [http://localhost:3000](http://localhost:3000)
-- **Uygulama ve Bilgi İşlem Mock API Swagger seçicisi:** [http://localhost:3000/api-docs/](http://localhost:3000/api-docs/)
-- **Mock API'nin bağımsız Swagger arayüzü:** [http://localhost:4000/api-docs/](http://localhost:4000/api-docs/)
-- **Mock API sağlık kontrolü:** [http://localhost:4000/health](http://localhost:4000/health)
-- **Sağlık Kontrolü:** [http://localhost:3000/health](http://localhost:3000/health)
+Varsayılan adresler:
 
----
+- Frontend: <http://localhost:5173>
+- Uygulama API'si: <http://localhost:3000>
+- API dokümantasyonu: <http://localhost:3000/api-docs/>
+- Sağlık kontrolü: <http://localhost:3000/health>
+- Resmi Test API dokümantasyonu: <https://tf.selcuk.edu.tr/testapi/openapi.json>
 
-## 🔌 API Seam'leri (Uç Noktalar)
+## Uygulama API uç noktaları
 
-- `POST /api/v1/auth/login` -> Kullanıcı adı ve şifre doğrular, JWT döner
-- `GET /api/v1/auth/me` -> Aktif oturum sahibini döner
-- `GET /api/v1/advisors/me/students` -> Giriş yapan danışmanın öğrencilerini döner
-- `GET/POST /api/v1/advisors/me/students/:studentNo/notes` -> Danışmana bağlı öğrencinin notlarını listeler veya not ekler
-- `PATCH/DELETE /api/v1/advisors/me/students/:studentNo/notes/:noteId` -> Notu günceller veya siler
-- `GET /api/v1/students/me` -> Giriş yapan öğrencinin profil ve danışmanını döner
-- `PUT /api/v1/students/me/contact` -> Öğrencinin telefon/eposta bilgisini günceller (GNO kilitlidir)
-- `GET /api/v1/students/:ogrenci_no` -> Belirli bir öğrencinin detayını döner
+- `POST /api/v1/auth/login` — Üniversite hesabını doğrular ve uygulama JWT'si döndürür.
+- `GET /api/v1/auth/me` — Etkin oturumun kullanıcı bilgisini döndürür.
+- `GET /api/v1/advisors/me/students` — Danışmanın öğrencilerini ve kayıtlı form alanlarını döndürür.
+- `GET/POST /api/v1/advisors/me/students/:studentNo/notes` — Öğrenci notlarını listeler veya yeni not ekler.
+- `PATCH/DELETE /api/v1/advisors/me/students/:studentNo/notes/:noteId` — Notu günceller veya siler.
+- `GET /api/v1/students/me` — Giriş yapan öğrencinin akademik kaydını ve formunu döndürür.
+- `PUT /api/v1/students/me/form` — Öğrencinin düzenlenebilir form alanlarını kaydeder.
+- `GET /api/v1/students/:ogrenci_no` — Öğrenci kaydını ve form alanlarını döndürür.
 
-Uygulama API'si yalnızca uygulamanın uç noktalarını yayımlar. Mock servis uç noktaları kendi Swagger belgesinde (`localhost:4000/api-docs`) listelenir; uygulama Swagger'ındaki seçim listesinden iki belge arasında geçiş yapılabilir.
+Form ve not verileri için üniversite Test API'sinde yazma işlemi yapılmaz.
