@@ -176,3 +176,192 @@ export function filterStudentsByCriteria(students, criteria) {
     matchesCriterion(student, criterion, fieldsByKey.get(criterion.field))
   )));
 }
+
+export const EMPTY_ADVANCED_FILTERS = {
+  ganoMin: '',
+  ganoMax: '',
+  ogretimTuru: '',
+  mezunOlabilir: '',
+  uyruk: '',
+  oncekiOkul: '',
+  ikametTuru: '',
+  kanGrubu: '',
+  dogumYeri: '',
+  aileIli: '',
+  dogumTarihiMin: '',
+  dogumTarihiMax: '',
+  engelDurumu: '',
+  kronikHastalik: '',
+  sehitGazi: '',
+  yetistirmeYurdu: '',
+  anneBabaDurumu: '',
+  ailedeEngelli: '',
+  aileGelirMin: '',
+  aileGelirMax: '',
+  aileOturduguEv: '',
+  kardesMin: '',
+  kardesMax: '',
+  burs: '',
+  ogrenimKredisi: '',
+  calisiyor: ''
+};
+
+function getTotalSiblings(student) {
+  const sum =
+    (Number(student.kardes_okul_oncesi_ilkogretim) || 0) +
+    (Number(student.kardes_lise) || 0) +
+    (Number(student.kardes_uni_kent_ici) || 0) +
+    (Number(student.kardes_uni_kent_disi) || 0);
+  return sum > 0 ? sum : (Number(student.toplam_kardes_sayisi) || 0);
+}
+
+function parseOptionalNumber(value) {
+  if (value === '' || value === null || value === undefined) return null;
+  const parsed = Number(String(value).replace(',', '.'));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function filterStudentsByAdvancedForm(students, rawFilters) {
+  if (!rawFilters) return students;
+  const f = { ...EMPTY_ADVANCED_FILTERS, ...rawFilters };
+
+  const ganoMin = parseOptionalNumber(f.ganoMin);
+  const ganoMax = parseOptionalNumber(f.ganoMax);
+  const aileGelirMin = parseOptionalNumber(f.aileGelirMin);
+  const aileGelirMax = parseOptionalNumber(f.aileGelirMax);
+  const kardesMin = parseOptionalNumber(f.kardesMin);
+  const kardesMax = parseOptionalNumber(f.kardesMax);
+
+  return students.filter((student) => {
+    if (ganoMin !== null || ganoMax !== null) {
+      const gano = student.gano === null || student.gano === undefined || student.gano === '' ? null : Number(student.gano);
+      if (gano === null || !Number.isFinite(gano)) return false;
+      if (ganoMin !== null && gano < ganoMin) return false;
+      if (ganoMax !== null && gano > ganoMax) return false;
+    }
+
+    if (f.ogretimTuru && student.ogretim_turu !== f.ogretimTuru) return false;
+
+    if (f.mezunOlabilir === 'EVET' && !student.mezun_olabilir) return false;
+    if (f.mezunOlabilir === 'HAYIR' && Boolean(student.mezun_olabilir)) return false;
+
+    if (f.uyruk.trim()) {
+      if (!student.uyruk || !normalizedText(student.uyruk).includes(normalizedText(f.uyruk))) return false;
+    }
+
+    if (f.oncekiOkul.trim()) {
+      if (!student.onceki_mezun_okul || !normalizedText(student.onceki_mezun_okul).includes(normalizedText(f.oncekiOkul))) return false;
+    }
+
+    if (f.ikametTuru && student.ikamet_turu !== f.ikametTuru) return false;
+    if (f.kanGrubu && student.kan_grubu !== f.kanGrubu) return false;
+
+    if (f.dogumYeri.trim()) {
+      if (!student.dogum_yeri || !normalizedText(student.dogum_yeri).includes(normalizedText(f.dogumYeri))) return false;
+    }
+
+    if (f.aileIli.trim()) {
+      if (!student.aile_ili || !normalizedText(student.aile_ili).includes(normalizedText(f.aileIli))) return false;
+    }
+
+    if (f.dogumTarihiMin || f.dogumTarihiMax) {
+      const dob = student.dogum_tarihi ? String(student.dogum_tarihi) : '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) return false;
+      if (f.dogumTarihiMin && dob < f.dogumTarihiMin) return false;
+      if (f.dogumTarihiMax && dob > f.dogumTarihiMax) return false;
+    }
+
+    if (f.engelDurumu && (student.engel_durumu || 'YOK') !== f.engelDurumu) return false;
+    if (f.kronikHastalik && (student.kronik_hastalik_durumu || 'YOK') !== f.kronikHastalik) return false;
+    if (f.sehitGazi && (student.sehit_gazi_cocugu || 'HAYIR') !== f.sehitGazi) return false;
+    if (f.yetistirmeYurdu && (student.yetistirme_yurdu || 'HAYIR') !== f.yetistirmeYurdu) return false;
+
+    if (f.anneBabaDurumu && (student.anne_baba_birlikte_mi || 'BİRLİKTE') !== f.anneBabaDurumu) return false;
+
+    if (f.ailedeEngelli === 'VAR') {
+      if (!student.ailede_engelli_birey || student.ailede_engelli_birey === 'YOK') return false;
+    } else if (f.ailedeEngelli === 'YOK') {
+      if (student.ailede_engelli_birey && student.ailede_engelli_birey !== 'YOK') return false;
+    }
+
+    if (aileGelirMin !== null || aileGelirMax !== null) {
+      const income = Number(student.aile_aylik_gelir);
+      if (!Number.isFinite(income)) return false;
+      if (aileGelirMin !== null && income < aileGelirMin) return false;
+      if (aileGelirMax !== null && income > aileGelirMax) return false;
+    }
+
+    if (f.aileOturduguEv && student.aile_oturdugu_ev !== f.aileOturduguEv) return false;
+
+    if (kardesMin !== null || kardesMax !== null) {
+      const totalSiblings = getTotalSiblings(student);
+      if (kardesMin !== null && totalSiblings < kardesMin) return false;
+      if (kardesMax !== null && totalSiblings > kardesMax) return false;
+    }
+
+    if (f.burs && (student.burs_aliyor_mu || 'HAYIR') !== f.burs) return false;
+    if (f.ogrenimKredisi && (student.ogrenim_kredisi_aliyor_mu || 'HAYIR') !== f.ogrenimKredisi) return false;
+    if (f.calisiyor && (student.calisiyor_musunuz || 'HAYIR') !== f.calisiyor) return false;
+
+    return true;
+  });
+}
+
+export function getActiveFilterChips(filters) {
+  if (!filters) return [];
+  const chips = [];
+  const add = (keys, label) => chips.push({ keys: Array.isArray(keys) ? keys : [keys], label });
+
+  if (filters.ganoMin !== '' || filters.ganoMax !== '') {
+    const text = filters.ganoMin !== '' && filters.ganoMax !== ''
+      ? `GANO: ${filters.ganoMin} – ${filters.ganoMax}`
+      : filters.ganoMin !== ''
+        ? `GANO ≥ ${filters.ganoMin}`
+        : `GANO ≤ ${filters.ganoMax}`;
+    add(['ganoMin', 'ganoMax'], text);
+  }
+  if (filters.ogretimTuru) add('ogretimTuru', `Öğretim: ${filters.ogretimTuru}`);
+  if (filters.mezunOlabilir) add('mezunOlabilir', filters.mezunOlabilir === 'EVET' ? 'Mezuniyete uygun' : 'Mezuniyet: Devam');
+  if (filters.uyruk?.trim()) add('uyruk', `Uyruk: ${filters.uyruk.trim()}`);
+  if (filters.oncekiOkul?.trim()) add('oncekiOkul', `Okul: ${filters.oncekiOkul.trim()}`);
+  if (filters.ikametTuru) add('ikametTuru', `İkamet: ${filters.ikametTuru}`);
+  if (filters.kanGrubu) add('kanGrubu', `Kan: ${filters.kanGrubu}`);
+  if (filters.dogumYeri?.trim()) add('dogumYeri', `Doğum yeri: ${filters.dogumYeri.trim()}`);
+  if (filters.aileIli?.trim()) add('aileIli', `Aile ili: ${filters.aileIli.trim()}`);
+  if (filters.dogumTarihiMin || filters.dogumTarihiMax) {
+    const text = filters.dogumTarihiMin && filters.dogumTarihiMax
+      ? `Doğum: ${filters.dogumTarihiMin} – ${filters.dogumTarihiMax}`
+      : filters.dogumTarihiMin
+        ? `Doğum ≥ ${filters.dogumTarihiMin}`
+        : `Doğum ≤ ${filters.dogumTarihiMax}`;
+    add(['dogumTarihiMin', 'dogumTarihiMax'], text);
+  }
+  if (filters.engelDurumu) add('engelDurumu', `Engel: ${filters.engelDurumu === 'VAR' ? 'Var' : 'Yok'}`);
+  if (filters.kronikHastalik) add('kronikHastalik', `Kronik hastalık: ${filters.kronikHastalik === 'VAR' ? 'Var' : 'Yok'}`);
+  if (filters.sehitGazi) add('sehitGazi', `Şehit/Gazi: ${filters.sehitGazi === 'EVET' ? 'Evet' : 'Hayır'}`);
+  if (filters.yetistirmeYurdu) add('yetistirmeYurdu', `Yetiştirme yurdu: ${filters.yetistirmeYurdu === 'EVET' ? 'Evet' : 'Hayır'}`);
+  if (filters.anneBabaDurumu) add('anneBabaDurumu', `Anne-Baba: ${filters.anneBabaDurumu}`);
+  if (filters.ailedeEngelli) add('ailedeEngelli', `Ailede engelli: ${filters.ailedeEngelli === 'VAR' ? 'Var' : 'Yok'}`);
+  if (filters.aileGelirMin !== '' || filters.aileGelirMax !== '') {
+    const text = filters.aileGelirMin !== '' && filters.aileGelirMax !== ''
+      ? `Aile geliri: ${filters.aileGelirMin} – ${filters.aileGelirMax} TL`
+      : filters.aileGelirMin !== ''
+        ? `Aile geliri ≥ ${filters.aileGelirMin} TL`
+        : `Aile geliri ≤ ${filters.aileGelirMax} TL`;
+    add(['aileGelirMin', 'aileGelirMax'], text);
+  }
+  if (filters.aileOturduguEv) add('aileOturduguEv', `Ev: ${filters.aileOturduguEv}`);
+  if (filters.kardesMin !== '' || filters.kardesMax !== '') {
+    const text = filters.kardesMin !== '' && filters.kardesMax !== ''
+      ? `Kardeş: ${filters.kardesMin} – ${filters.kardesMax}`
+      : filters.kardesMin !== ''
+        ? `Kardeş ≥ ${filters.kardesMin}`
+        : `Kardeş ≤ ${filters.kardesMax}`;
+    add(['kardesMin', 'kardesMax'], text);
+  }
+  if (filters.burs) add('burs', `Burs: ${filters.burs === 'EVET' ? 'Alıyor' : 'Almıyor'}`);
+  if (filters.ogrenimKredisi) add('ogrenimKredisi', `Kredi: ${filters.ogrenimKredisi === 'EVET' ? 'Alıyor' : 'Almıyor'}`);
+  if (filters.calisiyor) add('calisiyor', `Çalışma: ${filters.calisiyor === 'EVET' ? 'Çalışıyor' : 'Çalışmıyor'}`);
+
+  return chips;
+}

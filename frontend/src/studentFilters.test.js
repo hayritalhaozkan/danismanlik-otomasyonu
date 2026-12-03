@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterStudentsByCriteria } from './studentFilters.js';
+import {
+  EMPTY_ADVANCED_FILTERS,
+  filterStudentsByAdvancedForm,
+  filterStudentsByCriteria,
+  getActiveFilterChips
+} from './studentFilters.js';
 
 const students = [
   {
@@ -65,4 +70,63 @@ test('blank and invalid criteria do not hide students', () => {
   ]);
 
   assert.deepEqual(result, students);
+});
+
+test('structured advanced filter handles ranges, choices, and Turkish text together', () => {
+  const richStudents = [
+    {
+      ogrenci_no: '101',
+      gano: 3.6,
+      ogretim_turu: 'N.Ö.',
+      mezun_olabilir: true,
+      ikamet_turu: 'KYK Yurdu',
+      aile_ili: 'Konya',
+      aile_aylik_gelir: 28000,
+      burs_aliyor_mu: 'HAYIR',
+      calisiyor_musunuz: 'EVET',
+      kardes_lise: 1,
+      kardes_uni_kent_ici: 2
+    },
+    {
+      ogrenci_no: '102',
+      gano: 2.1,
+      ogretim_turu: 'İ.Ö.',
+      mezun_olabilir: false,
+      ikamet_turu: 'Ev',
+      aile_ili: 'Ankara',
+      aile_aylik_gelir: 75000,
+      burs_aliyor_mu: 'EVET',
+      calisiyor_musunuz: 'HAYIR',
+      kardes_lise: 0
+    }
+  ];
+
+  const result = filterStudentsByAdvancedForm(richStudents, {
+    ...EMPTY_ADVANCED_FILTERS,
+    ganoMin: '3,0',
+    ganoMax: '4.0',
+    ikametTuru: 'KYK Yurdu',
+    aileGelirMax: '35000',
+    burs: 'HAYIR',
+    calisiyor: 'EVET',
+    kardesMin: '2'
+  });
+
+  assert.deepEqual(result.map((s) => s.ogrenci_no), ['101']);
+});
+
+test('getActiveFilterChips produces readable removable labels', () => {
+  const chips = getActiveFilterChips({
+    ...EMPTY_ADVANCED_FILTERS,
+    ganoMin: '3.00',
+    ikametTuru: 'KYK Yurdu',
+    burs: 'HAYIR'
+  });
+
+  assert.equal(chips.length, 3);
+  assert.deepEqual(chips.map((c) => c.label), [
+    'GANO ≥ 3.00',
+    'İkamet: KYK Yurdu',
+    'Burs: Almıyor'
+  ]);
 });
