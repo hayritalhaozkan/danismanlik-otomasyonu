@@ -6,6 +6,7 @@ const swaggerUi = require('swagger-ui-express');
 const { Pool } = require('pg');
 const openapiSpec = require('./openapi.json');
 const { UniversityApiClient } = require('./universityApi');
+const { seedMissingStudentForms } = require('./seedDemoForms');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -26,6 +27,7 @@ const studentFormFields = [
   'aile_aylik_gelir', 'aile_oturdugu_ev', 'aile_mulkleri',
   'kardes_okul_oncesi_ilkogretim', 'kardes_lise', 'kardes_uni_kent_ici',
   'kardes_uni_kent_disi', 'toplam_kardes_sayisi', 'burs_aliyor_mu', 'burs_miktari',
+  'burslar',
   'ogrenim_kredisi_aliyor_mu', 'ogrenim_kredisi_miktari', 'calisiyor_musunuz',
   'calisma_gelir_miktari'
 ];
@@ -114,6 +116,13 @@ async function ensureDatabaseTables() {
       ALTER COLUMN yazan_danisman_sicil_no TYPE VARCHAR(10);
     ALTER TABLE ogrenci_notlari
       ALTER COLUMN guncelleyen_danisman_sicil_no TYPE VARCHAR(10);
+
+    CREATE TABLE IF NOT EXISTS burs_kriterleri (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      kriterler JSONB NOT NULL DEFAULT '{}'::jsonb,
+      guncelleyen_ad_soyad VARCHAR(150),
+      guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   const legacyTablesResult = await pool.query(`
@@ -177,9 +186,18 @@ async function ensureDatabaseTables() {
   console.log('[DB]: Uygulama formları ve danışman notları hazır.');
 }
 
-ensureDatabaseTables().catch((error) => {
-  console.error('[DB Şema Hazırlama Hatası]:', error.message);
-});
+ensureDatabaseTables()
+  .then(() => {
+    if (require.main === module && process.env.DISABLE_DEMO_SEED !== 'true') {
+      return seedMissingStudentForms(pool, universityApi).catch((seedErr) => {
+        console.error('[DB Seed Hatası]:', seedErr.message);
+      });
+    }
+    return undefined;
+  })
+  .catch((error) => {
+    console.error('[DB Şema Hazırlama Hatası]:', error.message);
+  });
 
 // ==============================================================================
 // MIDDLEWARE'LER
@@ -362,6 +380,8 @@ app.post('/api/v1/auth/login', async (req, res, next) => {
       user_id: user.user_id,
       username: user.username,
       rol: user.rol,
+      is_admin: Boolean(user.is_admin || user.rol === 'ADMIN'),
+      is_advisor: Boolean(user.is_advisor || user.rol === 'DANISMAN'),
       ogrenci_no: user.ogrenci_no,
       referans_id: user.referans_id,
       sicil_no: user.sicil_no,
@@ -414,6 +434,85 @@ app.get('/api/v1/advisors/me/students', authenticateToken, async (req, res, next
     return res.status(200).json({ success: true, data: advisor });
   } catch (error) {
     next(error);
+  }
+});
+
+app.get('/api/v1/advisors/me/notes', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'DANISMAN') {
+    return res.status(403).json({
+      success: false,
+      error: 'Danışman notlarına yalnızca Akademik Danışmanlar erişebilir.'
+    });
+  }
+
+  try {
+    const advisorKey = req.user.sicil_no || req.user.referans_id;
+    const advisor = await universityApi.getAdvisorWithStudents(advisorKey);
+    const studentNos = (advisor.ogrenciler || []).map((s) => s.ogrenci_no);
+    if (studentNos.length === 0) {
+      return res.status(200).json({ success: true, data: [] });
+    }
+    const notesResult = await pool.query(
+      `SELECT id, ogrenci_no, not_turu, icerik,
+              yazan_danisman_sicil_no, yazan_danisman_ad_soyad,
+              guncelleyen_danisman_sicil_no, guncelleyen_danisman_ad_soyad,
+              olusturulma_tarihi, guncellenme_tarihi
+       FROM ogrenci_notlari
+       WHERE ogrenci_no = ANY($1::varchar[])
+       ORDER BY olusturulma_tarihi DESC, id DESC`,
+      [studentNos]
+    );
+    return res.status(200).json({ success: true, data: notesResult.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post('/api/v1/advisors/me/notes/bulk', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'DANISMAN') {
+    return res.status(403).json({
+      success: false,
+      error: 'Danışman notlarına yalnızca Akademik Danışmanlar erişebilir.'
+    });
+  }
+
+  try {
+    const { noteType, content } = parseStudentNoteInput(req.body);
+    const rawStudentNos = Array.isArray(req.body?.ogrenci_nolar) ? req.body.ogrenci_nolar : [];
+    const requestedNos = [...new Set(rawStudentNos.map((no) => String(no || '').trim()).filter(Boolean))];
+    if (requestedNos.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'En az bir öğrenci seçilmelidir.'
+      });
+    }
+
+    const advisorKey = req.user.sicil_no || req.user.referans_id;
+    const advisor = await universityApi.getAdvisorWithStudents(advisorKey);
+    const ownedNos = new Set((advisor.ogrenciler || []).map((s) => s.ogrenci_no));
+    const unauthorized = requestedNos.filter((no) => !ownedNos.has(no));
+    if (unauthorized.length > 0) {
+      return res.status(403).json({
+        success: false,
+        error: 'Seçilen öğrencilerden bazıları danışmanınıza bağlı değil.'
+      });
+    }
+
+    const insertResult = await pool.query(
+      `INSERT INTO ogrenci_notlari (
+         ogrenci_no, not_turu, icerik,
+         yazan_danisman_sicil_no, yazan_danisman_ad_soyad
+       )
+       SELECT unnest($1::varchar[]), $2, $3, $4, $5
+       RETURNING id, ogrenci_no, not_turu, icerik,
+                 yazan_danisman_sicil_no, yazan_danisman_ad_soyad,
+                 guncelleyen_danisman_sicil_no, guncelleyen_danisman_ad_soyad,
+                 olusturulma_tarihi, guncellenme_tarihi`,
+      [requestedNos, noteType, content, advisor.sicil_no, advisor.ad_soyad]
+    );
+    return res.status(201).json({ success: true, data: insertResult.rows });
+  } catch (error) {
+    return next(error);
   }
 });
 
@@ -545,6 +644,109 @@ app.delete('/api/v1/advisors/me/students/:studentNo/notes/:noteId', authenticate
 });
 
 // ==============================================================================
+// 3B. BURS KRİTERLERİ & ADMİN ROTLARI
+// ==============================================================================
+function isAdminUser(user) {
+  return Boolean(user && (user.is_admin || user.rol === 'ADMIN'));
+}
+
+app.get('/api/v1/scholarship-criteria', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'DANISMAN' && !isAdminUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Bu uç noktaya yalnızca danışmanlar ve yöneticiler erişebilir.'
+    });
+  }
+  try {
+    const result = await pool.query(
+      'SELECT kriterler, guncelleyen_ad_soyad, guncellenme_tarihi FROM burs_kriterleri WHERE id = 1'
+    );
+    const row = result.rows[0];
+    return res.status(200).json({
+      success: true,
+      data: row ? row.kriterler : null,
+      meta: row
+        ? { guncelleyen_ad_soyad: row.guncelleyen_ad_soyad, guncellenme_tarihi: row.guncellenme_tarihi }
+        : null
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put('/api/v1/admin/scholarship-criteria', authenticateToken, async (req, res, next) => {
+  if (!isAdminUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Burs değerlendirme kriterlerini yalnızca yöneticiler (Admin) güncelleyebilir.'
+    });
+  }
+  const kriterler = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+    ? req.body
+    : null;
+  if (!kriterler) {
+    return res.status(400).json({
+      success: false,
+      error: 'Geçerli bir burs kriterleri nesnesi gönderilmelidir.'
+    });
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO burs_kriterleri (id, kriterler, guncelleyen_ad_soyad, guncellenme_tarihi)
+       VALUES (1, $1::jsonb, $2, CURRENT_TIMESTAMP)
+       ON CONFLICT (id) DO UPDATE SET
+         kriterler = EXCLUDED.kriterler,
+         guncelleyen_ad_soyad = EXCLUDED.guncelleyen_ad_soyad,
+         guncellenme_tarihi = CURRENT_TIMESTAMP
+       RETURNING kriterler, guncelleyen_ad_soyad, guncellenme_tarihi`,
+      [JSON.stringify(kriterler), req.user.ad_soyad || req.user.username]
+    );
+    return res.status(200).json({
+      success: true,
+      message: 'Burs değerlendirme kriterleri güncellendi.',
+      data: result.rows[0].kriterler,
+      meta: {
+        guncelleyen_ad_soyad: result.rows[0].guncelleyen_ad_soyad,
+        guncellenme_tarihi: result.rows[0].guncellenme_tarihi
+      }
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get('/api/v1/admin/advisors', authenticateToken, async (req, res, next) => {
+  if (!isAdminUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Bu uç noktaya yalnızca yöneticiler (Admin) erişebilir.'
+    });
+  }
+  try {
+    const advisors = await universityApi.getAllAdvisorsWithStudents();
+    const allStudentNos = advisors.flatMap((adv) => (adv.ogrenciler || []).map((s) => s.ogrenci_no));
+    let formsByNo = new Map();
+    if (allStudentNos.length > 0) {
+      const formsResult = await pool.query(
+        'SELECT ogrenci_no, form_data FROM ogrenci_formlari WHERE ogrenci_no = ANY($1::varchar[])',
+        [allStudentNos]
+      );
+      formsByNo = new Map(formsResult.rows.map((row) => [row.ogrenci_no, row.form_data || {}]));
+    }
+    const mergedAdvisors = advisors.map((adv) => ({
+      ...adv,
+      ogrenciler: (adv.ogrenciler || []).map((student) => ({
+        ...student,
+        ...editableFormData(formsByNo.get(student.ogrenci_no) || {})
+      }))
+    }));
+    return res.status(200).json({ success: true, data: mergedAdvisors });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// ==============================================================================
 // 4. ÖĞRENCİ BİLGİ FORMU (TF-ÖİŞL-13) ROTLARI
 // ==============================================================================
 
@@ -594,7 +796,24 @@ app.put('/api/v1/students/me/form', authenticateToken, async (req, res, next) =>
     if (!Object.hasOwn(formInput, field) || formInput[field] === null) continue;
 
     const value = formInput[field];
-    if (numericStudentFormFields.has(field) || integerStudentFormFields.has(field)) {
+    if (field === 'burslar') {
+      if (!Array.isArray(value)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Form alanı geçersiz: burslar.'
+        });
+      }
+      const cleanedScholarships = value
+        .filter((item) => item && typeof item === 'object')
+        .map((item) => ({
+          kurum: typeof item.kurum === 'string' ? item.kurum.trim().slice(0, 120) : '',
+          miktar: Number.isFinite(Number(item.miktar)) && Number(item.miktar) >= 0
+            ? Number(item.miktar)
+            : 0
+        }))
+        .filter((item) => item.kurum !== '' || item.miktar > 0);
+      formData.burslar = cleanedScholarships;
+    } else if (numericStudentFormFields.has(field) || integerStudentFormFields.has(field)) {
       if (value === '') continue;
       if (typeof value !== 'number' && typeof value !== 'string') {
         return res.status(400).json({

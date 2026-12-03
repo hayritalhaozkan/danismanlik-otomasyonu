@@ -13,6 +13,15 @@ const advisorSicilByEmail = new Map([
   ['uacar@selcuk.edu.tr', '4296']
 ]);
 
+const DEFAULT_ADMIN_EMAILS = ['ekaraca@selcuk.edu.tr', 'admin@selcuk.edu.tr'];
+
+function getAdminEmails() {
+  const configured = process.env.ADMIN_EMAILS
+    ? process.env.ADMIN_EMAILS.split(',').map((e) => e.trim().toLocaleLowerCase('en-US')).filter(Boolean)
+    : DEFAULT_ADMIN_EMAILS;
+  return new Set(configured);
+}
+
 class UniversityApiError extends Error {
   constructor(message, statusCode = 502) {
     super(message);
@@ -65,6 +74,24 @@ class UniversityApiClient {
 
   async login(email, password) {
     const normalizedEmail = email.trim().toLocaleLowerCase('en-US');
+    const adminEmails = getAdminEmails();
+
+    if (normalizedEmail === 'admin@selcuk.edu.tr') {
+      const adminPassword = process.env.ADMIN_PASSWORD || 'Admin2026!';
+      if (password !== adminPassword) {
+        throw new UniversityApiError('E-posta veya şifre hatalı.', 401);
+      }
+      return {
+        user_id: normalizedEmail,
+        username: normalizedEmail,
+        rol: 'ADMIN',
+        is_admin: true,
+        is_advisor: false,
+        ad_soyad: 'Sistem Yöneticisi',
+        profil: { eposta: normalizedEmail, unvan: 'Admin' }
+      };
+    }
+
     const verification = await this.request('/hesap/dogrula', {
       method: 'POST',
       body: { eposta: normalizedEmail, sifre: password }
@@ -130,10 +157,25 @@ class UniversityApiClient {
       user_id: normalizedEmail,
       username: normalizedEmail,
       rol: 'DANISMAN',
+      is_admin: adminEmails.has(normalizedEmail),
+      is_advisor: true,
       sicil_no: sicil,
       ad_soyad: advisor.danisman,
       profil: advisor
     };
+  }
+
+  async getAllAdvisorsWithStudents() {
+    const entries = [...advisorSicilByEmail.entries()];
+    const results = await Promise.allSettled(
+      entries.map(async ([email, sicil]) => {
+        const advisor = await this.getAdvisorWithStudents(sicil);
+        return { ...advisor, eposta: email };
+      })
+    );
+    return results
+      .filter((item) => item.status === 'fulfilled')
+      .map((item) => item.value);
   }
 
   async getAdvisorWithStudents(advisorSicil) {

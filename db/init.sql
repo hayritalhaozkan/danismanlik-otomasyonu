@@ -20,3 +20,10 @@ CREATE TABLE IF NOT EXISTS ogrenci_notlari (
 
 CREATE INDEX IF NOT EXISTS idx_ogrenci_notlari_ogrenci
     ON ogrenci_notlari(ogrenci_no, olusturulma_tarihi DESC);
+
+CREATE TABLE IF NOT EXISTS burs_kriterleri (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    kriterler JSONB NOT NULL DEFAULT '{}'::jsonb,
+    guncelleyen_ad_soyad VARCHAR(150),
+    guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

@@ -1,0 +1,736 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  DEFAULT_SCHOLARSHIP_CRITERIA,
+  calculateScholarshipScore,
+  mergeScholarshipCriteria
+} from './scholarshipScoring.js';
+
+export function ScholarshipCriteriaPanel({
+  criteria,
+  editable = false,
+  saving = false,
+  saveMessage = '',
+  errorMessage = '',
+  meta = null,
+  onSave,
+  onReset,
+  onClose
+}) {
+  const [draft, setDraft] = useState(() => mergeScholarshipCriteria(criteria));
+
+  useEffect(() => {
+    setDraft(mergeScholarshipCriteria(criteria));
+  }, [criteria]);
+
+  const updateRoot = (key, value) => {
+    setDraft((prev) => ({ ...prev, [key]: value === '' ? '' : Number(value) }));
+  };
+
+  const updateSection = (section, key, value) => {
+    setDraft((prev) => ({
+      ...prev,
+      [section]: {
+        ...prev[section],
+        [key]: value === '' ? '' : Number(value)
+      }
+    }));
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSave?.(mergeScholarshipCriteria(draft));
+  };
+
+  const renderNumberField = (label, value, onChange, suffix = 'Puan') => (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs">
+      <span className="font-medium text-slate-700">{label}</span>
+      {editable ? (
+        <div className="flex items-center gap-1.5">
+          <input
+            type="number"
+            min="0"
+            value={value === '' ? '' : value}
+            onChange={(e) => onChange(e.target.value)}
+            className="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-right text-xs font-bold text-[#003366] outline-none focus:border-[#003366]"
+          />
+          <span className="text-[11px] text-slate-500">{suffix}</span>
+        </div>
+      ) : (
+        <strong className="whitespace-nowrap text-xs font-bold text-[#003366]">
+          {value} {suffix}
+        </strong>
+      )}
+    </div>
+  );
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <div>
+          <h2 className="text-base font-bold text-[#003366] sm:text-lg">
+            Burs Değerlendirme Kriterleri ve Puanlama Sistemi
+          </h2>
+          <p className="text-xs text-slate-600">
+            {editable
+              ? 'Tüm ağırlıkları, asgari ücret bazını ve öncelikli grup ek puanını düzenleyebilirsiniz. Kaydedildiğinde tüm öğrenci puanları anında güncellenir.'
+              : 'Güncel burs puanlama kriterleri ve ağırlıkları (salt okunur).'}
+          </p>
+          {meta?.guncelleyen_ad_soyad && (
+            <p className="mt-1 text-[11px] text-slate-500">
+              Son güncelleme: {meta.guncelleyen_ad_soyad} · {new Date(meta.guncellenme_tarihi).toLocaleString('tr-TR')}
+            </p>
+          )}
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
+          >
+            ← Panele Dön
+          </button>
+        )}
+      </div>
+
+      {saveMessage && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+          {saveMessage}
+        </div>
+      )}
+      {errorMessage && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+          {errorMessage}
+        </div>
+      )}
+
+      {/* Temel Parametre: Net Asgari Ücret & Öncelikli Grup */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+          <h3 className="text-xs font-bold uppercase tracking-wide text-[#003366]">Temel Gelir Referansı</h3>
+          {renderNumberField(
+            'Net Asgari Ücret (Kişi başı gelir oranı için)',
+            draft.net_asgari_ucret,
+            (v) => updateRoot('net_asgari_ucret', v),
+            'TL'
+          )}
+        </div>
+
+        <div className="rounded-xl border border-[#F2C94C] bg-[#FFFDF5] p-3.5 space-y-2">
+          <h3 className="text-xs font-bold uppercase tracking-wide text-[#6B5300]">
+            Öncelikli Gruplar (Şehit/Gazi, Yetiştirme Yurdu, %40+ Engelli)
+          </h3>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {renderNumberField(
+              'Öncelikli Grup Ek Puanı',
+              draft.oncelikli_grup.ek_puan,
+              (v) => updateSection('oncelikli_grup', 'ek_puan', v),
+              'Puan'
+            )}
+            {renderNumberField(
+              'Engel Oranı Eşiği',
+              draft.oncelikli_grup.engel_orani_esik,
+              (v) => updateSection('oncelikli_grup', 'engel_orani_esik', v),
+              '%'
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 6 Değerlendirme Kategorisi */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+            <h3 className="text-xs font-bold text-[#003366]">A. Ekonomik Durum (Kişi Başı Gelir / Asgari Ücret)</h3>
+            <span className="text-[11px] font-semibold text-slate-500">Maks. {draft.ekonomik.maks_puan} Puan</span>
+          </div>
+          {renderNumberField('Kategori Tavan Puanı', draft.ekonomik.maks_puan, (v) => updateSection('ekonomik', 'maks_puan', v))}
+          {renderNumberField('Asgari ücretin %25’inden az', draft.ekonomik.esik_25, (v) => updateSection('ekonomik', 'esik_25', v))}
+          {renderNumberField('Asgari ücretin %25 – %40’ı arası', draft.ekonomik.esik_40, (v) => updateSection('ekonomik', 'esik_40', v))}
+          {renderNumberField('Asgari ücretin %41 – %60’ı arası', draft.ekonomik.esik_60, (v) => updateSection('ekonomik', 'esik_60', v))}
+          {renderNumberField('Asgari ücretin %61 – %80’i arası', draft.ekonomik.esik_80, (v) => updateSection('ekonomik', 'esik_80', v))}
+          {renderNumberField('Asgari ücretin %80’inden fazla', draft.ekonomik.ustu, (v) => updateSection('ekonomik', 'ustu', v))}
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+            <h3 className="text-xs font-bold text-[#003366]">B. Aile ve Sosyal Durum</h3>
+            <span className="text-[11px] font-semibold text-slate-500">Maks. {draft.aile.maks_puan} Puan</span>
+          </div>
+          {renderNumberField('Kategori Tavan Puanı', draft.aile.maks_puan, (v) => updateSection('aile', 'maks_puan', v))}
+          {renderNumberField('Anne ve baba vefat / Yetiştirme yurdu', draft.aile.ikisi_vefat_veya_yurt, (v) => updateSection('aile', 'ikisi_vefat_veya_yurt', v))}
+          {renderNumberField('Anne veya babadan biri vefat', draft.aile.biri_vefat, (v) => updateSection('aile', 'biri_vefat', v))}
+          {renderNumberField('Anne-baba boşanmış / ayrı', draft.aile.bosanmis_ayri, (v) => updateSection('aile', 'bosanmis_ayri', v))}
+          {renderNumberField('Ailede engelli birey bulunması', draft.aile.ailede_engelli, (v) => updateSection('aile', 'ailede_engelli', v))}
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+            <h3 className="text-xs font-bold text-[#003366]">C. Barınma ve İkamet Durumu</h3>
+            <span className="text-[11px] font-semibold text-slate-500">Maks. {draft.barinma.maks_puan} Puan</span>
+          </div>
+          {renderNumberField('Kategori Tavan Puanı', draft.barinma.maks_puan, (v) => updateSection('barinma', 'maks_puan', v))}
+          {renderNumberField('Ailesi kirada oturuyor', draft.barinma.aile_kira, (v) => updateSection('barinma', 'aile_kira', v))}
+          {renderNumberField('Öğrenci özel yurt / öğrenci evi', draft.barinma.ogrenci_ozel_yurt_ev, (v) => updateSection('barinma', 'ogrenci_ozel_yurt_ev', v))}
+          {renderNumberField('Öğrenci KYK / Devlet yurdu', draft.barinma.ogrenci_kyk, (v) => updateSection('barinma', 'ogrenci_kyk', v))}
+          {renderNumberField('Öğrenci ailesinin yanında', draft.barinma.ogrenci_ailesiyle, (v) => updateSection('barinma', 'ogrenci_ailesiyle', v))}
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+            <h3 className="text-xs font-bold text-[#003366]">D. Okuyan Kardeş Sayısı</h3>
+            <span className="text-[11px] font-semibold text-slate-500">Maks. {draft.kardes.maks_puan} Puan</span>
+          </div>
+          {renderNumberField('Kategori Tavan Puanı', draft.kardes.maks_puan, (v) => updateSection('kardes', 'maks_puan', v))}
+          {renderNumberField('Üniversitede okuyan kardeş başı', draft.kardes.uni_kardes_basi, (v) => updateSection('kardes', 'uni_kardes_basi', v))}
+          {renderNumberField('Üniversite kardeş üst sınırı', draft.kardes.uni_maks, (v) => updateSection('kardes', 'uni_maks', v))}
+          {renderNumberField('İlköğretim / lise kardeş başı', draft.kardes.ilk_lise_kardes_basi, (v) => updateSection('kardes', 'ilk_lise_kardes_basi', v))}
+          {renderNumberField('İlköğretim / lise kardeş üst sınırı', draft.kardes.ilk_lise_maks, (v) => updateSection('kardes', 'ilk_lise_maks', v))}
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+            <h3 className="text-xs font-bold text-[#003366]">E. Öğrencinin Gelir ve Burs Durumu</h3>
+            <span className="text-[11px] font-semibold text-slate-500">Maks. {draft.gelir_burs.maks_puan} Puan</span>
+          </div>
+          {renderNumberField('Kategori Tavan Puanı', draft.gelir_burs.maks_puan, (v) => updateSection('gelir_burs', 'maks_puan', v))}
+          {renderNumberField('Burs almıyor ve çalışmıyor', draft.gelir_burs.burs_yok_calismiyor, (v) => updateSection('gelir_burs', 'burs_yok_calismiyor', v))}
+          {renderNumberField('Sadece KYK öğrenim kredisi alıyor', draft.gelir_burs.sadece_kredi, (v) => updateSection('gelir_burs', 'sadece_kredi', v))}
+          {renderNumberField('Karşılıksız burs alıyor', draft.gelir_burs.karsiliksiz_burs, (v) => updateSection('gelir_burs', 'karsiliksiz_burs', v))}
+          {renderNumberField('Çalışıyor', draft.gelir_burs.calisiyor, (v) => updateSection('gelir_burs', 'calisiyor', v))}
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+            <h3 className="text-xs font-bold text-[#003366]">F. Akademik Başarı (GANO)</h3>
+            <span className="text-[11px] font-semibold text-slate-500">Maks. {draft.akademik.maks_puan} Puan</span>
+          </div>
+          {renderNumberField('Kategori Tavan Puanı', draft.akademik.maks_puan, (v) => updateSection('akademik', 'maks_puan', v))}
+          {renderNumberField('GANO 3.00 – 4.00 (veya 1. Sınıf)', draft.akademik.gano_300_veya_sinif1, (v) => updateSection('akademik', 'gano_300_veya_sinif1', v))}
+          {renderNumberField('GANO 2.50 – 2.99 arası', draft.akademik.gano_250, (v) => updateSection('akademik', 'gano_250', v))}
+          {renderNumberField('GANO 2.00 – 2.49 arası', draft.akademik.gano_200, (v) => updateSection('akademik', 'gano_200', v))}
+          {renderNumberField('GANO 2.00 altı', draft.akademik.gano_alti, (v) => updateSection('akademik', 'gano_alti', v))}
+        </div>
+      </div>
+
+      {editable && (
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-3">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              const resetVal = structuredClone(DEFAULT_SCHOLARSHIP_CRITERIA);
+              setDraft(resetVal);
+              onReset?.(resetVal);
+            }}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            Varsayılana Sıfırla
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-lg bg-[#003366] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#002244] disabled:opacity-50"
+          >
+            {saving ? 'Kaydediliyor...' : 'Kriterleri Kaydet'}
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
+export function AdvisorScholarshipRankingView({
+  students = [],
+  criteria,
+  meta = null,
+  onClose,
+  onOpenStudent,
+  onExport
+}) {
+  const [subTab, setSubTab] = useState('ranking');
+  const [onlyPriority, setOnlyPriority] = useState(false);
+  const [minScore, setMinScore] = useState('');
+
+  const rankedStudents = useMemo(() => {
+    const scored = students.map((student) => ({
+      student,
+      score: calculateScholarshipScore(student, criteria)
+    }));
+    const minNum = minScore === '' ? null : Number(minScore);
+    return scored
+      .filter(({ score }) => {
+        if (onlyPriority && score.oncelikli_nedenler.length === 0) return false;
+        if (minNum !== null && Number.isFinite(minNum) && score.toplam < minNum) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (b.score.toplam !== a.score.toplam) return b.score.toplam - a.score.toplam;
+        return (Number(b.student.gano) || 0) - (Number(a.student.gano) || 0);
+      });
+  }, [students, criteria, onlyPriority, minScore]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <div>
+          <h2 className="text-base font-bold text-[#003366] sm:text-lg">
+            Burs Değerlendirme & Puan Sıralaması
+          </h2>
+          <p className="text-xs text-slate-600">
+            Danışmanlığınızdaki öğrenciler güncel burs puanlama kriterlerine göre yüksekten düşüğe sıralanır.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setSubTab('ranking')}
+              className={`rounded-md px-3 py-1.5 transition-colors ${subTab === 'ranking'
+                ? 'bg-white text-[#003366] shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+                }`}
+            >
+              Puan Sıralaması ({rankedStudents.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('criteria')}
+              className={`rounded-md px-3 py-1.5 transition-colors ${subTab === 'criteria'
+                ? 'bg-white text-[#003366] shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+                }`}
+            >
+              Puanlama Kriterleri
+            </button>
+          </div>
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
+            >
+              ← Panele Dön
+            </button>
+          )}
+        </div>
+      </div>
+
+      {subTab === 'criteria' ? (
+        <ScholarshipCriteriaPanel
+          criteria={criteria}
+          editable={false}
+          meta={meta}
+        />
+      ) : (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <label className="inline-flex items-center gap-2 font-medium text-slate-700">
+                <span>Min. Puan:</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="150"
+                  value={minScore}
+                  onChange={(e) => setMinScore(e.target.value)}
+                  placeholder="Örn. 70"
+                  className="w-24 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-[#003366] focus:bg-white"
+                />
+              </label>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={onlyPriority}
+                  onChange={(e) => setOnlyPriority(e.target.checked)}
+                  className="rounded border-slate-300 text-[#003366] focus:ring-[#003366]"
+                />
+                <span>Sadece öncelikli gruplar</span>
+              </label>
+            </div>
+
+            {onExport && (
+              <button
+                type="button"
+                onClick={() => onExport(rankedStudents.map((r) => r.student))}
+                disabled={rankedStudents.length === 0}
+                className="rounded-lg border border-[#003366] bg-white px-3 py-1.5 text-xs font-semibold text-[#003366] hover:bg-blue-50 disabled:opacity-50"
+              >
+                Sıralamayı Excel&apos;e Aktar ({rankedStudents.length})
+              </button>
+            )}
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead className="bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-3 py-2.5 w-14">Sıra</th>
+                  <th className="px-3 py-2.5">Öğrenci</th>
+                  <th className="px-3 py-2.5 text-center">Ekonomik</th>
+                  <th className="px-3 py-2.5 text-center">Aile</th>
+                  <th className="px-3 py-2.5 text-center">Barınma</th>
+                  <th className="px-3 py-2.5 text-center">Kardeş</th>
+                  <th className="px-3 py-2.5 text-center">Burs/İş</th>
+                  <th className="px-3 py-2.5 text-center">GANO</th>
+                  <th className="px-3 py-2.5">Öncelikli</th>
+                  <th className="px-3 py-2.5 text-right">Toplam</th>
+                  <th className="px-3 py-2.5 text-right">Form</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {rankedStudents.map(({ student, score }, index) => (
+                  <tr key={student.ogrenci_no} className="hover:bg-[#FFFCF1]">
+                    <td className="px-3 py-2.5">
+                      <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${index < 3 ? 'bg-[#F2C94C] text-[#003366]' : 'bg-slate-100 text-slate-600'}`}>
+                        {index + 1}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="font-semibold text-slate-900">{student.ad_soyad}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {student.ogrenci_no} · {student.sinif}. Sınıf · GANO: {student.gano ?? '—'}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 text-center font-semibold text-slate-800">{score.detay.ekonomik}</td>
+                    <td className="px-3 py-2.5 text-center font-semibold text-slate-800">{score.detay.aile}</td>
+                    <td className="px-3 py-2.5 text-center font-semibold text-slate-800">{score.detay.barinma}</td>
+                    <td className="px-3 py-2.5 text-center font-semibold text-slate-800">{score.detay.kardes}</td>
+                    <td className="px-3 py-2.5 text-center font-semibold text-slate-800">{score.detay.gelir_burs}</td>
+                    <td className="px-3 py-2.5 text-center font-semibold text-slate-800">{score.detay.akademik}</td>
+                    <td className="px-3 py-2.5">
+                      {score.oncelikli_nedenler.length > 0 ? (
+                        <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                          +{score.oncelikli_ek_puan} ({score.oncelikli_nedenler.join(', ')})
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      <span className="inline-flex rounded-full bg-[#FFF7D6] px-2.5 py-1 text-xs font-bold text-[#003366]">
+                        {score.toplam} Puan
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      {onOpenStudent && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenStudent(student.ogrenci_no)}
+                          className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFF7D6]"
+                        >
+                          Formu aç
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {rankedStudents.length === 0 && (
+                  <tr>
+                    <td colSpan="11" className="px-4 py-8 text-center text-slate-500">
+                      Bu kriterlere uyan öğrenci bulunamadı.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function AdminDashboard({
+  token,
+  apiBaseUrl,
+  criteria,
+  criteriaMeta,
+  onCriteriaUpdated,
+  onSwitchToAdvisor,
+  canSwitchToAdvisor = false
+}) {
+  const [activeTab, setActiveTab] = useState('advisors');
+  const [advisors, setAdvisors] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [selectedAdvisorSicil, setSelectedAdvisorSicil] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [savingCriteria, setSavingCriteria] = useState(false);
+  const [criteriaSaveMsg, setCriteriaSaveMsg] = useState('');
+  const [criteriaError, setCriteriaError] = useState('');
+
+  const fetchAdvisors = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`${apiBaseUrl}/admin/advisors`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Danışman listesi alınamadı.');
+      }
+      setAdvisors(data.data || []);
+      if (data.data?.length > 0 && !selectedAdvisorSicil) {
+        setSelectedAdvisorSicil(data.data[0].danisman_sicil || data.data[0].sicil_no);
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAdvisors();
+  }, []);
+
+  const handleSaveCriteria = async (newCriteria) => {
+    setSavingCriteria(true);
+    setCriteriaSaveMsg('');
+    setCriteriaError('');
+    try {
+      const res = await fetch(`${apiBaseUrl}/admin/scholarship-criteria`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(newCriteria)
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Burs kriterleri kaydedilemedi.');
+      }
+      onCriteriaUpdated?.(data.data, data.meta);
+      setCriteriaSaveMsg('Burs değerlendirme kriterleri başarıyla güncellendi.');
+      setTimeout(() => setCriteriaSaveMsg(''), 4000);
+    } catch (err) {
+      setCriteriaError(err.message);
+    } finally {
+      setSavingCriteria(false);
+    }
+  };
+
+  const selectedAdvisor = useMemo(
+    () => advisors.find((a) => (a.danisman_sicil || a.sicil_no) === selectedAdvisorSicil) || advisors[0] || null,
+    [advisors, selectedAdvisorSicil]
+  );
+
+  const visibleStudents = useMemo(() => {
+    const list = selectedAdvisor?.ogrenciler || [];
+    const term = searchTerm.trim().toLocaleLowerCase('tr-TR');
+    const filtered = !term
+      ? list
+      : list.filter((s) =>
+        s.ad_soyad?.toLocaleLowerCase('tr-TR').includes(term) ||
+        s.ogrenci_no?.toLocaleLowerCase('tr-TR').includes(term)
+      );
+    return [...filtered].sort(
+      (a, b) => calculateScholarshipScore(b, criteria).toplam - calculateScholarshipScore(a, criteria).toplam
+    );
+  }, [selectedAdvisor, searchTerm, criteria]);
+
+  const totalStudentsCount = useMemo(
+    () => advisors.reduce((sum, adv) => sum + (adv.ogrenciler?.length || 0), 0),
+    [advisors]
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-[1480px] space-y-4 px-4 py-4 sm:px-6 sm:py-5 lg:px-8">
+      {/* Üst Başlık Kartı */}
+      <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#003366] bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#003366]">
+              Yönetici (Admin) Paneli
+            </span>
+            <h1 className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">
+              Sistem Yönetimi & Burs Puanlama Kriterleri
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {advisors.length} danışman · {totalStudentsCount} öğrenci
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setActiveTab('advisors')}
+                className={`rounded-md px-3 py-1.5 transition-colors ${activeTab === 'advisors'
+                  ? 'bg-white text-[#003366] shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
+              >
+                Danışmanlar & Öğrenciler
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('criteria')}
+                className={`rounded-md px-3 py-1.5 transition-colors ${activeTab === 'criteria'
+                  ? 'bg-white text-[#003366] shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
+              >
+                Burs Puanlama Kriterleri
+              </button>
+            </div>
+
+            {canSwitchToAdvisor && (
+              <button
+                type="button"
+                onClick={onSwitchToAdvisor}
+                className="rounded-lg border border-[#F2C94C] bg-[#FFF7D6] px-3 py-1.5 text-xs font-bold text-[#6B5300] transition-colors hover:bg-[#FFEFB3]"
+              >
+                Danışman Paneline Geç
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {activeTab === 'criteria' ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <ScholarshipCriteriaPanel
+            criteria={criteria}
+            editable
+            saving={savingCriteria}
+            saveMessage={criteriaSaveMsg}
+            errorMessage={criteriaError}
+            meta={criteriaMeta}
+            onSave={handleSaveCriteria}
+            onReset={handleSaveCriteria}
+          />
+        </section>
+      ) : loading ? (
+        <div className="flex flex-col items-center justify-center py-20 space-y-3">
+          <div className="h-9 w-9 animate-spin rounded-full border-4 border-slate-200 border-t-[#003366]" />
+          <p className="text-sm text-slate-500">Danışmanlar ve öğrenci verileri yükleniyor...</p>
+        </div>
+      ) : error ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center space-y-3">
+          <p className="text-sm font-semibold text-red-700">{error}</p>
+          <button
+            type="button"
+            onClick={fetchAdvisors}
+            className="rounded-lg bg-[#003366] px-4 py-2 text-xs font-semibold text-white"
+          >
+            Tekrar Dene
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          {/* Sol: Danışman Listesi */}
+          <aside className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:col-span-4">
+            <h2 className="mb-2 border-b border-slate-100 px-2 pb-2 text-xs font-bold uppercase tracking-wide text-[#003366]">
+              Danışmanlar ({advisors.length})
+            </h2>
+            <div className="max-h-[65vh] space-y-1 overflow-y-auto">
+              {advisors.map((adv) => {
+                const sicil = adv.danisman_sicil || adv.sicil_no;
+                const active = sicil === (selectedAdvisor?.danisman_sicil || selectedAdvisor?.sicil_no);
+                return (
+                  <button
+                    key={sicil}
+                    type="button"
+                    onClick={() => setSelectedAdvisorSicil(sicil)}
+                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition-colors ${active
+                      ? 'bg-[#FFF7D6] text-[#003366]'
+                      : 'hover:bg-slate-50 text-slate-700'
+                      }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold">{adv.ad_soyad || adv.danisman}</div>
+                      <div className="truncate text-[11px] text-slate-500">Sicil: {sicil} · {adv.eposta}</div>
+                    </div>
+                    <span className="ml-2 shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-bold text-[#003366] border border-slate-200">
+                      {adv.ogrenciler?.length || 0}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+
+          {/* Sağ: Seçili Danışmanın Öğrencileri */}
+          <section className="rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-8">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-4">
+              <div>
+                <h2 className="text-sm font-bold text-[#003366]">
+                  {selectedAdvisor?.ad_soyad || selectedAdvisor?.danisman || 'Danışman'} — Bağlı Öğrenciler
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Öğrenciler güncel burs puanına göre yüksekten düşüğe sıralıdır (salt görüntüleme).
+                </p>
+              </div>
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Öğrenci adı veya no ara..."
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-[#003366] focus:bg-white sm:w-56"
+              />
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2.5">Öğrenci</th>
+                    <th className="px-4 py-2.5">Sınıf / GANO</th>
+                    <th className="px-4 py-2.5">İkamet / Burs</th>
+                    <th className="px-4 py-2.5 text-right">Burs Puanı</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {visibleStudents.map((std) => {
+                    const score = calculateScholarshipScore(std, criteria);
+                    return (
+                      <tr key={std.ogrenci_no} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-2.5">
+                          <div className="font-semibold text-slate-900">{std.ad_soyad}</div>
+                          <div className="text-[11px] text-slate-500">{std.ogrenci_no}</div>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <div className="font-medium text-slate-800">{std.sinif}. Sınıf</div>
+                          <div className="text-[11px] text-slate-500">GANO: {std.gano ?? '—'}</div>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <div className="text-slate-700">{std.ikamet_turu || '—'}</div>
+                          <div className="text-[11px] text-slate-500">
+                            Burs: {std.burs_aliyor_mu || 'HAYIR'} · Gelir: {std.aile_aylik_gelir ? `${std.aile_aylik_gelir} TL` : '—'}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF7D6] px-2.5 py-1 text-xs font-bold text-[#003366]">
+                            {score.toplam} Puan
+                          </span>
+                          {score.oncelikli_nedenler.length > 0 && (
+                            <div className="mt-0.5 text-[10px] font-semibold text-amber-700">
+                              +{score.oncelikli_ek_puan} Öncelikli ({score.oncelikli_nedenler.join(', ')})
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {visibleStudents.length === 0 && (
+                    <tr>
+                      <td colSpan="4" className="px-4 py-8 text-center text-slate-500">
+                        Gösterilecek öğrenci bulunamadı.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

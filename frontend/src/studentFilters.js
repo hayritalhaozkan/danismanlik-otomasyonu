@@ -1,3 +1,5 @@
+import { calculateScholarshipScore } from './scholarshipScoring.js';
+
 const textOperators = [
   { value: 'contains', label: 'İçerir' },
   { value: 'equals', label: 'Eşittir' }
@@ -180,6 +182,8 @@ export function filterStudentsByCriteria(students, criteria) {
 export const EMPTY_ADVANCED_FILTERS = {
   ganoMin: '',
   ganoMax: '',
+  bursPuaniMin: '',
+  bursPuaniMax: '',
   ogretimTuru: '',
   mezunOlabilir: '',
   uyruk: '',
@@ -221,12 +225,14 @@ function parseOptionalNumber(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function filterStudentsByAdvancedForm(students, rawFilters) {
+export function filterStudentsByAdvancedForm(students, rawFilters, criteria) {
   if (!rawFilters) return students;
   const f = { ...EMPTY_ADVANCED_FILTERS, ...rawFilters };
 
   const ganoMin = parseOptionalNumber(f.ganoMin);
   const ganoMax = parseOptionalNumber(f.ganoMax);
+  const bursPuaniMin = parseOptionalNumber(f.bursPuaniMin);
+  const bursPuaniMax = parseOptionalNumber(f.bursPuaniMax);
   const aileGelirMin = parseOptionalNumber(f.aileGelirMin);
   const aileGelirMax = parseOptionalNumber(f.aileGelirMax);
   const kardesMin = parseOptionalNumber(f.kardesMin);
@@ -238,6 +244,12 @@ export function filterStudentsByAdvancedForm(students, rawFilters) {
       if (gano === null || !Number.isFinite(gano)) return false;
       if (ganoMin !== null && gano < ganoMin) return false;
       if (ganoMax !== null && gano > ganoMax) return false;
+    }
+
+    if (bursPuaniMin !== null || bursPuaniMax !== null) {
+      const score = calculateScholarshipScore(student, criteria).toplam;
+      if (bursPuaniMin !== null && score < bursPuaniMin) return false;
+      if (bursPuaniMax !== null && score > bursPuaniMax) return false;
     }
 
     if (f.ogretimTuru && student.ogretim_turu !== f.ogretimTuru) return false;
@@ -271,7 +283,13 @@ export function filterStudentsByAdvancedForm(students, rawFilters) {
       if (f.dogumTarihiMax && dob > f.dogumTarihiMax) return false;
     }
 
-    if (f.engelDurumu && (student.engel_durumu || 'YOK') !== f.engelDurumu) return false;
+    if (f.engelDurumu === 'BELGELI') {
+      if (student.engel_durumu !== 'VAR' || student.engel_belgesi_var_mi !== 'EVET') return false;
+    } else if (f.engelDurumu === 'BELGESIZ') {
+      if (student.engel_durumu !== 'VAR' || student.engel_belgesi_var_mi !== 'HAYIR') return false;
+    } else if (f.engelDurumu) {
+      if ((student.engel_durumu || 'YOK') !== f.engelDurumu) return false;
+    }
     if (f.kronikHastalik && (student.kronik_hastalik_durumu || 'YOK') !== f.kronikHastalik) return false;
     if (f.sehitGazi && (student.sehit_gazi_cocugu || 'HAYIR') !== f.sehitGazi) return false;
     if (f.yetistirmeYurdu && (student.yetistirme_yurdu || 'HAYIR') !== f.yetistirmeYurdu) return false;
@@ -320,6 +338,14 @@ export function getActiveFilterChips(filters) {
         : `GANO ≤ ${filters.ganoMax}`;
     add(['ganoMin', 'ganoMax'], text);
   }
+  if (filters.bursPuaniMin !== '' || filters.bursPuaniMax !== '') {
+    const text = filters.bursPuaniMin !== '' && filters.bursPuaniMax !== ''
+      ? `Burs Puanı: ${filters.bursPuaniMin} – ${filters.bursPuaniMax}`
+      : filters.bursPuaniMin !== ''
+        ? `Burs Puanı ≥ ${filters.bursPuaniMin}`
+        : `Burs Puanı ≤ ${filters.bursPuaniMax}`;
+    add(['bursPuaniMin', 'bursPuaniMax'], text);
+  }
   if (filters.ogretimTuru) add('ogretimTuru', `Öğretim: ${filters.ogretimTuru}`);
   if (filters.mezunOlabilir) add('mezunOlabilir', filters.mezunOlabilir === 'EVET' ? 'Mezuniyete uygun' : 'Mezuniyet: Devam');
   if (filters.uyruk?.trim()) add('uyruk', `Uyruk: ${filters.uyruk.trim()}`);
@@ -336,7 +362,15 @@ export function getActiveFilterChips(filters) {
         : `Doğum ≤ ${filters.dogumTarihiMax}`;
     add(['dogumTarihiMin', 'dogumTarihiMax'], text);
   }
-  if (filters.engelDurumu) add('engelDurumu', `Engel: ${filters.engelDurumu === 'VAR' ? 'Var' : 'Yok'}`);
+  if (filters.engelDurumu) {
+    const labelMap = {
+      VAR: 'Engel: Var',
+      YOK: 'Engel: Yok',
+      BELGELI: 'Resmi Engelli (Belgeli)',
+      BELGESIZ: 'Gayrı Resmi Engelli (Belgesiz)'
+    };
+    add('engelDurumu', labelMap[filters.engelDurumu] || `Engel: ${filters.engelDurumu}`);
+  }
   if (filters.kronikHastalik) add('kronikHastalik', `Kronik hastalık: ${filters.kronikHastalik === 'VAR' ? 'Var' : 'Yok'}`);
   if (filters.sehitGazi) add('sehitGazi', `Şehit/Gazi: ${filters.sehitGazi === 'EVET' ? 'Evet' : 'Hayır'}`);
   if (filters.yetistirmeYurdu) add('yetistirmeYurdu', `Yetiştirme yurdu: ${filters.yetistirmeYurdu === 'EVET' ? 'Evet' : 'Hayır'}`);

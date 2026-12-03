@@ -4,17 +4,26 @@ import {
   filterStudentsByAdvancedForm,
   getActiveFilterChips
 } from './studentFilters.js';
-import { createStudentListWorkbook } from './studentListExport.js';
+import { createSingleStudentWorkbook, createStudentListWorkbook } from './studentListExport.js';
 import { createNotesCsv, createNotesWorkbook } from './studentNotesExport.js';
 import SelectField from './SelectField.jsx';
 import { createZimbraComposeUrl, getStudentEmailRecipients } from './zimbraCompose.js';
+import AdminDashboard, { AdvisorScholarshipRankingView } from './AdminDashboard.jsx';
+import AdvisorNotesPanel from './AdvisorNotesPanel.jsx';
+import {
+  DEFAULT_SCHOLARSHIP_CRITERIA,
+  STANDARD_SCHOLARSHIP_INSTITUTIONS,
+  calculateScholarshipScore,
+  mergeScholarshipCriteria
+} from './scholarshipScoring.js';
 
 const selcukLogo = '/img/SelcukLogo.png';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1';
 const advisorDemoAccounts = [
-  { email: 'ekaraca@selcuk.edu.tr', password: 'Danisman2026!', name: 'Doç. Dr. Ecrin Karaca' },
-  { email: 'ytemiz@selcuk.edu.tr', password: 'Deniz42#', name: 'Prof. Dr. Yasemin Temiz' }
+  { email: 'ekaraca@selcuk.edu.tr', password: 'Danisman2026!', name: 'Doç. Dr. Ecrin Karaca (Danışman + Admin)' },
+  { email: 'ytemiz@selcuk.edu.tr', password: 'Deniz42#', name: 'Prof. Dr. Yasemin Temiz (Danışman)' },
+  { email: 'admin@selcuk.edu.tr', password: 'Admin2026!', name: 'Sistem Yöneticisi (Admin)' }
 ];
 const studentDemoAccounts = [
   { number: '202633001', password: 'Ogrenci2026!', name: 'Erkan Yavuz' },
@@ -490,11 +499,20 @@ function LoginPage() {
 // ==============================================================================
 // 2. DANIŞMAN PORTALI (ADVISOR DASHBOARD - YATAY DÜZEN, SOL SİDEBARSIZ)
 // ==============================================================================
-function AdvisorDashboard({ onAcademicUnitChange }) {
+function AdvisorDashboard({
+  onAcademicUnitChange,
+  scholarshipCriteria = DEFAULT_SCHOLARSHIP_CRITERIA,
+  criteriaMeta = null,
+  isAdmin = false,
+  onSwitchToAdmin
+}) {
   const { token } = useAuth();
   const [advisorData, setAdvisorData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [showCriteriaView, setShowCriteriaView] = useState(false);
+  const [showNotesView, setShowNotesView] = useState(false);
+  const [notesInitialSelected, setNotesInitialSelected] = useState([]);
 
   // Filtreler
   const [searchTerm, setSearchTerm] = useState('');
@@ -729,23 +747,51 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
     }
   };
 
-  const handleExportFilteredStudents = async () => {
+  const handleExportStudentsList = async (studentsList, filePrefix = 'ogrenci-filtre-sonuclari') => {
     setStudentsExporting(true);
     setError(null);
     try {
-      const workbookBytes = await createStudentListWorkbook(filteredStudents);
+      const workbookBytes = await createStudentListWorkbook(studentsList, scholarshipCriteria);
       const fileUrl = window.URL.createObjectURL(new Blob([workbookBytes], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       }));
       const downloadLink = document.createElement('a');
       downloadLink.href = fileUrl;
-      downloadLink.download = `ogrenci-filtre-sonuclari-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      downloadLink.download = `${filePrefix}-${new Date().toISOString().slice(0, 10)}.xlsx`;
       document.body.append(downloadLink);
       downloadLink.click();
       downloadLink.remove();
       window.setTimeout(() => window.URL.revokeObjectURL(fileUrl), 0);
     } catch (err) {
-      setError(err.message || 'Filtrelenen öğrenciler dışa aktarılamadı.');
+      setError(err.message || 'Öğrenciler dışa aktarılamadı.');
+    } finally {
+      setStudentsExporting(false);
+    }
+  };
+
+  const handleExportFilteredStudents = () => handleExportStudentsList(
+    selectedStudents.length > 0 ? selectedStudents : filteredStudents,
+    selectedStudents.length > 0 ? 'secilen-ogrenciler' : 'ogrenci-listesi'
+  );
+
+  const handleExportSingleStudent = async () => {
+    if (!selectedStudent) return;
+    setStudentsExporting(true);
+    setError(null);
+    try {
+      const workbookBytes = await createSingleStudentWorkbook(selectedStudent, scholarshipCriteria);
+      const fileUrl = window.URL.createObjectURL(new Blob([workbookBytes], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      }));
+      const downloadLink = document.createElement('a');
+      downloadLink.href = fileUrl;
+      downloadLink.download = `${selectedStudent.ogrenci_no}-bilgi-formu.xlsx`;
+      document.body.append(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(fileUrl), 0);
+    } catch (err) {
+      setError(err.message || 'Öğrenci formu Excel olarak dışa aktarılamadı.');
     } finally {
       setStudentsExporting(false);
     }
@@ -809,8 +855,8 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
 
       return matchSearch && matchClass && matchStatus;
     });
-    return filterStudentsByAdvancedForm(basicFilteredStudents, advancedFilters);
-  }, [advisorData, searchTerm, classFilter, statusFilter, advancedFilters]);
+    return filterStudentsByAdvancedForm(basicFilteredStudents, advancedFilters, scholarshipCriteria);
+  }, [advisorData, searchTerm, classFilter, statusFilter, advancedFilters, scholarshipCriteria]);
 
   const allVisibleStudentsSelected =
     filteredStudents.length > 0 &&
@@ -880,26 +926,147 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
         <StudentPrintDocument formData={selectedStudent} />
       )}
       {!selectedStudent && (
+        <article className="student-print-document" aria-hidden="true">
+          <header className="student-print-header">
+            <img src={selcukLogo} alt="" />
+            <div className="student-print-institution">
+              <strong>T.C.</strong>
+              <strong>SELÇUK ÜNİVERSİTESİ</strong>
+              <strong>ÖĞRENCİ DANIŞMANLIK LİSTESİ</strong>
+            </div>
+            <table className="student-print-meta">
+              <tbody>
+                <tr><th>Danışman</th><td>{advisorData?.ad_soyad || '—'}</td></tr>
+                <tr><th>Tarih</th><td>{new Date().toLocaleDateString('tr-TR')}</td></tr>
+                <tr><th>Öğrenci Sayısı</th><td>{(selectedStudents.length > 0 ? selectedStudents : filteredStudents).length}</td></tr>
+              </tbody>
+            </table>
+          </header>
+
+          <table className="student-print-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>ÖĞRENCİ NO</th>
+                <th>AD SOYAD</th>
+                <th>SINIF</th>
+                <th>GANO</th>
+                <th>CEP TEL</th>
+                <th>E-POSTA</th>
+                <th>İKAMET</th>
+                <th>AİLE İLİ</th>
+                <th>BURS</th>
+                <th>PUAN</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(selectedStudents.length > 0 ? selectedStudents : filteredStudents).map((std, idx) => {
+                const score = calculateScholarshipScore(std, scholarshipCriteria);
+                return (
+                  <tr key={std.ogrenci_no}>
+                    <td>{idx + 1}</td>
+                    <td>{std.ogrenci_no}</td>
+                    <td>{std.ad_soyad}</td>
+                    <td>{std.sinif}</td>
+                    <td>{std.gano ?? '—'}</td>
+                    <td>{std.cep_tel || '—'}</td>
+                    <td>{std.eposta || '—'}</td>
+                    <td>{std.ikamet_turu || '—'}</td>
+                    <td>{std.aile_ili || '—'}</td>
+                    <td>{std.burs_aliyor_mu || 'HAYIR'}</td>
+                    <td>{score.toplam}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </article>
+      )}
+      {!selectedStudent && showCriteriaView && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <AdvisorScholarshipRankingView
+            students={advisorData?.ogrenciler || []}
+            criteria={scholarshipCriteria}
+            meta={criteriaMeta}
+            onClose={() => setShowCriteriaView(false)}
+            onOpenStudent={(studentNo) => {
+              setShowCriteriaView(false);
+              handleOpenStudentDetail(studentNo);
+            }}
+            onExport={(rankedList) => handleExportStudentsList(rankedList, 'burs-puan-siralamasi')}
+          />
+        </section>
+      )}
+      {!selectedStudent && !showCriteriaView && showNotesView && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <AdvisorNotesPanel
+            token={token}
+            apiBaseUrl={API_BASE_URL}
+            students={advisorData?.ogrenciler || []}
+            initialSelectedStudentNos={notesInitialSelected}
+            onClose={() => setShowNotesView(false)}
+            onOpenStudent={(studentNo) => {
+              setShowNotesView(false);
+              handleOpenStudentDetail(studentNo);
+            }}
+          />
+        </section>
+      )}
+      {!selectedStudent && !showCriteriaView && !showNotesView && (
       <>
       <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-6">
-        <div className="flex items-center gap-3 sm:gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FFF7D6] text-base font-bold text-[#6B5300] sm:h-14 sm:w-14">
-            {advisorData?.ad_soyad
-              ?.trim()
-              .split(/\s+/)
-              .slice(0, 2)
-              .map((part) => part.charAt(0))
-              .join('')
-              .toLocaleUpperCase('tr-TR') || 'D'}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FFF7D6] text-base font-bold text-[#6B5300] sm:h-14 sm:w-14">
+              {advisorData?.ad_soyad
+                ?.trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((part) => part.charAt(0))
+                .join('')
+                .toLocaleUpperCase('tr-TR') || 'D'}
+            </div>
+            <div className="min-w-0">
+              <span className="inline-flex rounded-full bg-[#FFF7D6] px-2.5 py-1 text-[11px] font-semibold text-[#6B5300]">
+                Akademik Danışman
+              </span>
+              <h1 className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">Öğrenci Danışmanlık Paneli</h1>
+              <p className="mt-1 text-sm text-slate-500">
+                Sicil No: {advisorData?.danisman_sicil || '—'}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <span className="inline-flex rounded-full bg-[#FFF7D6] px-2.5 py-1 text-[11px] font-semibold text-[#6B5300]">
-              Akademik Danışman
-            </span>
-            <h1 className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">Öğrenci Danışmanlık Paneli</h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Sicil No: {advisorData?.danisman_sicil || '—'}
-            </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setNotesInitialSelected(selectedStudentNos);
+                setShowNotesView(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
+            >
+              <Icons.FileText className="h-4 w-4 text-[#003366]" />
+              <span>Danışman Notları</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCriteriaView(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
+            >
+              <Icons.FileText className="h-4 w-4 text-[#B08A00]" />
+              <span>Burs Puan Sıralaması</span>
+            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onSwitchToAdmin}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#003366] px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#002244]"
+              >
+                <Icons.ShieldCheck className="h-4 w-4 text-[#F2C94C]" />
+                <span>Admin Paneli</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -1117,6 +1284,30 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                     </div>
 
                     <div>
+                      <span className="mb-1 block text-xs font-medium text-slate-600">Burs Puanı</span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          max="150"
+                          value={advancedFilters.bursPuaniMin}
+                          onChange={(e) => updateAdvancedFilterField('bursPuaniMin', e.target.value)}
+                          placeholder="Min (70)"
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-[#003366] focus:bg-white"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          max="150"
+                          value={advancedFilters.bursPuaniMax}
+                          onChange={(e) => updateAdvancedFilterField('bursPuaniMax', e.target.value)}
+                          placeholder="Max"
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-[#003366] focus:bg-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
                       <span className="mb-1 block text-xs font-medium text-slate-600">Öğretim Türü</span>
                       <SelectField
                         value={advancedFilters.ogretimTuru}
@@ -1223,7 +1414,9 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                         onChange={(e) => updateAdvancedFilterField('engelDurumu', e.target.value)}
                       >
                         <option value="">Tümü</option>
-                        <option value="VAR">Var</option>
+                        <option value="BELGELI">Resmi Engelli (Belgeli)</option>
+                        <option value="BELGESIZ">Gayrı Resmi Engelli (Belgesiz)</option>
+                        <option value="VAR">Engel Var (Tümü)</option>
                         <option value="YOK">Yok</option>
                       </SelectField>
                     </div>
@@ -1409,10 +1602,21 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
               <button
                 type="button"
                 onClick={handleExportFilteredStudents}
-                disabled={filteredStudents.length === 0 || studentsExporting}
-                className="rounded-lg border border-[#003366] px-3 py-2 text-xs font-semibold text-[#003366] transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={(selectedStudents.length > 0 ? selectedStudents.length : filteredStudents.length) === 0 || studentsExporting}
+                className="rounded-lg border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {studentsExporting ? 'Excel hazırlanıyor...' : `Filtrelenenleri Excel'e aktar (${filteredStudents.length})`}
+                {studentsExporting
+                  ? 'Excel hazırlanıyor...'
+                  : `Excel'e aktar (${selectedStudents.length > 0 ? selectedStudents.length : filteredStudents.length})`}
+              </button>
+              <button
+                type="button"
+                onClick={handleStudentFormPrint}
+                disabled={(selectedStudents.length > 0 ? selectedStudents.length : filteredStudents.length) === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#003366] px-3 py-2 text-xs font-semibold text-[#003366] transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Icons.Printer className="h-3.5 w-3.5" />
+                <span>Yazdır ({selectedStudents.length > 0 ? selectedStudents.length : filteredStudents.length})</span>
               </button>
               <button
                 type="button"
@@ -1420,16 +1624,29 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                 disabled={filteredStudents.length === 0}
                 className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {allVisibleStudentsSelected ? 'Görünenlerin seçimini kaldır' : 'Görünenleri seç'}
+                {allVisibleStudentsSelected ? 'Tümünün seçimini kaldır' : 'Tümünü seç'}
               </button>
               {selectedStudents.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedStudentNos([])}
-                  className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
-                >
-                  Seçimi temizle
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedStudentNos([])}
+                    className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    Seçimi temizle
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotesInitialSelected(selectedStudentNos);
+                      setShowNotesView(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#003366] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#002244]"
+                  >
+                    <Icons.FileText className="h-4 w-4 text-[#F2C94C]" />
+                    <span>Seçilenlere Not Ekle ({selectedStudents.length})</span>
+                  </button>
+                </>
               )}
               {selectedRecipientEmails.length > 0 && (
                 <a
@@ -1660,6 +1877,16 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
 
               <button
                 type="button"
+                onClick={handleExportSingleStudent}
+                disabled={drawerLoading || studentsExporting}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Icons.FileText className="h-3.5 w-3.5" />
+                <span>{studentsExporting ? 'Hazırlanıyor...' : "Excel'e Aktar"}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleStudentFormPrint}
                 disabled={drawerLoading}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#003366] bg-white px-3 py-1.5 text-xs font-semibold text-[#003366] transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
@@ -1735,6 +1962,9 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                         <span className="font-semibold text-slate-950">
                           {selectedStudent.engel_durumu || 'YOK'}
                           {selectedStudent.engel_durumu === 'VAR' && selectedStudent.engel_orani ? ` (%${selectedStudent.engel_orani})` : ''}
+                          {selectedStudent.engel_durumu === 'VAR' && selectedStudent.engel_belgesi_var_mi
+                            ? ` · ${selectedStudent.engel_belgesi_var_mi === 'EVET' ? 'Belgeli' : 'Belgesiz'}`
+                            : ''}
                           {selectedStudent.engel_durumu === 'VAR' && selectedStudent.engel_aciklama ? ` — ${selectedStudent.engel_aciklama}` : ''}
                         </span>
                       </div>
@@ -1826,7 +2056,11 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                           <span className="font-medium text-slate-700">Burs Alıyor mu: </span>
                           <span className="font-semibold text-slate-950">
                             {selectedStudent.burs_aliyor_mu || 'HAYIR'}
-                            {selectedStudent.burs_aliyor_mu === 'EVET' ? ` (${selectedStudent.burs_miktari || 0} TL/Ay)` : ''}
+                            {selectedStudent.burs_aliyor_mu === 'EVET' && Array.isArray(selectedStudent.burslar) && selectedStudent.burslar.length > 0
+                              ? ` (${selectedStudent.burslar.map((b) => `${b.kurum}: ${b.miktar} TL`).join(', ')})`
+                              : selectedStudent.burs_aliyor_mu === 'EVET'
+                                ? ` (${selectedStudent.burs_miktari || 0} TL/Ay)`
+                                : ''}
                           </span>
                         </div>
                         <div>
@@ -1844,6 +2078,31 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                           </span>
                         </div>
                       </div>
+
+                      {(() => {
+                        const score = calculateScholarshipScore(selectedStudent, scholarshipCriteria);
+                        return (
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2 text-xs">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-700">
+                              <span className="font-bold text-[#003366]">Burs Puanı Dökümü:</span>
+                              <span>Ekonomik: <strong>{score.detay.ekonomik}</strong></span>
+                              <span>Aile: <strong>{score.detay.aile}</strong></span>
+                              <span>Barınma: <strong>{score.detay.barinma}</strong></span>
+                              <span>Kardeş: <strong>{score.detay.kardes}</strong></span>
+                              <span>Burs/İş: <strong>{score.detay.gelir_burs}</strong></span>
+                              <span>GANO: <strong>{score.detay.akademik}</strong></span>
+                              {score.oncelikli_ek_puan > 0 && (
+                                <span className="font-semibold text-amber-700">
+                                  Öncelikli: +{score.oncelikli_ek_puan} ({score.oncelikli_nedenler.join(', ')})
+                                </span>
+                              )}
+                            </div>
+                            <span className="rounded-full bg-[#FFF7D6] px-3 py-0.5 font-bold text-[#003366]">
+                              Toplam: {score.toplam} Puan
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 )}
@@ -1851,42 +2110,26 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                 {activeDrawerTab === 'notes' && (
                     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
                       <div className="mb-4 border-b border-[#F2C94C]/70 pb-3">
-                        <h4 className="text-base font-bold text-[#003366]">Danışman Notları</h4>
-                        <p className="mt-1 text-xs text-slate-500">
-                          Bu notları öğrenci göremez. Notu oluşturan danışman bilgisi korunur.
-                        </p>
-                        <div className="mt-4 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                          <label className="block text-xs font-semibold text-slate-600">
-                            Dışa aktarılacak notlar
-                            <SelectField
-                              value={notesExportScope}
-                              onChange={(event) => setNotesExportScope(event.target.value)}
-                              disabled={notesExporting}
-                              className="mt-1"
-                            >
-                              <option value="STUDENT">Bu öğrencinin notları</option>
-                              <option value="ALL">Tüm öğrencilerin notları</option>
-                            </SelectField>
-                          </label>
-                          <label className="block text-xs font-semibold text-slate-600">
-                            Dosya formatı
-                            <SelectField
-                              value={notesExportFormat}
-                              onChange={(event) => setNotesExportFormat(event.target.value)}
-                              disabled={notesExporting}
-                              className="mt-1"
-                            >
-                              <option value="xlsx">Excel (.xlsx)</option>
-                              <option value="csv">CSV (.csv)</option>
-                            </SelectField>
-                          </label>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <h4 className="text-base font-bold text-[#003366]">
+                              Danışman Notları — {selectedStudent.ad_soyad}
+                            </h4>
+                            <p className="mt-1 text-xs text-slate-500">
+                              Bu notları öğrenci göremez. Danışman değişse bile notu oluşturan danışman bilgisi korunur.
+                            </p>
+                          </div>
                           <button
                             type="button"
-                            onClick={handleExportStudentNotes}
-                            disabled={notesExporting || notesLoading}
-                            className="rounded-lg border border-[#003366] px-4 py-2 text-sm font-semibold text-[#003366] transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            onClick={() => {
+                              const currentNo = selectedStudent.ogrenci_no;
+                              setSelectedStudent(null);
+                              setNotesInitialSelected([currentNo]);
+                              setShowNotesView(true);
+                            }}
+                            className="rounded-lg border border-[#003366] bg-white px-3 py-1.5 text-xs font-semibold text-[#003366] transition-colors hover:bg-blue-50"
                           >
-                            {notesExporting ? 'Hazırlanıyor...' : 'Dışa aktar'}
+                            Toplu Not Paneline Git
                           </button>
                         </div>
                       </div>
@@ -2457,6 +2700,8 @@ function StudentPortal({ onAcademicUnitChange }) {
       const next = {
         ...prev,
         [name]: normalizedValue,
+        ...(name === 'engel_durumu' && value === 'YOK' ? { engel_belgesi_var_mi: '' } : {}),
+        ...(name === 'burs_aliyor_mu' && value === 'HAYIR' ? { burs_miktari: 0, burslar: [] } : {}),
         ...(name === 'ikamet_turu' && value !== 'Diğer' ? { ikamet_diger_aciklama: '' } : {}),
         ...(name === 'ailede_engelli_birey' && value === 'YOK' ? { ailede_engelli_aciklama: '' } : {})
       };
@@ -2464,6 +2709,52 @@ function StudentPortal({ onAcademicUnitChange }) {
         next.toplam_kardes_sayisi = calculateTotalSiblings(next);
       }
       return next;
+    });
+  };
+
+  const updateScholarshipItem = (index, field, rawValue) => {
+    setFormData((prev) => {
+      const current = Array.isArray(prev?.burslar) ? [...prev.burslar] : [];
+      const nextValue = field === 'miktar'
+        ? (rawValue === '' ? '' : Number(String(rawValue).replace(/[^0-9]/g, '').slice(0, 8)))
+        : rawValue;
+      current[index] = { ...(current[index] || { kurum: '', miktar: '' }), [field]: nextValue };
+      const total = current.reduce((sum, item) => sum + (Number(item?.miktar) || 0), 0);
+      return { ...prev, burslar: current, burs_miktari: total };
+    });
+  };
+
+  const setStandardScholarshipAmount = (institution, rawValue) => {
+    setFormData((prev) => {
+      const current = Array.isArray(prev?.burslar) ? [...prev.burslar] : [];
+      const numericVal = rawValue === '' ? '' : Number(String(rawValue).replace(/[^0-9]/g, '').slice(0, 8));
+      const idx = current.findIndex((item) => item?.kurum === institution);
+      if (idx >= 0) {
+        if (numericVal === '' || numericVal === 0) {
+          current.splice(idx, 1);
+        } else {
+          current[idx] = { kurum: institution, miktar: numericVal };
+        }
+      } else if (numericVal !== '' && numericVal > 0) {
+        current.push({ kurum: institution, miktar: numericVal });
+      }
+      const total = current.reduce((sum, item) => sum + (Number(item?.miktar) || 0), 0);
+      return { ...prev, burslar: current, burs_miktari: total };
+    });
+  };
+
+  const addCustomScholarship = () => {
+    setFormData((prev) => {
+      const current = Array.isArray(prev?.burslar) ? [...prev.burslar] : [];
+      return { ...prev, burslar: [...current, { kurum: '', miktar: '' }] };
+    });
+  };
+
+  const removeScholarshipItem = (index) => {
+    setFormData((prev) => {
+      const current = Array.isArray(prev?.burslar) ? prev.burslar.filter((_, i) => i !== index) : [];
+      const total = current.reduce((sum, item) => sum + (Number(item?.miktar) || 0), 0);
+      return { ...prev, burslar: current, burs_miktari: total };
     });
   };
 
@@ -3050,25 +3341,48 @@ function StudentPortal({ onAcademicUnitChange }) {
                     </label>
                   </div>
                   {formData?.engel_durumu === 'VAR' && (
-                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={3}
-                        name="engel_orani"
-                        value={formData?.engel_orani || ''}
-                        onChange={handleChange}
-                        placeholder="Oran (% 1-100, örn: 40)"
-                        className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
-                      />
-                      <input
-                        type="text"
-                        name="engel_aciklama"
-                        value={formData?.engel_aciklama || ''}
-                        onChange={handleChange}
-                        placeholder="Engelli olunan durum"
-                        className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
-                      />
+                    <div className="mt-2 space-y-3">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={3}
+                          name="engel_orani"
+                          value={formData?.engel_orani || ''}
+                          onChange={handleChange}
+                          placeholder="Oran (% 1-100, örn: 40)"
+                          className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                        />
+                        <input
+                          type="text"
+                          name="engel_aciklama"
+                          value={formData?.engel_aciklama || ''}
+                          onChange={handleChange}
+                          placeholder="Engelli olunan durum"
+                          className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                        />
+                      </div>
+                      <fieldset>
+                        <legend className="text-xs font-semibold text-slate-600">Engellilik belgesi</legend>
+                        <div className="mt-1 flex flex-wrap gap-4">
+                          {[
+                            { value: 'EVET', label: 'Belgem var (Resmi engelli)' },
+                            { value: 'HAYIR', label: 'Belgem yok (Gayrı resmi)' }
+                          ].map((option) => (
+                            <label key={option.value} className="inline-flex cursor-pointer items-center gap-2 text-sm">
+                              <input
+                                type="radio"
+                                name="engel_belgesi_var_mi"
+                                value={option.value}
+                                checked={formData?.engel_belgesi_var_mi === option.value}
+                                onChange={handleChange}
+                                className="text-[#003366] focus:ring-[#003366]"
+                              />
+                              <span>{option.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
                     </div>
                   )}
                 </div>
@@ -3673,18 +3987,73 @@ function StudentPortal({ onAcademicUnitChange }) {
                     </label>
                   </div>
                   {formData?.burs_aliyor_mu === 'EVET' && (
-                    <input
-                      type="number"
-                      min="0"
-                      inputMode="numeric"
-                      name="burs_miktari"
-                      value={numericInputValue(formData?.burs_miktari)}
-                      onFocus={handleNumericFocus}
-                      onKeyDown={blockInvalidNumberKeys}
-                      onChange={handleChange}
-                      placeholder="Miktar (TL/Ay)"
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded mt-1 text-sm"
-                    />
+                    <div className="mt-2 space-y-2 border-t border-slate-200 pt-2">
+                      <div className="text-[11px] font-semibold text-slate-500">Standart Burslar (TL/Ay)</div>
+                      {STANDARD_SCHOLARSHIP_INSTITUTIONS.map((institution) => {
+                        const existing = (formData?.burslar || []).find((b) => b?.kurum === institution);
+                        return (
+                          <div key={institution} className="flex items-center gap-2">
+                            <span className="flex-1 text-xs font-medium text-slate-700">{institution}</span>
+                            <input
+                              type="number"
+                              min="0"
+                              inputMode="numeric"
+                              value={numericInputValue(existing?.miktar)}
+                              onKeyDown={blockInvalidNumberKeys}
+                              onChange={(e) => setStandardScholarshipAmount(institution, e.target.value)}
+                              placeholder="0 TL"
+                              className="w-28 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-right text-xs"
+                            />
+                          </div>
+                        );
+                      })}
+
+                      {(formData?.burslar || []).map((item, idx) => {
+                        if (STANDARD_SCHOLARSHIP_INSTITUTIONS.includes(item?.kurum)) return null;
+                        return (
+                          <div key={`custom-burs-${idx}`} className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={item?.kurum || ''}
+                              onChange={(e) => updateScholarshipItem(idx, 'kurum', e.target.value)}
+                              placeholder="Kurum / Vakıf adı"
+                              className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              type="number"
+                              min="0"
+                              inputMode="numeric"
+                              value={numericInputValue(item?.miktar)}
+                              onKeyDown={blockInvalidNumberKeys}
+                              onChange={(e) => updateScholarshipItem(idx, 'miktar', e.target.value)}
+                              placeholder="TL"
+                              className="w-24 rounded border border-slate-300 bg-white px-2 py-1.5 text-right text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeScholarshipItem(idx)}
+                              aria-label="Bursu kaldır"
+                              className="rounded border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-500 hover:border-red-200 hover:text-red-600"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        );
+                      })}
+
+                      <div className="flex items-center justify-between pt-1">
+                        <button
+                          type="button"
+                          onClick={addCustomScholarship}
+                          className="text-xs font-semibold text-[#003366] hover:underline"
+                        >
+                          + Başka Burs Ekle
+                        </button>
+                        <span className="text-xs font-bold text-emerald-700">
+                          Toplam: {formData?.burs_miktari || 0} TL
+                        </span>
+                      </div>
+                    </div>
                   )}
                 </div>
 
@@ -3831,6 +4200,34 @@ export default function App() {
     return saved ? JSON.parse(saved) : null;
   });
   const [academicUnitLabel, setAcademicUnitLabel] = useState('');
+  const [activeRoleView, setActiveRoleView] = useState(() => {
+    const saved = localStorage.getItem('selcuk_user');
+    const parsed = saved ? JSON.parse(saved) : null;
+    return parsed?.rol === 'ADMIN' ? 'admin' : 'advisor';
+  });
+  const [scholarshipCriteria, setScholarshipCriteria] = useState(DEFAULT_SCHOLARSHIP_CRITERIA);
+  const [criteriaMeta, setCriteriaMeta] = useState(null);
+
+  useEffect(() => {
+    if (!token || !user || (user.rol !== 'DANISMAN' && user.rol !== 'ADMIN' && !user.is_admin)) {
+      return;
+    }
+    let cancelled = false;
+    fetch(`${API_BASE_URL}/scholarship-criteria`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && data.success && data.data) {
+          setScholarshipCriteria(mergeScholarshipCriteria(data.data));
+          setCriteriaMeta(data.meta || null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [token, user]);
 
   const login = async (username, password, expectedRole) => {
     const email = expectedRole === 'OGRENCI' && /^\d+$/.test(username)
@@ -3848,7 +4245,11 @@ export default function App() {
       throw new Error(`${msg}${detail}`);
     }
 
-    if (data.user.rol !== expectedRole) {
+    const matchesExpected =
+      expectedRole === 'DANISMAN'
+        ? (data.user.rol === 'DANISMAN' || data.user.rol === 'ADMIN')
+        : data.user.rol === expectedRole;
+    if (!matchesExpected) {
       throw new Error('Bu hesap seçtiğiniz giriş türüne ait değil.');
     }
 
@@ -3856,6 +4257,7 @@ export default function App() {
     localStorage.setItem('selcuk_user', JSON.stringify(data.user));
     setToken(data.token);
     setUser(data.user);
+    setActiveRoleView(data.user.rol === 'ADMIN' ? 'admin' : 'advisor');
     setAcademicUnitLabel('');
   };
 
@@ -3864,8 +4266,13 @@ export default function App() {
     localStorage.removeItem('selcuk_user');
     setToken(null);
     setUser(null);
+    setActiveRoleView('advisor');
     setAcademicUnitLabel('');
   };
+
+  const isAdminAccount = Boolean(user && (user.is_admin || user.rol === 'ADMIN'));
+  const isAdvisorAccount = Boolean(user && (user.is_advisor || user.rol === 'DANISMAN'));
+  const showingAdminView = Boolean(user && isAdminAccount && (activeRoleView === 'admin' || !isAdvisorAccount));
 
   const authValue = { token, user, login, logout };
 
@@ -3886,11 +4293,11 @@ export default function App() {
                   />
                 </div>
                 <div>
-                  <span className={`font-bold tracking-tight text-white ${user.rol === 'DANISMAN'
+                  <span className={`font-bold tracking-tight text-white ${(user.rol === 'DANISMAN' || user.rol === 'ADMIN')
                     ? 'text-sm sm:text-base'
                     : 'max-w-[88px] text-xs leading-tight sm:max-w-none sm:text-base'
                     }`}>
-                    {user.rol === 'DANISMAN' ? 'Danışman Portalı' : (
+                    {showingAdminView ? 'Yönetici (Admin) Paneli' : user.rol === 'DANISMAN' ? 'Danışman Portalı' : (
                       <>
                         <span className="sm:hidden">Öğrenci</span>
                         <span className="hidden sm:inline">Öğrenci Portalı</span>
@@ -3945,8 +4352,27 @@ export default function App() {
         <main className="flex-1">
           {!user ? (
             <LoginPage />
+          ) : showingAdminView ? (
+            <AdminDashboard
+              token={token}
+              apiBaseUrl={API_BASE_URL}
+              criteria={scholarshipCriteria}
+              criteriaMeta={criteriaMeta}
+              onCriteriaUpdated={(nextCriteria, nextMeta) => {
+                setScholarshipCriteria(mergeScholarshipCriteria(nextCriteria));
+                setCriteriaMeta(nextMeta || null);
+              }}
+              canSwitchToAdvisor={isAdvisorAccount}
+              onSwitchToAdvisor={() => setActiveRoleView('advisor')}
+            />
           ) : user.rol === 'DANISMAN' ? (
-            <AdvisorDashboard onAcademicUnitChange={setAcademicUnitLabel} />
+            <AdvisorDashboard
+              onAcademicUnitChange={setAcademicUnitLabel}
+              scholarshipCriteria={scholarshipCriteria}
+              criteriaMeta={criteriaMeta}
+              isAdmin={isAdminAccount}
+              onSwitchToAdmin={() => setActiveRoleView('admin')}
+            />
           ) : (
             <StudentPortal onAcademicUnitChange={setAcademicUnitLabel} />
           )}
