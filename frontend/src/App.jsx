@@ -3,6 +3,7 @@ import selcukLogo from '../img/SelcukLogo.png';
 import { ADVANCED_FILTER_FIELDS, filterStudentsByCriteria } from './studentFilters.js';
 import { createStudentListWorkbook } from './studentListExport.js';
 import { createNotesCsv, createNotesWorkbook } from './studentNotesExport.js';
+import SelectField from './SelectField.jsx';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1';
 const ZIMBRA_WEBMAIL_URL = 'https://ogrposta.selcuk.edu.tr/';
@@ -848,7 +849,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
               <div><span className="text-[#B08A00]">{stats.ioCount}</span> İkinci Öğretim</div>
             </div>
           </div>
-          <div className="rounded-xl bg-slate-100 p-2.5 text-[#003366]">
+          <div className="rounded-xl bg-[#FFF7D6] p-2.5 text-[#6B5300]">
             <Icons.GraduationCap className="h-5 w-5" />
           </div>
         </div>
@@ -905,34 +906,35 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              <select
+              <SelectField
                 aria-label="Sınıfa göre filtrele"
                 value={classFilter}
                 onChange={(e) => setClassFilter(e.target.value)}
-                className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30"
+                className="min-w-0"
               >
                 <option value="ALL">Tüm sınıflar</option>
                 {['1', '2', '3', '4'].map((cls) => <option key={cls} value={cls}>{cls}. Sınıf</option>)}
-              </select>
-              <select
+              </SelectField>
+              <SelectField
                 aria-label="Öğretim türüne göre filtrele"
                 value={educationTypeFilter}
                 onChange={(e) => setEducationTypeFilter(e.target.value)}
-                className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30"
+                className="min-w-0"
               >
                 <option value="ALL">Tüm öğretim türleri</option>
                 <option value="N.Ö.">Normal Öğretim</option>
                 <option value="İ.Ö.">İkinci Öğretim</option>
-              </select>
-              <select
+              </SelectField>
+              <SelectField
                 aria-label="Özel duruma göre filtrele"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30 sm:col-span-2 lg:col-span-1"
+                className="min-w-0"
+                wrapperClassName="sm:col-span-2 lg:col-span-1"
               >
                 <option value="ALL">Tüm durumlar</option>
                 <option value="SPECIAL">Sağlık / engel bildirimi olanlar</option>
-              </select>
+              </SelectField>
             </div>
           </div>
 
@@ -968,7 +970,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                       key={`advanced-filter-${index}`}
                       className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.2fr)_auto]"
                     >
-                      <select
+                      <SelectField
                         aria-label={`Filtre ${index + 1} alanı`}
                         value={filter.field}
                         onChange={(event) => {
@@ -981,38 +983,38 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                             value: ''
                           });
                         }}
-                        className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30"
+                        className="min-w-0"
                       >
                         <option value="">Alan seçin</option>
                         {ADVANCED_FILTER_FIELDS.map((field) => (
                           <option key={field.key} value={field.key}>{field.label}</option>
                         ))}
-                      </select>
+                      </SelectField>
 
                       {selectedField && (
                         <>
-                          <select
+                          <SelectField
                             aria-label={`Filtre ${index + 1} koşulu`}
                             value={filter.operator}
                             onChange={(event) => updateAdvancedFilter(index, {
                               operator: event.target.value
                             })}
-                            className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30"
+                            className="min-w-0"
                           >
                             {selectedField.operators.map((operator) => (
                               <option key={operator.value} value={operator.value}>
                                 {operator.label}
                               </option>
                             ))}
-                          </select>
+                          </SelectField>
                           {selectedField.type === 'choice' ? (
-                            <select
+                            <SelectField
                               aria-label={`Filtre ${index + 1} değeri`}
                               value={filter.value}
                               onChange={(event) => updateAdvancedFilter(index, {
                                 value: event.target.value
                               })}
-                              className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30"
+                              className="min-w-0"
                             >
                               <option value="">Değer seçin</option>
                               {selectedField.options.map((option) => (
@@ -1020,7 +1022,7 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                                   {option.label}
                                 </option>
                               ))}
-                            </select>
+                            </SelectField>
                           ) : (
                             <input
                               aria-label={`Filtre ${index + 1} değeri`}
@@ -1654,27 +1656,27 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                           <div className="mt-4 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
                             <label className="block text-xs font-semibold text-slate-600">
                               Dışa aktarılacak notlar
-                              <select
+                              <SelectField
                                 value={notesExportScope}
                                 onChange={(event) => setNotesExportScope(event.target.value)}
                                 disabled={notesExporting}
-                                className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700"
+                                className="mt-1"
                               >
                                 <option value="STUDENT">Bu öğrencinin notları</option>
                                 <option value="ALL">Tüm öğrencilerin notları</option>
-                              </select>
+                              </SelectField>
                             </label>
                             <label className="block text-xs font-semibold text-slate-600">
                               Dosya formatı
-                              <select
+                              <SelectField
                                 value={notesExportFormat}
                                 onChange={(event) => setNotesExportFormat(event.target.value)}
                                 disabled={notesExporting}
-                                className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700"
+                                className="mt-1"
                               >
                                 <option value="xlsx">Excel (.xlsx)</option>
                                 <option value="csv">CSV (.csv)</option>
-                              </select>
+                              </SelectField>
                             </label>
                             <button
                               type="button"
@@ -1690,17 +1692,17 @@ function AdvisorDashboard({ onAcademicUnitChange }) {
                         <form onSubmit={handleSaveStudentNote} className="space-y-3">
                           <label className="block text-sm font-semibold text-slate-700">
                             Not türü
-                            <select
+                            <SelectField
                               value={noteType}
                               onChange={(event) => setNoteType(event.target.value)}
                               disabled={notesSaving}
-                              className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#F2C94C] focus:ring-2 focus:ring-[#F2C94C]/30"
+                              className="mt-1"
                             >
                               <option value="GENEL">Genel</option>
                               <option value="AKADEMIK">Akademik</option>
                               <option value="BURSLAR">Burs</option>
                               <option value="GORUSME">Görüşme</option>
-                            </select>
+                            </SelectField>
                           </label>
                           <label className="block text-sm font-semibold text-slate-700">
                             Not
@@ -2313,17 +2315,17 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
 
       <form onSubmit={handleSaveForm} className="space-y-4 sm:space-y-6">
         {/* ==================================================================== */}
-        {/* 1. AKADEMİK KAYITLAR VE ÖĞRENCİ GİRİŞ BİLGİLERİ */}
+        {/* 1. AKADEMİK KAYITLAR */}
         {/* ==================================================================== */}
         {(activeTab === 'ALL' || activeTab === '1') && (
           <section className="bg-white rounded-md border border-slate-200 p-4 shadow-sm space-y-4 sm:p-6">
             <div className="border-b-2 border-[#F2C94C] pb-2">
               <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-[#003366] sm:text-lg">
                 <Icons.ShieldCheck className="h-5 w-5 shrink-0 text-[#B08A00]" />
-                <span>1. Akademik Kayıt ve Kişisel Bilgiler</span>
+                <span>1. Akademik Kayıt Bilgileri</span>
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Kurumsal kayıt ve GANO bilgileri görüntülenir; diğer alanları öğrenci güncelleyebilir.
+                Kurumsal kayıt ve GANO bilgileri görüntülenir.
               </p>
             </div>
 
@@ -2334,26 +2336,6 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
               <ReadOnlyField label="Bölümü" value={formData?.akademik_bolum?.ad || 'Bilgisayar Mühendisliği'} />
               <ReadOnlyField label="Öğretim Türü" value={formatEducationType(formData?.ogretim_turu)} />
               <ReadOnlyField label="GANO" value={formData?.genel_akademik_not_ortalamasi} />
-              {[
-                { name: 'dogum_yeri', label: 'Doğum Yeri', type: 'text', placeholder: 'Örn. Ankara' },
-                { name: 'dogum_tarihi', label: 'Doğum Tarihi', type: 'date' },
-                { name: 'uyruk', label: 'Uyruğu', type: 'text', placeholder: 'Örn. T.C.' },
-                { name: 'onceki_mezun_okul', label: 'Önceki Mezun Olduğu Okul', type: 'text' }
-              ].map((field) => (
-                <label key={field.name} className="min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-3">
-                  <span className="block text-[11px] font-medium tracking-wide text-slate-500">
-                    {field.label}
-                  </span>
-                  <input
-                    type={field.type}
-                    name={field.name}
-                    value={formData?.[field.name] || ''}
-                    onChange={handleChange}
-                    placeholder={field.placeholder}
-                    className="mt-1 w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none focus:text-[#003366]"
-                  />
-                </label>
-              ))}
             </dl>
           </section>
         )}
@@ -2373,11 +2355,11 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-[#333333] mb-1">Kan Grubu</label>
-                <select
+                <SelectField
                   name="kan_grubu"
                   value={formData?.kan_grubu || 'A Rh+'}
                   onChange={handleChange}
-                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded font-bold text-rose-700 focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
+                  className="app-select--accent"
                 >
                   <option value="A Rh+">A Rh(+)</option>
                   <option value="A Rh-">A Rh(-)</option>
@@ -2387,7 +2369,7 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                   <option value="AB Rh-">AB Rh(-)</option>
                   <option value="0 Rh+">0 Rh(+)</option>
                   <option value="0 Rh-">0 Rh(-)</option>
-                </select>
+                </SelectField>
               </div>
 
               <div>
@@ -2420,18 +2402,17 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-[#333333] mb-1">İkametgah Türü</label>
-                <select
+                <SelectField
                   name="ikamet_turu"
                   value={formData?.ikamet_turu || 'KYK Yurdu'}
                   onChange={handleChange}
-                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
                 >
                   <option value="Ev">Kendi / Öğrenci Evi</option>
                   <option value="KYK Yurdu">KYK Devlet Yurdu</option>
                   <option value="Özel Yurt">Özel Yurt / Apart</option>
                   <option value="Ailesiyle">Ailesiyle Birlikte</option>
                   <option value="Diğer">Diğer</option>
-                </select>
+                </SelectField>
               </div>
 
               <div className="sm:col-span-2">
@@ -2471,6 +2452,27 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                 className="mt-1 w-full rounded border border-slate-300 bg-[#F8F9FA] px-3.5 py-2.5 text-sm font-normal text-[#333333] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#003366]"
               />
             </label>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {[
+                { name: 'dogum_yeri', label: 'Doğum Yeri', type: 'text', placeholder: 'Örn. Ankara' },
+                { name: 'dogum_tarihi', label: 'Doğum Tarihi', type: 'date' },
+                { name: 'uyruk', label: 'Uyruğu', type: 'text', placeholder: 'Örn. T.C.' },
+                { name: 'onceki_mezun_okul', label: 'Önceki Mezun Olduğu Okul', type: 'text' }
+              ].map((field) => (
+                <label key={field.name} className="block text-sm font-semibold text-[#333333]">
+                  {field.label}
+                  <input
+                    type={field.type}
+                    name={field.name}
+                    value={formData?.[field.name] || ''}
+                    onChange={handleChange}
+                    placeholder={field.placeholder}
+                    className="mt-1 w-full rounded border border-slate-300 bg-[#F8F9FA] px-3.5 py-2.5 text-sm font-normal text-[#333333] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#003366]"
+                  />
+                </label>
+              ))}
+            </div>
           </section>
         )}
 
@@ -2674,15 +2676,16 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                   <h3 className="font-bold text-[#003366] text-sm uppercase">ANNE BİLGİLERİ</h3>
                   <div className="flex items-center space-x-2">
                     <label className="text-xs text-[#666666]">Durum:</label>
-                    <select
+                    <SelectField
                       name="anne_hayatta"
                       value={formData?.anne_hayatta || 'SAĞ'}
                       onChange={handleChange}
-                      className="px-2.5 py-1 bg-white border border-slate-300 rounded font-semibold text-xs"
+                      className="app-select--compact"
+                      wrapperClassName="w-auto shrink-0"
                     >
                       <option value="SAĞ">Sağ</option>
                       <option value="VEFAT">Vefat Etti</option>
-                    </select>
+                    </SelectField>
                   </div>
                 </div>
 
@@ -2723,15 +2726,14 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-xs font-semibold text-[#666666] mb-1">Sosyal Güvence</label>
-                    <select
+                    <SelectField
                       name="anne_sosyal_guvence"
                       value={formData?.anne_sosyal_guvence || 'VAR'}
                       onChange={handleChange}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
                     >
                       <option value="VAR">Var (SGK/Bağkur)</option>
                       <option value="YOK">Yok</option>
-                    </select>
+                    </SelectField>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#666666] mb-1">Aylık Geliri (TL)</label>
@@ -2790,15 +2792,16 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                   <h3 className="font-bold text-[#003366] text-sm uppercase">BABA BİLGİLERİ</h3>
                   <div className="flex items-center space-x-2">
                     <label className="text-xs text-[#666666]">Durum:</label>
-                    <select
+                    <SelectField
                       name="baba_hayatta"
                       value={formData?.baba_hayatta || 'SAĞ'}
                       onChange={handleChange}
-                      className="px-2.5 py-1 bg-white border border-slate-300 rounded font-semibold text-xs"
+                      className="app-select--compact"
+                      wrapperClassName="w-auto shrink-0"
                     >
                       <option value="SAĞ">Sağ</option>
                       <option value="VEFAT">Vefat Etti</option>
-                    </select>
+                    </SelectField>
                   </div>
                 </div>
 
@@ -2839,15 +2842,14 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-xs font-semibold text-[#666666] mb-1">Sosyal Güvence</label>
-                    <select
+                    <SelectField
                       name="baba_sosyal_guvence"
                       value={formData?.baba_sosyal_guvence || 'VAR'}
                       onChange={handleChange}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
                     >
                       <option value="VAR">Var (SGK/Bağkur)</option>
                       <option value="YOK">Yok</option>
-                    </select>
+                    </SelectField>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#666666] mb-1">Aylık Geliri (TL)</label>
@@ -2918,32 +2920,30 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-[#333333] mb-1">Anne-Baba Birlikte mi Yaşıyor?</label>
-                <select
+                <SelectField
                   name="anne_baba_birlikte_mi"
                   value={formData?.anne_baba_birlikte_mi || 'BİRLİKTE'}
                   onChange={handleChange}
-                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
                 >
                   <option value="BİRLİKTE">Birlikte</option>
                   <option value="BOŞANMIŞ">Boşanmış</option>
                   <option value="AYRI">Ayrı Yaşıyor</option>
-                </select>
+                </SelectField>
               </div>
 
               <div>
                 <label className="block text-sm font-semibold text-[#333333] mb-1">Ailede Engelli Birey Var mı?</label>
-                <select
+                <SelectField
                   name="ailede_engelli_birey"
                   value={formData?.ailede_engelli_birey || 'YOK'}
                   onChange={handleChange}
-                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
                 >
                   <option value="YOK">Yok</option>
                   <option value="ANNE">Anne</option>
                   <option value="BABA">Baba</option>
                   <option value="KARDEŞ">Kardeş</option>
                   <option value="BİRDEN FAZLA">Birden Fazla</option>
-                </select>
+                </SelectField>
               </div>
 
               <div>
@@ -2961,17 +2961,16 @@ function StudentPortal({ activePortalTab, onAcademicUnitChange }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-[#333333] mb-1">Ailenizin Oturduğu Ev</label>
-                <select
+                <SelectField
                   name="aile_oturdugu_ev"
                   value={formData?.aile_oturdugu_ev || 'KENDİ EVİ'}
                   onChange={handleChange}
-                  className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
                 >
                   <option value="KENDİ EVİ">Kendi Evi (Borçsuz)</option>
                   <option value="KREDİ ÖDEMELİ KENDİ EVİ">Kredi Ödemeli Kendi Evi</option>
                   <option value="KİRA">Kira</option>
                   <option value="LOJMAN">Lojman / Yakının Evi (Kira Ödenmiyor)</option>
-                </select>
+                </SelectField>
               </div>
 
               <div>

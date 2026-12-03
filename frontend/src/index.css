@@ -45,6 +45,133 @@
   .selcuk-th {
     @apply bg-[#F1F5F9] text-[#003366] font-semibold uppercase tracking-wider text-xs py-3.5 px-6 border-b border-slate-200;
   }
+
+  .app-select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    min-width: 0;
+    border: 1px solid #dbe3ee;
+    border-radius: 0.75rem;
+    background-color: #f8fafc;
+    padding: 0.625rem 0.875rem;
+    color: #334155;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .app-select:hover:not(:disabled) {
+    border-color: #cbd5e1;
+    background-color: #fff;
+  }
+
+  .app-select:focus-visible {
+    border-color: #d6aa19;
+    background-color: #fff;
+    outline: none;
+    box-shadow: 0 0 0 3px rgb(242 201 76 / 0.24);
+  }
+
+  .app-select:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .app-select--compact {
+    width: auto;
+    min-width: 6rem;
+    border-radius: 0.5rem;
+    padding: 0.25rem 0.625rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  .app-select--accent {
+    color: #be123c;
+    font-weight: 700;
+  }
+
+  .app-select__value {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app-select__chevron {
+    flex: none;
+    height: 1rem;
+    width: 1rem;
+    color: #94a3b8;
+    transition: transform 150ms ease;
+  }
+
+  .app-select__chevron--open {
+    transform: rotate(180deg);
+  }
+
+  .app-select__menu {
+    position: absolute;
+    z-index: 50;
+    top: calc(100% + 0.375rem);
+    left: 0;
+    width: max-content;
+    min-width: 100%;
+    max-width: min(22rem, calc(100vw - 2rem));
+    max-height: 16rem;
+    overflow-y: auto;
+    border: 1px solid #dbe3ee;
+    border-radius: 0.875rem;
+    background: #fff;
+    padding: 0.3rem;
+    box-shadow: 0 14px 35px rgb(15 23 42 / 0.14), 0 3px 8px rgb(15 23 42 / 0.06);
+    animation: app-select-menu-enter 120ms ease-out both;
+  }
+
+  .app-select__option {
+    border-radius: 0.6rem;
+    padding: 0.55rem 0.75rem;
+    color: #334155;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .app-select__option[data-active="true"] {
+    background: #f1f5f9;
+    color: #003366;
+  }
+
+  .app-select__option[data-selected="true"] {
+    background: #eff6ff;
+    color: #003366;
+    font-weight: 600;
+  }
+
+  .app-select__option[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  @keyframes app-select-menu-enter {
+    from {
+      opacity: 0;
+      transform: translateY(-0.25rem);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 }
 
 /* Custom scrollbars */
