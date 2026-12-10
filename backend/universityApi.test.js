@@ -10,15 +10,16 @@ describe('UniversityApiClient', () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          eposta: '202633001@ogr.selcuk.edu.tr',
+          eposta: '233301905@ogr.selcuk.edu.tr',
           dogrulandi: true
         })
       })
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          ogrenci_no: '202633001',
-          ad_soyad: 'Erkan Yavuz',
+          ogrenci_no: '233301905',
+          ad: 'Elif',
+          soyad: 'Yıldırım',
           fakulte: 'Teknoloji Fakültesi',
           bolum: 'Bilgisayar Mühendisliği Bölümü',
           sinif: 1,
@@ -26,18 +27,18 @@ describe('UniversityApiClient', () => {
           mezun_olabilir: false,
           ogrenim_durumu: 'Aktif',
           uyruk: 'T.C.',
-          danisman_sicil: '7121',
+          danisman_eposta: 'ekaraca@selcuk.edu.tr',
           danisman: 'Doç. Dr. Ecrin Karaca'
         })
       });
     const client = new UniversityApiClient('https://tf.selcuk.edu.tr/testapi/');
 
-    await expect(client.login('202633001@ogr.selcuk.edu.tr', 'Ogrenci2026!'))
+    await expect(client.login('233301905@ogr.selcuk.edu.tr', 'Ogrenci2026!'))
       .resolves.toMatchObject({
-        username: '202633001@ogr.selcuk.edu.tr',
+        username: '233301905@ogr.selcuk.edu.tr',
         rol: 'OGRENCI',
-        referans_id: '202633001',
-        ad_soyad: 'Erkan Yavuz'
+        referans_id: '233301905',
+        ad_soyad: 'Elif Yıldırım'
       });
     expect(global.fetch).toHaveBeenNthCalledWith(
       1,
@@ -45,19 +46,19 @@ describe('UniversityApiClient', () => {
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({
-          eposta: '202633001@ogr.selcuk.edu.tr',
+          eposta: '233301905@ogr.selcuk.edu.tr',
           sifre: 'Ogrenci2026!'
         })
       })
     );
     expect(global.fetch).toHaveBeenNthCalledWith(
       2,
-      'https://tf.selcuk.edu.tr/testapi/ogrenci/202633001',
+      'https://tf.selcuk.edu.tr/testapi/ogrenci/233301905',
       expect.anything()
     );
   });
 
-  it('authenticates the documented advisor account using its published linked sicil', async () => {
+  it('authenticates the documented advisor account using its published e-posta', async () => {
     jest.spyOn(global, 'fetch')
       .mockResolvedValueOnce({
         ok: true,
@@ -69,8 +70,8 @@ describe('UniversityApiClient', () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          danisman_sicil: '7121',
-          danisman: 'Doç. Dr. Ecrin Karaca',
+          unvan_ad_soyad: 'Doç. Dr. Ecrin Karaca',
+          eposta: 'ekaraca@selcuk.edu.tr',
           ogrenci_sayisi: 8,
           ogrenciler: []
         })
@@ -81,12 +82,12 @@ describe('UniversityApiClient', () => {
       .resolves.toMatchObject({
         username: 'ekaraca@selcuk.edu.tr',
         rol: 'DANISMAN',
-        sicil_no: '7121',
+        referans_id: 'ekaraca@selcuk.edu.tr',
         ad_soyad: 'Doç. Dr. Ecrin Karaca'
       });
     expect(global.fetch).toHaveBeenNthCalledWith(
       2,
-      'https://tf.selcuk.edu.tr/testapi/danisman/7121/ogrenciler',
+      'https://tf.selcuk.edu.tr/testapi/danisman/ekaraca%40selcuk.edu.tr',
       expect.anything()
     );
   });
@@ -95,13 +96,13 @@ describe('UniversityApiClient', () => {
     jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({
-        eposta: '202633001@ogr.selcuk.edu.tr',
+        eposta: '233301905@ogr.selcuk.edu.tr',
         dogrulandi: false
       })
     });
     const client = new UniversityApiClient('https://tf.selcuk.edu.tr/testapi');
 
-    await expect(client.login('202633001@ogr.selcuk.edu.tr', 'wrong'))
+    await expect(client.login('233301905@ogr.selcuk.edu.tr', 'wrong'))
       .rejects.toMatchObject({
         statusCode: 401,
         message: 'E-posta veya şifre hatalı.'
@@ -109,22 +110,28 @@ describe('UniversityApiClient', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects verified personnel accounts that are not listed as advisors', async () => {
-    jest.spyOn(global, 'fetch').mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        eposta: 'rcoskun@selcuk.edu.tr',
-        dogrulandi: true
+  it('rejects verified personnel accounts that are not advisor records', async () => {
+    jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eposta: 'yok@selcuk.edu.tr',
+          dogrulandi: true
+        })
       })
-    });
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        json: async () => ({ detail: 'Bu e-postayla eşleştirilmiş danışman yok' })
+      });
     const client = new UniversityApiClient('https://tf.selcuk.edu.tr/testapi');
 
-    await expect(client.login('rcoskun@selcuk.edu.tr', 'Sedir77!'))
+    await expect(client.login('yok@selcuk.edu.tr', 'Sedir77!'))
       .rejects.toMatchObject({
-        statusCode: 403,
-        message: 'Bu test API hesabı için danışman sicil bilgisi bulunamadı.'
+        statusCode: 404,
+        message: 'Bu e-postayla eşleştirilmiş danışman yok'
       });
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
   it('preserves upstream error status and detail', async () => {

@@ -4,6 +4,7 @@ import {
   EMPTY_ADVANCED_FILTERS,
   filterStudentsByAdvancedForm,
   filterStudentsByCriteria,
+  filterStudentsByCustomCriteria,
   getActiveFilterChips
 } from './studentFilters.js';
 
@@ -70,6 +71,34 @@ test('blank and invalid criteria do not hide students', () => {
   ]);
 
   assert.deepEqual(result, students);
+});
+
+test('custom filters support text contains, numeric comparisons, choices, and AND logic', () => {
+  const customStudents = [
+    {
+      ogrenci_no: '101',
+      ad_soyad: 'Bilge Aydın',
+      gano: 3.6,
+      kan_grubu: 'A Rh+',
+      dogum_tarihi: '2004-04-15'
+    },
+    {
+      ogrenci_no: '102',
+      ad_soyad: 'Zeynep Bilgin',
+      gano: 2.1,
+      kan_grubu: 'B Rh-',
+      dogum_tarihi: '2003-08-20'
+    }
+  ];
+
+  const result = filterStudentsByCustomCriteria(customStudents, [
+    { field: 'ad_soyad', operator: 'contains', value: 'bil' },
+    { field: 'gano', operator: 'gte', value: '3.0' },
+    { field: 'kan_grubu', operator: 'equals', value: 'A Rh+' },
+    { field: 'dogum_tarihi', operator: 'after', value: '2004-01-01' }
+  ]);
+
+  assert.deepEqual(result.map((student) => student.ogrenci_no), ['101']);
 });
 
 test('structured advanced filter handles ranges, choices, and Turkish text together', () => {

@@ -1,18 +1,5 @@
 const DEFAULT_BASE_URL = 'https://tf.selcuk.edu.tr/testapi';
 
-const advisorSicilByEmail = new Map([
-  ['ekaraca@selcuk.edu.tr', '7121'],
-  ['ytemiz@selcuk.edu.tr', '4549'],
-  ['eyalcin@selcuk.edu.tr', '10977'],
-  ['nunal@selcuk.edu.tr', '8846'],
-  ['earslan@selcuk.edu.tr', '4179'],
-  ['ygurbuz@selcuk.edu.tr', '7283'],
-  ['hdinc@selcuk.edu.tr', '5178'],
-  ['ocoskun@selcuk.edu.tr', '8608'],
-  ['btoprak@selcuk.edu.tr', '11729'],
-  ['uacar@selcuk.edu.tr', '4296']
-]);
-
 const DEFAULT_ADMIN_EMAILS = ['ekaraca@selcuk.edu.tr', 'admin@selcuk.edu.tr'];
 
 function getAdminEmails() {
@@ -116,7 +103,7 @@ class UniversityApiClient {
       );
     }
 
-    const studentMatch = /^(\d+)@ogr\.selcuk\.edu\.tr$/.exec(normalizedEmail);
+    const studentMatch = /^(\d{5,15})@ogr\.selcuk\.edu\.tr$/.exec(normalizedEmail);
     if (studentMatch) {
       const student = await this.getStudentByNumber(studentMatch[1]);
       if (student.ogrenci_no !== studentMatch[1]) {
@@ -132,23 +119,15 @@ class UniversityApiClient {
         rol: 'OGRENCI',
         ogrenci_no: student.ogrenci_no,
         referans_id: student.ogrenci_no,
-        ad_soyad: student.ad_soyad,
+        ad_soyad: `${student.ad} ${student.soyad}`.trim(),
         profil: student
       };
     }
-
-    const sicil = advisorSicilByEmail.get(normalizedEmail);
-    if (!sicil) {
+    
+    const advisor = await this.getAdvisorWithStudents(normalizedEmail);
+    if (advisor.eposta.toLocaleLowerCase('en-US') !== normalizedEmail) {
       throw new UniversityApiError(
-        'Bu test API hesabı için danışman sicil bilgisi bulunamadı.',
-        403
-      );
-    }
-
-    const advisor = await this.getAdvisorWithStudents(sicil);
-    if (advisor.danisman_sicil !== sicil) {
-      throw new UniversityApiError(
-        'Üniversite bilgi servisi sicil numarasıyla eşleşmeyen bir danışman döndürdü.',
+        'Üniversite bilgi servisi doğrulanan hesapla eşleşmeyen bir danışman döndürdü.',
         502
       );
     }
@@ -159,17 +138,30 @@ class UniversityApiClient {
       rol: 'DANISMAN',
       is_admin: adminEmails.has(normalizedEmail),
       is_advisor: true,
-      sicil_no: sicil,
-      ad_soyad: advisor.danisman,
+      referans_id: normalizedEmail,
+      eposta: normalizedEmail,
+      ad_soyad: advisor.unvan_ad_soyad,
       profil: advisor
     };
   }
 
   async getAllAdvisorsWithStudents() {
-    const entries = [...advisorSicilByEmail.entries()];
+    const settings = await this.request('/ayarlar');
+    const departments = Array.isArray(settings.bolumler) ? settings.bolumler : [];
+    const entries = await Promise.allSettled(
+      departments.map((department) => this.request(
+        `/birim/${encodeURIComponent(department.birimkod)}/danismanlar`
+      ))
+    );
+    const emails = entries
+      .filter((item) => item.status === 'fulfilled')
+      .flatMap((item) => item.value.danismanlar || [])
+      .map((advisor) => advisor.eposta)
+      .filter((email) => typeof email === 'string' && email.length > 0);
+
     const results = await Promise.allSettled(
-      entries.map(async ([email, sicil]) => {
-        const advisor = await this.getAdvisorWithStudents(sicil);
+      [...new Set(emails)].map(async (email) => {
+        const advisor = await this.getAdvisorWithStudents(email);
         return { ...advisor, eposta: email };
       })
     );
@@ -178,19 +170,29 @@ class UniversityApiClient {
       .map((item) => item.value);
   }
 
-  async getAdvisorWithStudents(advisorSicil) {
+  async getAdvisorWithStudents(advisorEmail) {
+    const normalizedEmail = String(advisorEmail).trim();
     const advisor = await this.request(
-      `/danisman/${encodeURIComponent(advisorSicil)}/ogrenciler`
+      `/danisman/${encodeURIComponent(normalizedEmail)}`
     );
+    const students = (advisor.ogrenciler || []).map((student) => ({
+      ...student,
+      ad_soyad: `${student.ad || ''} ${student.soyad || ''}`.trim()
+    }));
     return {
       ...advisor,
-      sicil_no: advisor.danisman_sicil,
-      ad_soyad: advisor.danisman
+      eposta: advisor.eposta,
+      ad_soyad: advisor.unvan_ad_soyad,
+      ogrenciler: students
     };
   }
 
   async getStudentByNumber(studentNumber) {
-    return this.request(`/ogrenci/${encodeURIComponent(studentNumber)}`);
+    const student = await this.request(`/ogrenci/${encodeURIComponent(studentNumber)}`);
+    return {
+      ...student,
+      ad_soyad: `${student.ad || ''} ${student.soyad || ''}`.trim()
+    };
   }
 }
 

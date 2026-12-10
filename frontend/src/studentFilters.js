@@ -179,6 +179,179 @@ export function filterStudentsByCriteria(students, criteria) {
   )));
 }
 
+const customFieldLabels = {
+  ogrenci_no: 'Öğrenci No',
+  ad_soyad: 'Ad Soyad',
+  tc_kimlik_no: 'T.C. Kimlik No',
+  fakulte: 'Fakülte',
+  birimkod: 'Birim Kodu',
+  bolum: 'Bölüm',
+  sinif: 'Sınıf',
+  gano: 'GANO',
+  akts: 'AKTS',
+  ogretim_turu: 'Öğretim Türü',
+  ogrenim_durumu: 'Öğrenim Durumu',
+  uyruk: 'Uyruk',
+  mezun_olabilir: 'Mezun Olabilir',
+  danisman: 'Danışman',
+  danisman_eposta: 'Danışman E-posta',
+  cep_tel: 'Cep Telefonu',
+  eposta: 'E-posta',
+  kan_grubu: 'Kan Grubu',
+  dogum_yeri: 'Doğum Yeri',
+  dogum_tarihi: 'Doğum Tarihi',
+  onceki_mezun_okul: 'Önceki Mezun Okul',
+  ikamet_turu: 'İkamet Türü',
+  adres: 'Adres',
+  aile_ili: 'Ailenin Yaşadığı İl',
+  aile_adres: 'Aile Ev Adresi',
+  aile_telefon: 'Aile Telefonu',
+  engel_durumu: 'Engellilik Durumu',
+  engel_belgesi_var_mi: 'Engel Belgesi',
+  engel_orani: 'Engel Oranı',
+  engel_aciklama: 'Engel Açıklaması',
+  kronik_hastalik_durumu: 'Kronik Hastalık',
+  kronik_hastalik_aciklama: 'Kronik Hastalık Açıklaması',
+  sehit_gazi_cocugu: 'Şehit/Gazi Yakını',
+  yetistirme_yurdu: 'Yetiştirme Yurdu',
+  anne_ad_soyad: 'Anne Adı Soyadı',
+  anne_cep_tel: 'Anne Cep Telefonu',
+  anne_meslek: 'Anne Mesleği',
+  anne_aylik_gelir: 'Anne Aylık Geliri',
+  baba_ad_soyad: 'Baba Adı Soyadı',
+  baba_cep_tel: 'Baba Cep Telefonu',
+  baba_meslek: 'Baba Mesleği',
+  baba_aylik_gelir: 'Baba Aylık Geliri',
+  anne_baba_birlikte_mi: 'Anne-Baba Birlikteliği',
+  ailede_engelli_birey: 'Ailede Engelli Birey',
+  aile_aylik_gelir: 'Aile Aylık Geliri',
+  aile_oturdugu_ev: 'Ailenin Oturduğu Ev',
+  kardes_lise: 'Lise Kardeş',
+  kardes_uni_kent_ici: 'Üniversite (Kent İçi) Kardeş',
+  kardes_uni_kent_disi: 'Üniversite (Kent Dışı) Kardeş',
+  toplam_kardes_sayisi: 'Toplam Kardeş Sayısı',
+  burs_aliyor_mu: 'Burs Alıyor',
+  burs_miktari: 'Burs Miktarı',
+  ogrenim_kredisi_aliyor_mu: 'Öğrenim Kredisi',
+  ogrenim_kredisi_miktari: 'Öğrenim Kredisi Miktarı',
+  calisiyor_musunuz: 'Çalışıyor',
+  calisma_gelir_miktari: 'Çalışma Geliri'
+};
+
+const customChoiceKeys = new Set([
+  'ogretim_turu', 'mezun_olabilir', 'kan_grubu', 'ikamet_turu', 'engel_durumu',
+  'engel_belgesi_var_mi', 'kronik_hastalik_durumu', 'sehit_gazi_cocugu',
+  'yetistirme_yurdu', 'anne_hayatta', 'baba_hayatta', 'anne_baba_birlikte_mi',
+  'ailede_engelli_birey', 'aile_oturdugu_ev', 'burs_aliyor_mu',
+  'ogrenim_kredisi_aliyor_mu', 'calisiyor_musunuz'
+]);
+
+function humanizeFieldKey(key) {
+  return String(key)
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toLocaleUpperCase('tr-TR'));
+}
+
+export function getCustomFilterFields(students) {
+  const keys = [...new Set((students || []).flatMap((student) => (
+    student && typeof student === 'object' ? Object.keys(student) : []
+  )))].filter((key) => key && key !== 'foto');
+
+  return keys.map((key) => {
+    const values = (students || [])
+      .map((student) => student[key])
+      .filter((value) => value !== undefined && value !== null && value !== '');
+    const yesNo = values.every((value) => typeof value === 'boolean' ||
+      ['EVET', 'HAYIR', 'Evet', 'Hayır'].includes(String(value)));
+    const allNumbers = values.length > 0 && values.every((value) => Number.isFinite(Number(value)));
+    const dateLike = key.includes('tarih') || key.includes('yili') ||
+      values.every((value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value)));
+
+    if (yesNo) return { key, label: customFieldLabels[key] || humanizeFieldKey(key), type: 'boolean' };
+    if (dateLike) return { key, label: customFieldLabels[key] || humanizeFieldKey(key), type: 'date' };
+    if (allNumbers) return { key, label: customFieldLabels[key] || humanizeFieldKey(key), type: 'number' };
+
+    if (customChoiceKeys.has(key)) {
+      const options = [...new Set(values.map((value) => String(value)))].sort((a, b) => a.localeCompare(b, 'tr'));
+      return { key, label: customFieldLabels[key] || humanizeFieldKey(key), type: 'choice', options };
+    }
+
+    return { key, label: customFieldLabels[key] || humanizeFieldKey(key), type: 'text' };
+  }).sort((a, b) => a.label.localeCompare(b.label, 'tr'));
+}
+
+export function filterStudentsByCustomCriteria(students, criteria) {
+  const activeCriteria = (criteria || []).filter((criterion) => (
+    criterion.field &&
+    (criterion.operator === 'is_empty' || criterion.operator === 'is_not_empty' ||
+      (typeof criterion.value === 'string' && criterion.value.trim() !== '') ||
+      (typeof criterion.value === 'number'))
+  ));
+  if (activeCriteria.length === 0) return students;
+
+  return students.filter((student) => activeCriteria.every((criterion) => {
+    const rawActual = student[criterion.field];
+    const actualEmpty = rawActual === undefined || rawActual === null ||
+      rawActual === '' || (Array.isArray(rawActual) && rawActual.length === 0);
+    if (criterion.operator === 'is_empty') return actualEmpty;
+    if (criterion.operator === 'is_not_empty') return !actualEmpty;
+    if (actualEmpty) return false;
+
+    const rawActualValue = Array.isArray(rawActual)
+      ? rawActual.map((value) => String(value)).join(' ')
+      : rawActual;
+
+    const field = getCustomFilterFields([student]).find((item) => item.key === criterion.field);
+    const actualText = normalizedText(rawActualValue);
+    const expectedText = normalizedText(criterion.value);
+
+    if (!field || field.type === 'text') {
+      if (criterion.operator === 'contains') return actualText.includes(expectedText);
+      if (criterion.operator === 'starts_with') return actualText.startsWith(expectedText);
+      if (criterion.operator === 'ends_with') return actualText.endsWith(expectedText);
+      if (criterion.operator === 'not_contains') return !actualText.includes(expectedText);
+      return actualText === expectedText;
+    }
+
+    if (field.type === 'boolean') {
+      const actualBoolean = rawActualValue === true ||
+        ['EVET', 'Evet', '1'].includes(String(rawActualValue).trim())
+        ? 'EVET'
+        : 'HAYIR';
+      if (criterion.operator === 'not_equals') return actualBoolean !== String(criterion.value).trim().toLocaleUpperCase('tr-TR');
+      return actualBoolean === String(criterion.value).trim().toLocaleUpperCase('tr-TR');
+    }
+
+    if (field.type === 'choice') {
+      if (criterion.operator === 'not_equals') return actualText !== expectedText;
+      return actualText === expectedText;
+    }
+
+    if (field.type === 'date') {
+      const actual = String(rawActualValue);
+      const expected = String(criterion.value);
+      if (criterion.operator === 'before') return actual < expected;
+      if (criterion.operator === 'after') return actual > expected;
+      if (criterion.operator === 'not_equals') return actual !== expected;
+      return actual === expected;
+    }
+
+    const actualNumber = Number(String(rawActualValue).replace(',', '.'));
+    const expectedNumber = Number(String(criterion.value).replace(',', '.'));
+    if (!Number.isFinite(actualNumber) || !Number.isFinite(expectedNumber)) return false;
+    if (criterion.operator === 'gt') return actualNumber > expectedNumber;
+    if (criterion.operator === 'gte') return actualNumber >= expectedNumber;
+    if (criterion.operator === 'lt') return actualNumber < expectedNumber;
+    if (criterion.operator === 'lte') return actualNumber <= expectedNumber;
+    if (criterion.operator === 'between') {
+      const secondNumber = Number(String(criterion.secondValue).replace(',', '.'));
+      return Number.isFinite(secondNumber) && actualNumber >= expectedNumber && actualNumber <= secondNumber;
+    }
+    if (criterion.operator === 'not_equals') return actualNumber !== expectedNumber;
+    return actualNumber === expectedNumber;
+  }));
+}
+
 export const EMPTY_ADVANCED_FILTERS = {
   ganoMin: '',
   ganoMax: '',

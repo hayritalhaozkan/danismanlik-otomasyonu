@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, createContext, useContext, useMemo 
 import {
   EMPTY_ADVANCED_FILTERS,
   filterStudentsByAdvancedForm,
+  filterStudentsByCustomCriteria,
+  getCustomFilterFields,
   getActiveFilterChips
 } from './studentFilters.js';
 import { createSingleStudentWorkbook, createStudentListWorkbook } from './studentListExport.js';
@@ -21,17 +23,52 @@ const selcukLogo = '/img/SelcukLogo.png';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1';
 const advisorDemoAccounts = [
-  { email: 'ekaraca@selcuk.edu.tr', password: 'Danisman2026!', name: 'Doç. Dr. Ecrin Karaca (Danışman + Admin)' },
-  { email: 'ytemiz@selcuk.edu.tr', password: 'Deniz42#', name: 'Prof. Dr. Yasemin Temiz (Danışman)' },
-  { email: 'admin@selcuk.edu.tr', password: 'Admin2026!', name: 'Sistem Yöneticisi (Admin)' }
+  { email: 'ekaraca@selcuk.edu.tr', password: 'Danisman2026!', name: 'Doç. Dr. Ecrin Karaca (Danışman)' },
+  { email: 'oekinci@selcuk.edu.tr', password: 'Kestane73-', name: 'Prof. Dr. Onur Ekinci (Danışman)' },
+  { email: 'asezer@selcuk.edu.tr', password: 'Badem42#', name: 'Prof. Dr. Ayşe Sezer (Danışman)' },
+  { email: 'euzun@selcuk.edu.tr', password: 'Mercan38!', name: 'Prof. Dr. Elif Uzun (Danışman)' }
 ];
 const studentDemoAccounts = [
-  { number: '202633001', password: 'Ogrenci2026!', name: 'Erkan Yavuz' },
-  { number: '210234084', password: 'Kartal25!', name: 'Ayna Orazova' },
-  { number: '220234001', password: 'Nehir30_', name: 'Furkan Taş' },
-  { number: '230234012', password: 'Kalem74-', name: 'Ceren Tunç' },
-  { number: '240234020', password: 'Deniz26-', name: 'Nur Yıldız' },
-  { number: '250234111', password: 'Deniz80!', name: 'Meryem Şimşek' }
+  { number: '233301905', password: 'Ogrenci2026!', name: 'Elif Yıldırım' },
+  { number: '213311924', password: 'Kumsal71.', name: 'Kaan Tunç' },
+  { number: '233301956', password: 'Ladin69#', name: 'Mustafa Altun' },
+  { number: '233302905', password: 'Kestane78.', name: 'Ayperi Asanova' },
+  { number: '233303964', password: 'Akasya75-', name: 'Ebru Uçar' },
+  { number: '253311953', password: 'Nehir93_', name: 'Ayşe Kılıç' }
+];
+const customTextOperators = [
+  { value: 'contains', label: 'İçerir' },
+  { value: 'not_contains', label: 'İçermez' },
+  { value: 'starts_with', label: 'İle başlar' },
+  { value: 'ends_with', label: 'İle biter' },
+  { value: 'equals', label: 'Eşittir' },
+  { value: 'not_equals', label: 'Eşit değildir' },
+  { value: 'is_empty', label: 'Boş' },
+  { value: 'is_not_empty', label: 'Boş değil' }
+];
+const customNumberOperators = [
+  { value: 'equals', label: 'Eşittir' },
+  { value: 'not_equals', label: 'Eşit değildir' },
+  { value: 'gt', label: 'Büyüktür' },
+  { value: 'gte', label: 'Büyük veya eşittir' },
+  { value: 'lt', label: 'Küçüktür' },
+  { value: 'lte', label: 'Küçük veya eşittir' },
+  { value: 'between', label: 'Arasında' },
+  { value: 'is_empty', label: 'Boş' },
+  { value: 'is_not_empty', label: 'Boş değil' }
+];
+const customChoiceOperators = [
+  { value: 'equals', label: 'Eşittir' },
+  { value: 'not_equals', label: 'Eşit değildir' },
+  { value: 'is_empty', label: 'Boş' },
+  { value: 'is_not_empty', label: 'Boş değil' }
+];
+const customDateOperators = [
+  { value: 'equals', label: 'Eşittir' },
+  { value: 'after', label: 'Sonra' },
+  { value: 'before', label: 'Önce' },
+  { value: 'is_empty', label: 'Boş' },
+  { value: 'is_not_empty', label: 'Boş değil' }
 ];
 const FAMILY_PROPERTY_OPTIONS = ['Yazlık Ev', 'Dükkân', 'Kira Getiren Ev', 'Araba'];
 const PHONE_FORM_FIELDS = new Set(['cep_tel', 'aile_telefon', 'anne_cep_tel', 'baba_cep_tel']);
@@ -521,6 +558,8 @@ function AdvisorDashboard({
   const [advancedFilters, setAdvancedFilters] = useState(EMPTY_ADVANCED_FILTERS);
   const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
   const [advancedFilterTab, setAdvancedFilterTab] = useState('academic');
+  const [customFiltersOpen, setCustomFiltersOpen] = useState(false);
+  const [customFilterCriteria, setCustomFilterCriteria] = useState([]);
   const [studentsExporting, setStudentsExporting] = useState(false);
   const [selectedStudentNos, setSelectedStudentNos] = useState([]);
 
@@ -816,11 +855,36 @@ function AdvisorDashboard({
     setClassFilter('ALL');
     setStatusFilter('ALL');
     setAdvancedFilters(EMPTY_ADVANCED_FILTERS);
+    setCustomFilterCriteria([]);
+  };
+
+  const addCustomFilter = () => {
+    const firstField = customFilterFields[0];
+    if (!firstField) return;
+    setCustomFilterCriteria((current) => [
+      ...current,
+      { id: `${Date.now()}-${current.length}`, field: firstField.key, operator: 'contains', value: '', secondValue: '' }
+    ]);
+  };
+
+  const updateCustomFilter = (id, patch) => {
+    setCustomFilterCriteria((current) => current.map((criterion) => (
+      criterion.id === id ? { ...criterion, ...patch } : criterion
+    )));
+  };
+
+  const removeCustomFilter = (id) => {
+    setCustomFilterCriteria((current) => current.filter((criterion) => criterion.id !== id));
   };
 
   const activeAdvancedFilterChips = useMemo(
     () => getActiveFilterChips(advancedFilters),
     [advancedFilters]
+  );
+
+  const customFilterFields = useMemo(
+    () => getCustomFilterFields(advisorData?.ogrenciler || []),
+    [advisorData]
   );
 
   // İstatistiksel Özet Hesaplamaları
@@ -855,8 +919,13 @@ function AdvisorDashboard({
 
       return matchSearch && matchClass && matchStatus;
     });
-    return filterStudentsByAdvancedForm(basicFilteredStudents, advancedFilters, scholarshipCriteria);
-  }, [advisorData, searchTerm, classFilter, statusFilter, advancedFilters, scholarshipCriteria]);
+    const advancedFilteredStudents = filterStudentsByAdvancedForm(
+      basicFilteredStudents,
+      advancedFilters,
+      scholarshipCriteria
+    );
+    return filterStudentsByCustomCriteria(advancedFilteredStudents, customFilterCriteria);
+  }, [advisorData, searchTerm, classFilter, statusFilter, advancedFilters, scholarshipCriteria, customFilterCriteria]);
 
   const allVisibleStudentsSelected =
     filteredStudents.length > 0 &&
@@ -1068,6 +1137,7 @@ function AdvisorDashboard({
               </button>
             )}
           </div>
+
         </div>
       </section>
 
@@ -1181,10 +1251,97 @@ function AdvisorDashboard({
                 </svg>
                 <span className="text-sm font-semibold text-[#003366]">Gelişmiş filtreler</span>
               </span>
-              <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${activeAdvancedFilterChips.length > 0 ? 'bg-[#FFF7D6] text-[#6B5300]' : 'bg-white text-slate-600 border border-slate-200'}`}>
-                {activeAdvancedFilterChips.length} etkin
+              <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${activeAdvancedFilterChips.length > 0 || customFilterCriteria.length > 0 ? 'bg-[#FFF7D6] text-[#6B5300]' : 'bg-white text-slate-600 border border-slate-200'}`}>
+                {activeAdvancedFilterChips.length + customFilterCriteria.length} etkin
               </span>
             </button>
+
+            {customFiltersOpen && (
+              <div className="space-y-2 border-t border-slate-200 bg-white px-4 py-3">
+                {customFilterCriteria.length === 0 ? (
+                  <p className="text-xs text-slate-500">Alan, koşul ve değer seçerek öğrencileri daraltın.</p>
+                ) : customFilterCriteria.map((criterion) => {
+                  const field = customFilterFields.find((item) => item.key === criterion.field) || customFilterFields[0];
+                  const operators =
+                    field?.type === 'number' ? customNumberOperators :
+                    field?.type === 'date' ? customDateOperators :
+                    field?.type === 'choice' || field?.type === 'boolean' ? customChoiceOperators :
+                    customTextOperators;
+                  const needsValue = !['is_empty', 'is_not_empty'].includes(criterion.operator);
+
+                  return (
+                    <div key={criterion.id} className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 md:grid-cols-[1fr_0.8fr_1fr_auto]">
+                      <SelectField
+                        aria-label="Özel filtre alanı"
+                        value={criterion.field}
+                        onChange={(e) => {
+                          const nextField = customFilterFields.find((item) => item.key === e.target.value);
+                          const nextOperator = nextField?.type === 'number' || nextField?.type === 'date' || nextField?.type === 'choice' || nextField?.type === 'boolean'
+                            ? 'equals'
+                            : 'contains';
+                          updateCustomFilter(criterion.id, { field: e.target.value, operator: nextOperator, value: '', secondValue: '' });
+                        }}
+                      >
+                        {customFilterFields.map((item) => (
+                          <option key={item.key} value={item.key}>{item.label}</option>
+                        ))}
+                      </SelectField>
+                      <SelectField
+                        aria-label="Özel filtre koşulu"
+                        value={criterion.operator}
+                        onChange={(e) => updateCustomFilter(criterion.id, { operator: e.target.value, secondValue: '' })}
+                      >
+                        {operators.map((operator) => (
+                          <option key={operator.value} value={operator.value}>{operator.label}</option>
+                        ))}
+                      </SelectField>
+                      {needsValue && (
+                        field?.type === 'choice' ? (
+                          <SelectField value={criterion.value} onChange={(e) => updateCustomFilter(criterion.id, { value: e.target.value })}>
+                            <option value="">Seçin</option>
+                            {field.options.map((option) => (
+                              <option key={option} value={option}>{option}</option>
+                            ))}
+                          </SelectField>
+                        ) : field?.type === 'boolean' ? (
+                          <SelectField value={criterion.value} onChange={(e) => updateCustomFilter(criterion.id, { value: e.target.value })}>
+                            <option value="">Seçin</option>
+                            <option value="EVET">Evet</option>
+                            <option value="HAYIR">Hayır</option>
+                          </SelectField>
+                        ) : (
+                          <input
+                            type={field?.type === 'number' ? 'number' : field?.type === 'date' ? 'date' : 'text'}
+                            value={criterion.value}
+                            onChange={(e) => updateCustomFilter(criterion.id, { value: e.target.value })}
+                            placeholder={field?.type === 'number' ? 'Değer' : field?.type === 'date' ? 'Tarih' : 'Örn. bil'}
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#003366]"
+                          />
+                        )
+                      )}
+                      <button
+                        type="button"
+                        aria-label="Bu özel filtreyi kaldır"
+                        onClick={() => removeCustomFilter(criterion.id)}
+                        className="justify-self-end rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-500 hover:border-red-200 hover:text-red-700"
+                      >
+                        Sil
+                      </button>
+                    </div>
+                  );
+                })}
+                <div className="flex items-center justify-between gap-2">
+                  <button type="button" onClick={addCustomFilter} className="rounded-lg border border-[#003366] px-3 py-1.5 text-xs font-semibold text-[#003366] hover:bg-blue-50">
+                    + Filtre ekle
+                  </button>
+                  {customFilterCriteria.length > 0 && (
+                    <button type="button" onClick={() => setCustomFilterCriteria([])} className="text-xs font-semibold text-slate-500 underline underline-offset-2 hover:text-red-700">
+                      Tümünü temizle
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {activeAdvancedFilterChips.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200/80 bg-white/80 px-4 py-2">
@@ -1221,7 +1378,8 @@ function AdvisorDashboard({
                     {[
                       { id: 'academic', label: 'Akademik' },
                       { id: 'personal', label: 'Kişisel & Sağlık' },
-                      { id: 'family', label: 'Aile & Destekler' }
+                      { id: 'family', label: 'Aile & Destekler' },
+                      { id: 'custom', label: 'Özel' }
                     ].map((tab) => (
                       <button
                         key={tab.id}
@@ -1580,6 +1738,123 @@ function AdvisorDashboard({
                         <option value="EVET">Çalışıyor</option>
                         <option value="HAYIR">Çalışmıyor</option>
                       </SelectField>
+                    </div>
+                  </div>
+                )}
+
+                {advancedFilterTab === 'custom' && (
+                  <div className="space-y-2.5">
+                    {customFilterCriteria.length === 0 ? (
+                      <p className="text-xs text-slate-500">Alan, koşul ve değer seçerek özel bir filtre ekleyin.</p>
+                    ) : customFilterCriteria.map((criterion) => {
+                      const field = customFilterFields.find((item) => item.key === criterion.field) || customFilterFields[0];
+                      const operators =
+                        field?.type === 'number' ? customNumberOperators :
+                        field?.type === 'date' ? customDateOperators :
+                        field?.type === 'choice' || field?.type === 'boolean' ? customChoiceOperators :
+                        customTextOperators;
+                      const needsValue = !['is_empty', 'is_not_empty'].includes(criterion.operator);
+
+                      return (
+                        <div key={criterion.id} className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 md:grid-cols-[minmax(150px,1fr)_minmax(150px,0.8fr)_minmax(160px,1fr)_auto]">
+                          <SelectField
+                            aria-label="Özel filtre alanı"
+                            value={criterion.field}
+                            onChange={(e) => {
+                              const nextField = customFilterFields.find((item) => item.key === e.target.value);
+                              const nextOperator =
+                                nextField?.type === 'number' ? 'equals' :
+                                nextField?.type === 'date' ? 'equals' :
+                                nextField?.type === 'choice' || nextField?.type === 'boolean' ? 'equals' :
+                                'contains';
+                              updateCustomFilter(criterion.id, { field: e.target.value, operator: nextOperator, value: '', secondValue: '' });
+                            }}
+                          >
+                            {customFilterFields.map((item) => (
+                              <option key={item.key} value={item.key}>{item.label}</option>
+                            ))}
+                          </SelectField>
+                          <SelectField
+                            aria-label="Özel filtre koşulu"
+                            value={criterion.operator}
+                            onChange={(e) => updateCustomFilter(criterion.id, { operator: e.target.value, secondValue: '' })}
+                          >
+                            {operators.map((operator) => (
+                              <option key={operator.value} value={operator.value}>{operator.label}</option>
+                            ))}
+                          </SelectField>
+                          {needsValue && (
+                            field?.type === 'choice' ? (
+                              <SelectField
+                                aria-label={`${field.label} değeri`}
+                                value={criterion.value}
+                                onChange={(e) => updateCustomFilter(criterion.id, { value: e.target.value })}
+                              >
+                                <option value="">Seçin</option>
+                                {field.options.map((option) => (
+                                  <option key={option} value={option}>{option}</option>
+                                ))}
+                              </SelectField>
+                            ) : field?.type === 'boolean' ? (
+                              <SelectField
+                                aria-label={`${field.label} değeri`}
+                                value={criterion.value}
+                                onChange={(e) => updateCustomFilter(criterion.id, { value: e.target.value })}
+                              >
+                                <option value="">Seçin</option>
+                                <option value="EVET">Evet</option>
+                                <option value="HAYIR">Hayır</option>
+                              </SelectField>
+                            ) : (
+                              <div className="grid grid-cols-1 gap-2" style={criterion.operator === 'between' ? { gridTemplateColumns: '1fr 1fr' } : undefined}>
+                                <input
+                                  type={field?.type === 'number' ? 'number' : field?.type === 'date' ? 'date' : 'text'}
+                                  value={criterion.value}
+                                  onChange={(e) => updateCustomFilter(criterion.id, { value: e.target.value })}
+                                  placeholder={field?.type === 'number' ? 'Değer' : field?.type === 'date' ? 'Tarih' : 'Örn. bil'}
+                                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#003366]"
+                                />
+                                {criterion.operator === 'between' && (
+                                  <input
+                                    type="number"
+                                    value={criterion.secondValue}
+                                    onChange={(e) => updateCustomFilter(criterion.id, { secondValue: e.target.value })}
+                                    placeholder="Bitiş"
+                                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#003366]"
+                                  />
+                                )}
+                              </div>
+                            )
+                          )}
+                          <button
+                            type="button"
+                            aria-label="Bu özel filtreyi kaldır"
+                            onClick={() => removeCustomFilter(criterion.id)}
+                            className="justify-self-end rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-500 hover:border-red-200 hover:text-red-700"
+                          >
+                            Sil
+                          </button>
+                        </div>
+                      );
+                    })}
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={addCustomFilter}
+                        disabled={customFilterFields.length === 0}
+                        className="rounded-lg border border-[#003366] px-3 py-1.5 text-xs font-semibold text-[#003366] hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        + Filtre ekle
+                      </button>
+                      {customFilterCriteria.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setCustomFilterCriteria([])}
+                          className="text-xs font-semibold text-slate-500 underline underline-offset-2 hover:text-red-700"
+                        >
+                          Tümünü temizle
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
