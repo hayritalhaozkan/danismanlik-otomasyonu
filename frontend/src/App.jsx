@@ -9,7 +9,13 @@ import {
 import { createSingleStudentWorkbook, createStudentListWorkbook } from './studentListExport.js';
 import { createNotesCsv, createNotesWorkbook } from './studentNotesExport.js';
 import SelectField from './SelectField.jsx';
-import { createZimbraComposeUrl, getStudentEmailRecipients } from './zimbraCompose.js';
+import {
+  addZimbraTemplate,
+  createZimbraComposeUrl,
+  deleteZimbraTemplate,
+  getStudentEmailRecipients,
+  updateZimbraTemplate
+} from './zimbraCompose.js';
 import AdminDashboard, { AdvisorScholarshipRankingView } from './AdminDashboard.jsx';
 import AdvisorNotesPanel from './AdvisorNotesPanel.jsx';
 import {
@@ -549,6 +555,7 @@ function AdvisorDashboard({
   const [error, setError] = useState(null);
   const [showCriteriaView, setShowCriteriaView] = useState(false);
   const [showNotesView, setShowNotesView] = useState(false);
+  const [showZimbraTemplatesView, setShowZimbraTemplatesView] = useState(false);
   const [notesInitialSelected, setNotesInitialSelected] = useState([]);
 
   // Filtreler
@@ -562,6 +569,18 @@ function AdvisorDashboard({
   const [customFilterCriteria, setCustomFilterCriteria] = useState([]);
   const [studentsExporting, setStudentsExporting] = useState(false);
   const [selectedStudentNos, setSelectedStudentNos] = useState([]);
+  const [zimbraSendOpen, setZimbraSendOpen] = useState(false);
+  const [selectedZimbraTemplateId, setSelectedZimbraTemplateId] = useState('');
+  const [zimbraCustomTemplate, setZimbraCustomTemplate] = useState({ subject: '', body: '' });
+  const [zimbraTemplates, setZimbraTemplates] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('selcuk_zimbra_templates') || '[]');
+      if (Array.isArray(saved)) return saved;
+    } catch {
+      // Boş şablon listesi kullanılacak.
+    }
+    return [];
+  });
 
   // Öğrenci Detayı / Çekmece
   const [selectedStudent, setSelectedStudent] = useState(null);
@@ -877,6 +896,31 @@ function AdvisorDashboard({
     setCustomFilterCriteria((current) => current.filter((criterion) => criterion.id !== id));
   };
 
+  const persistZimbraTemplates = (nextTemplates) => {
+    setZimbraTemplates(nextTemplates);
+    localStorage.setItem('selcuk_zimbra_templates', JSON.stringify(nextTemplates));
+  };
+
+  const addZimbraTemplateRow = () => {
+    const next = addZimbraTemplate(
+      zimbraTemplates,
+      `Yeni şablon ${zimbraTemplates.length + 1}`,
+      '',
+      ''
+    );
+    persistZimbraTemplates(next);
+  };
+
+  const editZimbraTemplate = (templateId, patch) => {
+    persistZimbraTemplates(updateZimbraTemplate(zimbraTemplates, templateId, patch));
+  };
+
+  const removeZimbraTemplateRow = (templateId) => {
+    const next = deleteZimbraTemplate(zimbraTemplates, templateId);
+    persistZimbraTemplates(next);
+    if (selectedZimbraTemplateId === templateId) setSelectedZimbraTemplateId('');
+  };
+
   const activeAdvancedFilterChips = useMemo(
     () => getActiveFilterChips(advancedFilters),
     [advancedFilters]
@@ -1051,7 +1095,7 @@ function AdvisorDashboard({
           </table>
         </article>
       )}
-      {!selectedStudent && showCriteriaView && (
+      {!selectedStudent && showCriteriaView && !showZimbraTemplatesView && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <AdvisorScholarshipRankingView
             students={advisorData?.ogrenciler || []}
@@ -1066,7 +1110,80 @@ function AdvisorDashboard({
           />
         </section>
       )}
-      {!selectedStudent && !showCriteriaView && showNotesView && (
+      {!selectedStudent && showZimbraTemplatesView && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold text-[#003366]">Zimbra Mesaj Şablonları</h1>
+              <p className="mt-1 text-sm text-slate-500">
+                Şablonlarınızı ayrı bir sayfada oluşturabilir, güncelleyebilir ve silebilirsiniz.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={addZimbraTemplateRow}
+                className="rounded-lg border border-[#003366] px-3 py-2 text-xs font-bold text-[#003366] hover:bg-blue-50"
+              >
+                + Yeni şablon
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowZimbraTemplatesView(false)}
+                className="rounded-lg bg-[#003366] px-3 py-2 text-xs font-bold text-white hover:bg-[#002244]"
+              >
+                Öğrenci Paneline Dön
+              </button>
+            </div>
+          </div>
+
+          {zimbraTemplates.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
+              Henüz kayıtlı şablon yok. “Yeni şablon” ile oluşturabilirsiniz.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {zimbraTemplates.map((template) => (
+                <div key={template.id} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 lg:grid-cols-[minmax(180px,0.25fr)_minmax(220px,0.35fr)_1fr_auto]">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Şablon adı</label>
+                    <input
+                      value={template.name}
+                      onChange={(event) => editZimbraTemplate(template.id, { name: event.target.value })}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-[#003366]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Konu</label>
+                    <input
+                      value={template.subject}
+                      onChange={(event) => editZimbraTemplate(template.id, { subject: event.target.value })}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-[#003366]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Mesaj metni</label>
+                    <textarea
+                      rows="5"
+                      value={template.body}
+                      onChange={(event) => editZimbraTemplate(template.id, { body: event.target.value })}
+                      className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-[#003366]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeZimbraTemplateRow(template.id)}
+                    className="self-end rounded-lg border border-red-200 px-3 py-2.5 text-xs font-bold text-red-700 hover:bg-red-50"
+                  >
+                    Sil
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+      {!selectedStudent && !showCriteriaView && !showZimbraTemplatesView && showNotesView && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <AdvisorNotesPanel
             token={token}
@@ -1081,7 +1198,7 @@ function AdvisorDashboard({
           />
         </section>
       )}
-      {!selectedStudent && !showCriteriaView && !showNotesView && (
+      {!selectedStudent && !showCriteriaView && !showNotesView && !showZimbraTemplatesView && (
       <>
       <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1107,6 +1224,17 @@ function AdvisorDashboard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowZimbraTemplatesView(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
+            >
+              <Icons.Mail className="h-4 w-4 text-[#003366]" />
+              <span>Zimbra Şablonları</span>
+              <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] text-slate-500">
+                {zimbraTemplates.length}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1924,19 +2052,111 @@ function AdvisorDashboard({
                 </>
               )}
               {selectedRecipientEmails.length > 0 && (
-                <a
-                  href={createZimbraComposeUrl(selectedStudents.map((student) => student.ogrenci_no))}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => setZimbraSendOpen((open) => !open)}
                   className="inline-flex items-center gap-2 rounded-lg bg-[#F2C94C] px-4 py-2 text-xs font-bold text-[#003366] transition-colors hover:bg-[#E9B93F]"
+                  aria-expanded={zimbraSendOpen}
                 >
                   <Icons.Mail className="h-4 w-4" />
-                  Zimbra'da e-posta oluştur
-                </a>
+                  Zimbra ile Gönder
+                </button>
               )}
             </div>
           </div>
         </div>
+
+        {zimbraSendOpen && selectedRecipientEmails.length > 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-sm">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#003366]">Zimbra ile Gönder</h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Bir şablon seçebilir veya doğrudan konu ve mesaj girebilirsiniz.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setZimbraSendOpen(false)}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-[#003366]"
+              >
+                Kapat
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(220px,0.35fr)_1fr]">
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-600" htmlFor="zimbra-template-select">
+                  Mesaj şablonu
+                </label>
+                <SelectField
+                  id="zimbra-template-select"
+                  value={selectedZimbraTemplateId}
+                  onChange={(event) => setSelectedZimbraTemplateId(event.target.value)}
+                >
+                  <option value="">Şablon kullanma (özel metin)</option>
+                  {zimbraTemplates.map((template) => (
+                    <option key={template.id} value={template.id}>{template.name}</option>
+                  ))}
+                </SelectField>
+                <div className="text-xs text-slate-500">
+                  Alıcı: {selectedRecipientEmails.length} öğrenci
+                </div>
+              </div>
+              {selectedZimbraTemplateId ? (
+                <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700">
+                  {(() => {
+                    const template = zimbraTemplates.find((item) => item.id === selectedZimbraTemplateId);
+                    return (
+                      <>
+                        <div className="mb-2"><strong>Konu:</strong> {template?.subject || '—'}</div>
+                        <div className="whitespace-pre-wrap"><strong>Mesaj:</strong><br />{template?.body || '—'}</div>
+                      </>
+                    );
+                  })()}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2">
+                  <input
+                    value={zimbraCustomTemplate.subject}
+                    onChange={(event) => setZimbraCustomTemplate((current) => ({ ...current, subject: event.target.value }))}
+                    placeholder="E-posta konusu"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-[#003366]"
+                  />
+                  <textarea
+                    rows="5"
+                    value={zimbraCustomTemplate.body}
+                    onChange={(event) => setZimbraCustomTemplate((current) => ({ ...current, body: event.target.value }))}
+                    placeholder="E-posta mesajını yazın..."
+                    className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm leading-relaxed text-slate-800 outline-none focus:border-[#003366]"
+                  />
+                </div>
+              )}
+            </div>
+            <div className="mt-3 flex justify-end">
+              {(() => {
+                const sendTemplate = selectedZimbraTemplateId
+                  ? zimbraTemplates.find((item) => item.id === selectedZimbraTemplateId)
+                  : zimbraCustomTemplate;
+                const composeUrl = createZimbraComposeUrl(
+                  selectedStudents.map((student) => student.ogrenci_no),
+                  sendTemplate,
+                  selectedStudents
+                );
+                return (
+                  <a
+                    href={composeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#003366] px-4 py-2 text-xs font-bold text-white hover:bg-[#002244]"
+                  >
+                    <Icons.Mail className="h-4 w-4 text-[#F2C94C]" />
+                    Zimbra'ya aç ve gönder
+                  </a>
+                );
+              })()}
+            </div>
+          </div>
+        )}
 
         {filteredStudents.length > 0 ? (
           <>
