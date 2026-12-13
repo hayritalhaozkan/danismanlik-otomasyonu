@@ -29,7 +29,8 @@ const studentFormFields = [
   'kardes_uni_kent_disi', 'toplam_kardes_sayisi', 'burs_aliyor_mu', 'burs_miktari',
   'burslar',
   'ogrenim_kredisi_aliyor_mu', 'ogrenim_kredisi_miktari', 'calisiyor_musunuz',
-  'calisma_gelir_miktari'
+  'calisma_gelir_miktari',
+  'kvkk_onay', 'kvkk_onay_tarihi'
 ];
 const numericStudentFormFields = new Set([
   'anne_aylik_gelir',
@@ -49,7 +50,8 @@ const integerStudentFormFields = new Set([
 const dateStudentFormFields = new Set(['dogum_tarihi']);
 const validStudentFormChoices = new Map([
   ['engel_belgesi_var_mi', new Set(['', 'EVET', 'HAYIR'])],
-  ['ogretim_turu', new Set(['', 'N.Ö.', 'İ.Ö.'])]
+  ['ogretim_turu', new Set(['', 'N.Ö.', 'İ.Ö.'])],
+  ['kvkk_onay', new Set(['', 'EVET', 'HAYIR'])]
 ]);
 
 function isValidDateOnly(value) {
@@ -823,6 +825,7 @@ app.put('/api/v1/students/me/form', authenticateToken, async (req, res, next) =>
       }
       const numberValue = Number(value);
       if (!Number.isFinite(numberValue) ||
+          numberValue < 0 ||
           (integerStudentFormFields.has(field) && !Number.isInteger(numberValue))) {
         return res.status(400).json({
           success: false,

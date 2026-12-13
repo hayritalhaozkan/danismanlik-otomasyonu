@@ -24,6 +24,12 @@ import {
   calculateScholarshipScore,
   mergeScholarshipCriteria
 } from './scholarshipScoring.js';
+import {
+  formatCurrencyDisplay,
+  formatCurrencyInput,
+  parseCurrencyAmount,
+  validateCurrencyFields
+} from './currencyFormat.js';
 
 const selcukLogo = '/img/SelcukLogo.png';
 
@@ -208,6 +214,11 @@ function validateStudentForm(formData) {
     if (!/^\d{4}$/.test(formData.baba_vefat_yili) || year < 1900 || year > currentYear) {
       return `Baba vefat yılı 1900 ile ${currentYear} arasında 4 haneli olmalıdır.`;
     }
+  }
+
+  const currencyError = validateCurrencyFields(formData);
+  if (currencyError) {
+    return currencyError;
   }
 
   return null;
@@ -1776,19 +1787,29 @@ function AdvisorDashboard({
                       <span className="mb-1 block text-xs font-medium text-slate-600">Aile Geliri (TL)</span>
                       <div className="grid grid-cols-2 gap-1.5">
                         <input
-                          type="number"
-                          min="0"
-                          value={advancedFilters.aileGelirMin}
-                          onChange={(e) => updateAdvancedFilterField('aileGelirMin', e.target.value)}
-                          placeholder="Min"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          value={formatCurrencyInput(advancedFilters.aileGelirMin)}
+                          onKeyDown={blockInvalidNumberKeys}
+                          onChange={(e) => {
+                            const parsed = parseCurrencyAmount(e.target.value);
+                            updateAdvancedFilterField('aileGelirMin', parsed === '' ? '' : String(parsed));
+                          }}
+                          placeholder="Min (örn. 15.000)"
                           className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-[#003366] focus:bg-white"
                         />
                         <input
-                          type="number"
-                          min="0"
-                          value={advancedFilters.aileGelirMax}
-                          onChange={(e) => updateAdvancedFilterField('aileGelirMax', e.target.value)}
-                          placeholder="Max"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          value={formatCurrencyInput(advancedFilters.aileGelirMax)}
+                          onKeyDown={blockInvalidNumberKeys}
+                          onChange={(e) => {
+                            const parsed = parseCurrencyAmount(e.target.value);
+                            updateAdvancedFilterField('aileGelirMax', parsed === '' ? '' : String(parsed));
+                          }}
+                          placeholder="Max (örn. 50.000)"
                           className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-[#003366] focus:bg-white"
                         />
                       </div>
@@ -2496,7 +2517,7 @@ function AdvisorDashboard({
                           <div><span className="font-medium text-slate-700">Mesleği: </span><span className="font-semibold text-slate-950">{selectedStudent.anne_meslek || '—'}</span></div>
                           <div><span className="font-medium text-slate-700">Sosyal Güvence: </span><span className="font-semibold text-slate-950">{selectedStudent.anne_sosyal_guvence || '—'}</span></div>
                           <div><span className="font-medium text-slate-700">İş Yeri: </span><span className="font-semibold text-slate-950">{selectedStudent.anne_isyeri || '—'}</span></div>
-                          <div><span className="font-medium text-slate-700">Aylık Gelir: </span><span className="font-semibold text-slate-950">{selectedStudent.anne_aylik_gelir ? `${selectedStudent.anne_aylik_gelir} TL` : '0 TL'}</span></div>
+                          <div><span className="font-medium text-slate-700">Aylık Gelir: </span><span className="font-semibold text-slate-950">{`${formatCurrencyDisplay(selectedStudent.anne_aylik_gelir)} TL`}</span></div>
                           <div className="sm:col-span-2"><span className="font-medium text-slate-700">Öğrenim Durumu: </span><span className="font-semibold text-slate-950">{selectedStudent.anne_ogrenim_durumu || '—'}</span></div>
                         </div>
                       </div>
@@ -2515,7 +2536,7 @@ function AdvisorDashboard({
                           <div><span className="font-medium text-slate-700">Mesleği: </span><span className="font-semibold text-slate-950">{selectedStudent.baba_meslek || '—'}</span></div>
                           <div><span className="font-medium text-slate-700">Sosyal Güvence: </span><span className="font-semibold text-slate-950">{selectedStudent.baba_sosyal_guvence || '—'}</span></div>
                           <div><span className="font-medium text-slate-700">İş Yeri: </span><span className="font-semibold text-slate-950">{selectedStudent.baba_isyeri || '—'}</span></div>
-                          <div><span className="font-medium text-slate-700">Aylık Gelir: </span><span className="font-semibold text-slate-950">{selectedStudent.baba_aylik_gelir ? `${selectedStudent.baba_aylik_gelir} TL` : '0 TL'}</span></div>
+                          <div><span className="font-medium text-slate-700">Aylık Gelir: </span><span className="font-semibold text-slate-950">{`${formatCurrencyDisplay(selectedStudent.baba_aylik_gelir)} TL`}</span></div>
                           <div className="sm:col-span-2"><span className="font-medium text-slate-700">Öğrenim Durumu: </span><span className="font-semibold text-slate-950">{selectedStudent.baba_ogrenim_durumu || '—'}</span></div>
                         </div>
                       </div>
@@ -2532,7 +2553,7 @@ function AdvisorDashboard({
                             {selectedStudent.ailede_engelli_aciklama ? ` (${selectedStudent.ailede_engelli_aciklama})` : ''}
                           </span>
                         </div>
-                        <div><span className="font-medium text-slate-700">Aile Aylık Geliri: </span><span className="font-semibold text-slate-950">{selectedStudent.aile_aylik_gelir ? `${selectedStudent.aile_aylik_gelir} TL` : '0 TL'}</span></div>
+                        <div><span className="font-medium text-slate-700">Aile Aylık Geliri: </span><span className="font-semibold text-slate-950">{`${formatCurrencyDisplay(selectedStudent.aile_aylik_gelir)} TL`}</span></div>
                         <div><span className="font-medium text-slate-700">Oturduğu Ev: </span><span className="font-semibold text-slate-950">{selectedStudent.aile_oturdugu_ev || 'KENDİ EVİ'}</span></div>
                         <div><span className="font-medium text-slate-700">Mülkler: </span><span className="font-semibold text-slate-950">{selectedStudent.aile_mulkleri || 'Yok'}</span></div>
                       </div>
@@ -2552,9 +2573,9 @@ function AdvisorDashboard({
                           <span className="font-semibold text-slate-950">
                             {selectedStudent.burs_aliyor_mu || 'HAYIR'}
                             {selectedStudent.burs_aliyor_mu === 'EVET' && Array.isArray(selectedStudent.burslar) && selectedStudent.burslar.length > 0
-                              ? ` (${selectedStudent.burslar.map((b) => `${b.kurum}: ${b.miktar} TL`).join(', ')})`
+                              ? ` (${selectedStudent.burslar.map((b) => `${b.kurum}: ${formatCurrencyDisplay(b.miktar)} TL`).join(', ')})`
                               : selectedStudent.burs_aliyor_mu === 'EVET'
-                                ? ` (${selectedStudent.burs_miktari || 0} TL/Ay)`
+                                ? ` (${formatCurrencyDisplay(selectedStudent.burs_miktari)} TL/Ay)`
                                 : ''}
                           </span>
                         </div>
@@ -2562,14 +2583,14 @@ function AdvisorDashboard({
                           <span className="font-medium text-slate-700">Öğrenim Kredisi: </span>
                           <span className="font-semibold text-slate-950">
                             {selectedStudent.ogrenim_kredisi_aliyor_mu || 'HAYIR'}
-                            {selectedStudent.ogrenim_kredisi_aliyor_mu === 'EVET' ? ` (${selectedStudent.ogrenim_kredisi_miktari || 0} TL/Ay)` : ''}
+                            {selectedStudent.ogrenim_kredisi_aliyor_mu === 'EVET' ? ` (${formatCurrencyDisplay(selectedStudent.ogrenim_kredisi_miktari)} TL/Ay)` : ''}
                           </span>
                         </div>
                         <div>
                           <span className="font-medium text-slate-700">Çalışıyor mu: </span>
                           <span className="font-semibold text-slate-950">
                             {selectedStudent.calisiyor_musunuz || 'HAYIR'}
-                            {selectedStudent.calisiyor_musunuz === 'EVET' ? ` (${selectedStudent.calisma_gelir_miktari || 0} TL/Ay)` : ''}
+                            {selectedStudent.calisiyor_musunuz === 'EVET' ? ` (${formatCurrencyDisplay(selectedStudent.calisma_gelir_miktari)} TL/Ay)` : ''}
                           </span>
                         </div>
                       </div>
@@ -2915,7 +2936,7 @@ function StudentPrintDocument({ formData }) {
           </tr>
           <tr>
             <th>İŞ YERİNİN ADI</th><td>{value(formData?.anne_isyeri)}</td>
-            <th>AYLIK GELİRİ (TL)</th><td>{value(formData?.anne_aylik_gelir)}</td>
+            <th>AYLIK GELİRİ (TL)</th><td>{formData?.anne_aylik_gelir ? formatCurrencyDisplay(formData.anne_aylik_gelir) : ''}</td>
           </tr>
           <tr>
             <th>ÖĞRENİM DURUMU</th><td colSpan="3">{value(formData?.anne_ogrenim_durumu)}</td>
@@ -2938,7 +2959,7 @@ function StudentPrintDocument({ formData }) {
           </tr>
           <tr>
             <th>İŞ YERİNİN ADI</th><td>{value(formData?.baba_isyeri)}</td>
-            <th>AYLIK GELİRİ (TL)</th><td>{value(formData?.baba_aylik_gelir)}</td>
+            <th>AYLIK GELİRİ (TL)</th><td>{formData?.baba_aylik_gelir ? formatCurrencyDisplay(formData.baba_aylik_gelir) : ''}</td>
           </tr>
           <tr>
             <th>ÖĞRENİM DURUMU</th><td colSpan="3">{value(formData?.baba_ogrenim_durumu)}</td>
@@ -2968,7 +2989,7 @@ function StudentPrintDocument({ formData }) {
             </td>
           </tr>
           <tr>
-            <th>AİLENİN ORTALAMA AYLIK GELİRİ</th><td colSpan="3">{value(formData?.aile_aylik_gelir)} TL</td>
+            <th>AİLENİN ORTALAMA AYLIK GELİRİ</th><td colSpan="3">{formData?.aile_aylik_gelir ? `${formatCurrencyDisplay(formData.aile_aylik_gelir)} TL` : ''}</td>
           </tr>
           <tr>
             <th>AİLENİZİN OTURDUĞU EV</th>
@@ -3008,9 +3029,9 @@ function StudentPrintDocument({ formData }) {
             <th>ÇALIŞIYOR MUSUNUZ?</th>
           </tr>
           <tr>
-            <td>{yesNo(formData?.burs_aliyor_mu)} {formData?.burs_aliyor_mu === 'EVET' && `${value(formData?.burs_miktari)} TL`}</td>
-            <td>{yesNo(formData?.ogrenim_kredisi_aliyor_mu)} {formData?.ogrenim_kredisi_aliyor_mu === 'EVET' && `${value(formData?.ogrenim_kredisi_miktari)} TL`}</td>
-            <td>{yesNo(formData?.calisiyor_musunuz)} {formData?.calisiyor_musunuz === 'EVET' && `${value(formData?.calisma_gelir_miktari)} TL`}</td>
+            <td>{yesNo(formData?.burs_aliyor_mu)} {formData?.burs_aliyor_mu === 'EVET' && `${formatCurrencyDisplay(formData?.burs_miktari)} TL`}</td>
+            <td>{yesNo(formData?.ogrenim_kredisi_aliyor_mu)} {formData?.ogrenim_kredisi_aliyor_mu === 'EVET' && `${formatCurrencyDisplay(formData?.ogrenim_kredisi_miktari)} TL`}</td>
+            <td>{yesNo(formData?.calisiyor_musunuz)} {formData?.calisiyor_musunuz === 'EVET' && `${formatCurrencyDisplay(formData?.calisma_gelir_miktari)} TL`}</td>
           </tr>
         </tbody>
       </table>
@@ -3038,6 +3059,20 @@ function StudentPortal({ onAcademicUnitChange }) {
   const [saveLoading, setSaveLoading] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [declarationAccepted, setDeclarationAccepted] = useState(true);
+  const [kvkkModalOpen, setKvkkModalOpen] = useState(false);
+  const [kvkkAccepted, setKvkkAccepted] = useState(false);
+  const [kvkkViewOnly, setKvkkViewOnly] = useState(false);
+
+  useEffect(() => {
+    if (!kvkkModalOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !saveLoading) {
+        setKvkkModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [kvkkModalOpen, saveLoading]);
 
   // Aktif form bölümü
   const [activeTab, setActiveTab] = useState('ALL');
@@ -3186,8 +3221,7 @@ function StudentPortal({ onAcademicUnitChange }) {
       const digits = value.replace(/[^0-9]/g, '').slice(0, 2);
       normalizedValue = digits === '' ? '' : Math.min(20, Number(digits));
     } else if (NUMERIC_AMOUNT_FIELDS.has(name)) {
-      const digits = value.replace(/[^0-9]/g, '').slice(0, 9);
-      normalizedValue = digits === '' ? '' : Number(digits);
+      normalizedValue = parseCurrencyAmount(value);
     }
 
     setError(null);
@@ -3195,8 +3229,10 @@ function StudentPortal({ onAcademicUnitChange }) {
       const next = {
         ...prev,
         [name]: normalizedValue,
-        ...(name === 'engel_durumu' && value === 'YOK' ? { engel_belgesi_var_mi: '' } : {}),
+        ...(name === 'engel_durumu' && value === 'YOK' ? { engel_orani: '', engel_aciklama: '', engel_belgesi_var_mi: '' } : {}),
         ...(name === 'burs_aliyor_mu' && value === 'HAYIR' ? { burs_miktari: 0, burslar: [] } : {}),
+        ...(name === 'ogrenim_kredisi_aliyor_mu' && value === 'HAYIR' ? { ogrenim_kredisi_miktari: 0 } : {}),
+        ...(name === 'calisiyor_musunuz' && value === 'HAYIR' ? { calisma_gelir_miktari: 0 } : {}),
         ...(name === 'ikamet_turu' && value !== 'Diğer' ? { ikamet_diger_aciklama: '' } : {}),
         ...(name === 'ailede_engelli_birey' && value === 'YOK' ? { ailede_engelli_aciklama: '' } : {})
       };
@@ -3211,7 +3247,7 @@ function StudentPortal({ onAcademicUnitChange }) {
     setFormData((prev) => {
       const current = Array.isArray(prev?.burslar) ? [...prev.burslar] : [];
       const nextValue = field === 'miktar'
-        ? (rawValue === '' ? '' : Number(String(rawValue).replace(/[^0-9]/g, '').slice(0, 8)))
+        ? parseCurrencyAmount(rawValue, 8)
         : rawValue;
       current[index] = { ...(current[index] || { kurum: '', miktar: '' }), [field]: nextValue };
       const total = current.reduce((sum, item) => sum + (Number(item?.miktar) || 0), 0);
@@ -3222,7 +3258,7 @@ function StudentPortal({ onAcademicUnitChange }) {
   const setStandardScholarshipAmount = (institution, rawValue) => {
     setFormData((prev) => {
       const current = Array.isArray(prev?.burslar) ? [...prev.burslar] : [];
-      const numericVal = rawValue === '' ? '' : Number(String(rawValue).replace(/[^0-9]/g, '').slice(0, 8));
+      const numericVal = parseCurrencyAmount(rawValue, 8);
       const idx = current.findIndex((item) => item?.kurum === institution);
       if (idx >= 0) {
         if (numericVal === '' || numericVal === 0) {
@@ -3291,25 +3327,21 @@ function StudentPortal({ onAcademicUnitChange }) {
     handleStudentFormPrint();
   };
 
-  const handleSaveForm = async (e) => {
-    e.preventDefault();
-    if (!declarationAccepted) {
-      setError('Lütfen formun altındaki beyan metnini onaylayınız.');
-      return;
-    }
-
-    const validationError = validateStudentForm(formData);
-    if (validationError) {
-      setSaveSuccess(false);
-      setError(validationError);
-      return;
-    }
-
+  const submitStudentForm = async (recordNewKvkkApproval = false) => {
     setSaveLoading(true);
     setSaveSuccess(false);
     setError(null);
 
-    const payload = { ...formData };
+    const kvkkApprovedAt = recordNewKvkkApproval
+      ? new Date().toISOString()
+      : formData?.kvkk_onay_tarihi;
+
+    const payload = {
+      ...formData,
+      ...(recordNewKvkkApproval
+        ? { kvkk_onay: 'EVET', kvkk_onay_tarihi: kvkkApprovedAt }
+        : {})
+    };
     for (const field of [...NUMERIC_AMOUNT_FIELDS, ...SIBLING_COUNT_FIELDS]) {
       if (payload[field] === '' || payload[field] === null || payload[field] === undefined) {
         payload[field] = 0;
@@ -3332,16 +3364,57 @@ function StudentPortal({ onAcademicUnitChange }) {
 
       const data = await res.json();
       if (data.success) {
+        if (recordNewKvkkApproval) {
+          setFormData((prev) => ({
+            ...prev,
+            kvkk_onay: 'EVET',
+            kvkk_onay_tarihi: kvkkApprovedAt
+          }));
+        }
+        setKvkkModalOpen(false);
+        setKvkkAccepted(false);
+        setKvkkViewOnly(false);
         setSaveSuccess(true);
         setTimeout(() => setSaveSuccess(false), 5000);
       } else {
         throw new Error(data.error || 'Form kaydedilemedi.');
       }
     } catch (err) {
+      setKvkkModalOpen(false);
       setError(err.message);
     } finally {
       setSaveLoading(false);
     }
+  };
+
+  const handleSaveForm = async (e) => {
+    e.preventDefault();
+    if (!declarationAccepted) {
+      setError('Lütfen formun altındaki beyan metnini onaylayınız.');
+      return;
+    }
+
+    const validationError = validateStudentForm(formData);
+    if (validationError) {
+      setSaveSuccess(false);
+      setError(validationError);
+      return;
+    }
+
+    if (formData?.kvkk_onay === 'EVET') {
+      await submitStudentForm(false);
+      return;
+    }
+
+    setError(null);
+    setKvkkViewOnly(false);
+    setKvkkAccepted(false);
+    setKvkkModalOpen(true);
+  };
+
+  const handleConfirmKvkkAndSave = async () => {
+    if (!kvkkAccepted || saveLoading) return;
+    await submitStudentForm(true);
   };
 
   // Form Doluluk Oranı
@@ -3465,15 +3538,6 @@ function StudentPortal({ onAcademicUnitChange }) {
             </div>
           </nav>
         </section>
-
-        {saveSuccess && (
-          <div className="p-4 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-md text-sm flex items-center space-x-2">
-            <Icons.CheckCircle className="w-5 h-5 flex-shrink-0 text-emerald-600" />
-            <span className="font-semibold">
-              Bilgi formunuz başarıyla kaydedildi ve danışman sistemine aktarıldı.
-            </span>
-          </div>
-        )}
 
         {error && (
           <div className="p-4 bg-red-50 border border-red-300 text-red-700 rounded-md text-sm flex items-center space-x-2">
@@ -3836,48 +3900,25 @@ function StudentPortal({ onAcademicUnitChange }) {
                     </label>
                   </div>
                   {formData?.engel_durumu === 'VAR' && (
-                    <div className="mt-2 space-y-3">
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={3}
-                          name="engel_orani"
-                          value={formData?.engel_orani || ''}
-                          onChange={handleChange}
-                          placeholder="Oran (% 1-100, örn: 40)"
-                          className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
-                        />
-                        <input
-                          type="text"
-                          name="engel_aciklama"
-                          value={formData?.engel_aciklama || ''}
-                          onChange={handleChange}
-                          placeholder="Engelli olunan durum"
-                          className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
-                        />
-                      </div>
-                      <fieldset>
-                        <legend className="text-xs font-semibold text-slate-600">Engellilik belgesi</legend>
-                        <div className="mt-1 flex flex-wrap gap-4">
-                          {[
-                            { value: 'EVET', label: 'Belgem var (Resmi engelli)' },
-                            { value: 'HAYIR', label: 'Belgem yok (Gayrı resmi)' }
-                          ].map((option) => (
-                            <label key={option.value} className="inline-flex cursor-pointer items-center gap-2 text-sm">
-                              <input
-                                type="radio"
-                                name="engel_belgesi_var_mi"
-                                value={option.value}
-                                checked={formData?.engel_belgesi_var_mi === option.value}
-                                onChange={handleChange}
-                                className="text-[#003366] focus:ring-[#003366]"
-                              />
-                              <span>{option.label}</span>
-                            </label>
-                          ))}
-                        </div>
-                      </fieldset>
+                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={3}
+                        name="engel_orani"
+                        value={formData?.engel_orani || ''}
+                        onChange={handleChange}
+                        placeholder="Oran (% 1-100, örn: 40)"
+                        className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                      />
+                      <input
+                        type="text"
+                        name="engel_aciklama"
+                        value={formData?.engel_aciklama || ''}
+                        onChange={handleChange}
+                        placeholder="Engelli olunan durum"
+                        className="px-3 py-2 bg-white border border-slate-300 rounded text-sm"
+                      />
                     </div>
                   )}
                 </div>
@@ -4062,15 +4103,15 @@ function StudentPortal({ onAcademicUnitChange }) {
                     <div>
                       <label className="block text-xs font-semibold text-[#666666] mb-1">Aylık Geliri (TL)</label>
                       <input
-                        type="number"
-                        min="0"
+                        type="text"
                         inputMode="numeric"
+                        autoComplete="off"
                         name="anne_aylik_gelir"
-                        value={numericInputValue(formData?.anne_aylik_gelir)}
+                        value={formatCurrencyInput(formData?.anne_aylik_gelir)}
                         onFocus={handleNumericFocus}
                         onKeyDown={blockInvalidNumberKeys}
                         onChange={handleChange}
-                        placeholder="0"
+                        placeholder="Örn: 22.104"
                         className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
                       />
                     </div>
@@ -4187,15 +4228,15 @@ function StudentPortal({ onAcademicUnitChange }) {
                     <div>
                       <label className="block text-xs font-semibold text-[#666666] mb-1">Aylık Geliri (TL)</label>
                       <input
-                        type="number"
-                        min="0"
+                        type="text"
                         inputMode="numeric"
+                        autoComplete="off"
                         name="baba_aylik_gelir"
-                        value={numericInputValue(formData?.baba_aylik_gelir)}
+                        value={formatCurrencyInput(formData?.baba_aylik_gelir)}
                         onFocus={handleNumericFocus}
                         onKeyDown={blockInvalidNumberKeys}
                         onChange={handleChange}
-                        placeholder="0"
+                        placeholder="Örn: 25.000"
                         className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm"
                       />
                     </div>
@@ -4299,15 +4340,15 @@ function StudentPortal({ onAcademicUnitChange }) {
                 <div>
                   <label className="block text-sm font-semibold text-[#333333] mb-1">Ailenin Ortalama Aylık Geliri (TL)</label>
                   <input
-                    type="number"
-                    min="0"
+                    type="text"
                     inputMode="numeric"
+                    autoComplete="off"
                     name="aile_aylik_gelir"
-                    value={numericInputValue(formData?.aile_aylik_gelir)}
+                    value={formatCurrencyInput(formData?.aile_aylik_gelir)}
                     onFocus={handleNumericFocus}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={handleChange}
-                    placeholder="0"
+                    placeholder="Örn: 45.000"
                     className="w-full px-3.5 py-2.5 text-base bg-[#F8F9FA] border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-[#003366] focus:bg-white transition-colors"
                   />
                 </div>
@@ -4490,13 +4531,13 @@ function StudentPortal({ onAcademicUnitChange }) {
                           <div key={institution} className="flex items-center gap-2">
                             <span className="flex-1 text-xs font-medium text-slate-700">{institution}</span>
                             <input
-                              type="number"
-                              min="0"
+                              type="text"
                               inputMode="numeric"
-                              value={numericInputValue(existing?.miktar)}
+                              autoComplete="off"
+                              value={formatCurrencyInput(existing?.miktar)}
                               onKeyDown={blockInvalidNumberKeys}
                               onChange={(e) => setStandardScholarshipAmount(institution, e.target.value)}
-                              placeholder="0 TL"
+                              placeholder="Örn: 3.000 TL"
                               className="w-28 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-right text-xs"
                             />
                           </div>
@@ -4515,10 +4556,10 @@ function StudentPortal({ onAcademicUnitChange }) {
                               className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                             />
                             <input
-                              type="number"
-                              min="0"
+                              type="text"
                               inputMode="numeric"
-                              value={numericInputValue(item?.miktar)}
+                              autoComplete="off"
+                              value={formatCurrencyInput(item?.miktar)}
                               onKeyDown={blockInvalidNumberKeys}
                               onChange={(e) => updateScholarshipItem(idx, 'miktar', e.target.value)}
                               placeholder="TL"
@@ -4545,7 +4586,7 @@ function StudentPortal({ onAcademicUnitChange }) {
                           + Başka Burs Ekle
                         </button>
                         <span className="text-xs font-bold text-emerald-700">
-                          Toplam: {formData?.burs_miktari || 0} TL
+                          Toplam: {formatCurrencyDisplay(formData?.burs_miktari)} TL
                         </span>
                       </div>
                     </div>
@@ -4580,15 +4621,15 @@ function StudentPortal({ onAcademicUnitChange }) {
                   </div>
                   {formData?.ogrenim_kredisi_aliyor_mu === 'EVET' && (
                     <input
-                      type="number"
-                      min="0"
+                      type="text"
                       inputMode="numeric"
+                      autoComplete="off"
                       name="ogrenim_kredisi_miktari"
-                      value={numericInputValue(formData?.ogrenim_kredisi_miktari)}
+                      value={formatCurrencyInput(formData?.ogrenim_kredisi_miktari)}
                       onFocus={handleNumericFocus}
                       onKeyDown={blockInvalidNumberKeys}
                       onChange={handleChange}
-                      placeholder="Miktar (TL/Ay)"
+                      placeholder="Örn: 3.000 (TL/Ay)"
                       className="w-full px-3 py-2 bg-white border border-slate-300 rounded mt-1 text-sm"
                     />
                   )}
@@ -4622,21 +4663,30 @@ function StudentPortal({ onAcademicUnitChange }) {
                   </div>
                   {formData?.calisiyor_musunuz === 'EVET' && (
                     <input
-                      type="number"
-                      min="0"
+                      type="text"
                       inputMode="numeric"
+                      autoComplete="off"
                       name="calisma_gelir_miktari"
-                      value={numericInputValue(formData?.calisma_gelir_miktari)}
+                      value={formatCurrencyInput(formData?.calisma_gelir_miktari)}
                       onFocus={handleNumericFocus}
                       onKeyDown={blockInvalidNumberKeys}
                       onChange={handleChange}
-                      placeholder="Aylık Gelir (TL)"
+                      placeholder="Örn: 12.000 (TL/Ay)"
                       className="w-full px-3 py-2 bg-white border border-slate-300 rounded mt-1 text-sm"
                     />
                   )}
                 </div>
               </div>
             </section>
+          )}
+
+          {saveSuccess && (
+            <div className="p-4 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-md text-sm flex items-center space-x-2">
+              <Icons.CheckCircle className="w-5 h-5 flex-shrink-0 text-emerald-600" />
+              <span className="font-semibold">
+                Bilgi formunuz başarıyla kaydedildi ve danışman sistemine aktarıldı.
+              </span>
+            </div>
           )}
 
           {error && (
@@ -4648,17 +4698,40 @@ function StudentPortal({ onAcademicUnitChange }) {
 
           {/* Beyan ve Kaydet Butonu */}
           <div className="border-l-4 border-l-[#F2C94C] bg-[#003366] text-white p-4 sm:p-6 rounded-md shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
-            <label className="flex items-start space-x-3 cursor-pointer text-sm text-blue-100 max-w-xl leading-relaxed">
-              <input
-                type="checkbox"
-                checked={declarationAccepted}
-                onChange={(e) => setDeclarationAccepted(e.target.checked)}
-                className="mt-1 rounded border-blue-300 text-[#F2C94C] focus:ring-[#F2C94C]"
-              />
-              <span>
-                "Öğrenci Bilgi Formunda yer alan tüm bilgilerin tarafımdan doğru, eksiksiz ve güncel olarak doldurulduğunu beyan ederim."
-              </span>
-            </label>
+            <div className="space-y-1.5 max-w-xl">
+              <label className="flex items-start space-x-3 cursor-pointer text-sm text-blue-100 leading-relaxed">
+                <input
+                  type="checkbox"
+                  checked={declarationAccepted}
+                  onChange={(e) => setDeclarationAccepted(e.target.checked)}
+                  className="mt-1 rounded border-blue-300 text-[#F2C94C] focus:ring-[#F2C94C]"
+                />
+                <span>
+                  "Öğrenci Bilgi Formunda yer alan tüm bilgilerin tarafımdan doğru, eksiksiz ve güncel olarak doldurulduğunu beyan ederim."
+                </span>
+              </label>
+              {formData?.kvkk_onay === 'EVET' && (
+                <div className="flex flex-wrap items-center gap-2 pl-7 text-xs text-emerald-300">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Icons.ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      KVKK onayı alındı
+                      {formData?.kvkk_onay_tarihi ? ` (${new Date(formData.kvkk_onay_tarihi).toLocaleString('tr-TR')})` : ''}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKvkkViewOnly(true);
+                      setKvkkModalOpen(true);
+                    }}
+                    className="underline decoration-emerald-300/70 underline-offset-2 transition-colors hover:text-white"
+                  >
+                    Metni Görüntüle
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:items-center">
               {/* İkincil Buton Stili (Header ile uyumlu beyaz kenarlıklı) */}
               <button
@@ -4681,6 +4754,123 @@ function StudentPortal({ onAcademicUnitChange }) {
           </div>
         </form>
       </div>
+
+      {/* KVKK Aydınlatma Metni ve Açık Rıza Onay Modalı */}
+      {kvkkModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="kvkk-modal-title"
+          onClick={() => {
+            if (!saveLoading) setKvkkModalOpen(false);
+          }}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b-4 border-[#F2C94C] bg-[#003366] px-5 py-4 text-white">
+              <div className="flex items-center gap-2.5">
+                <Icons.ShieldCheck className="h-5 w-5 shrink-0 text-[#F2C94C]" />
+                <div>
+                  <h2 id="kvkk-modal-title" className="text-base font-bold text-white">
+                    6698 Sayılı KVKK Aydınlatma Metni ve Açık Rıza Onayı
+                  </h2>
+                  <p className="text-xs text-blue-100">
+                    T.C. Selçuk Üniversitesi Teknoloji Fakültesi Öğrenci Bilgi Formu (TF-ÖİŞL-13)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={saveLoading}
+                onClick={() => setKvkkModalOpen(false)}
+                aria-label="Kapat"
+                className="rounded-lg p-1.5 text-blue-100 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
+              >
+                <Icons.X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 overflow-y-auto px-5 py-4 text-xs leading-relaxed text-slate-700 sm:text-sm">
+              <p>
+                <strong>1. Veri Sorumlusu:</strong> 6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) uyarınca kişisel verileriniz; veri sorumlusu sıfatıyla <strong>T.C. Selçuk Üniversitesi</strong> adına Teknoloji Fakültesi Dekanlığı tarafından aşağıda açıklanan kapsamda işlenebilecektir.
+              </p>
+              <p>
+                <strong>2. İşlenen Kişisel Veriler:</strong> Öğrenci Bilgi Formu kapsamında beyan ettiğiniz kimlik, iletişim, ikamet, aile ve sosyo-ekonomik durum, burs/kredi/çalışma bilgileri ile <em>özel nitelikli kişisel veri</em> niteliğindeki kan grubu, engel durumu ve kronik hastalık bilgileriniz işlenmektedir.
+              </p>
+              <p>
+                <strong>3. Kişisel Verilerin İşlenme Amaçları:</strong> Toplanan verileriniz; akademik danışmanlık ve rehberlik faaliyetlerinin yürütülmesi, burs ve sosyal destek değerlendirmelerinin yapılması, öğrenciyle veya acil durumlarda ailesiyle iletişim kurulması ve yükseköğretim mevzuatından doğan yükümlülüklerin yerine getirilmesi amaçlarıyla sınırlı olarak işlenmektedir.
+              </p>
+              <p>
+                <strong>4. Veri Aktarımı ve Güvenliği:</strong> Kişisel verileriniz yalnızca yetkili akademik danışmanınız ve ilgili fakülte/üniversite birimleri tarafından erişilebilecek şekilde saklanır; kanunen yetkili kamu kurum ve kuruluşları dışında üçüncü kişilerle paylaşılmaz.
+              </p>
+              <p>
+                <strong>5. KVKK Kapsamındaki Haklarınız:</strong> Kanun’un 11. maddesi uyarınca veri sorumlusuna başvurarak verilerinizin işlenip işlenmediğini öğrenme, işlenmişse bilgi talep etme, eksik veya yanlış işlenmişse düzeltilmesini ve şartları oluştuğunda silinmesini isteme haklarına sahipsiniz.
+              </p>
+            </div>
+
+            <div className="space-y-4 border-t border-slate-200 bg-slate-50 px-5 py-4">
+              {kvkkViewOnly ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                    <Icons.ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span>
+                      Onaylandı
+                      {formData?.kvkk_onay_tarihi ? `: ${new Date(formData.kvkk_onay_tarihi).toLocaleString('tr-TR')}` : ''}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKvkkModalOpen(false);
+                      setKvkkViewOnly(false);
+                    }}
+                    className="rounded-lg bg-[#003366] px-5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#002244] sm:text-sm"
+                  >
+                    Kapat
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-800 sm:text-sm">
+                    <input
+                      type="checkbox"
+                      checked={kvkkAccepted}
+                      onChange={(e) => setKvkkAccepted(e.target.checked)}
+                      disabled={saveLoading}
+                      className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-[#003366]"
+                    />
+                    <span>
+                      6698 sayılı KVKK kapsamındaki Aydınlatma Metni&apos;ni okudum, anladım; formda paylaştığım kişisel ve özel nitelikli kişisel verilerimin belirtilen amaçlarla işlenmesine <strong>açık rıza gösteriyorum</strong>.
+                    </span>
+                  </label>
+
+                  <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                    <button
+                      type="button"
+                      disabled={saveLoading}
+                      onClick={() => setKvkkModalOpen(false)}
+                      className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 sm:text-sm"
+                    >
+                      Vazgeç
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!kvkkAccepted || saveLoading}
+                      onClick={handleConfirmKvkkAndSave}
+                      className="rounded-lg bg-[#003366] px-5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#002244] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+                    >
+                      {saveLoading ? 'Kaydediliyor...' : "KVKK'yı Onayla ve Kaydet"}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

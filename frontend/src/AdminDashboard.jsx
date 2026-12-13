@@ -4,6 +4,11 @@ import {
   calculateScholarshipScore,
   mergeScholarshipCriteria
 } from './scholarshipScoring.js';
+import {
+  formatCurrencyDisplay,
+  formatCurrencyInput,
+  parseCurrencyAmount
+} from './currencyFormat.js';
 
 export function ScholarshipCriteriaPanel({
   criteria,
@@ -41,27 +46,45 @@ export function ScholarshipCriteriaPanel({
     onSave?.(mergeScholarshipCriteria(draft));
   };
 
-  const renderNumberField = (label, value, onChange, suffix = 'Puan') => (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs">
-      <span className="font-medium text-slate-700">{label}</span>
-      {editable ? (
-        <div className="flex items-center gap-1.5">
-          <input
-            type="number"
-            min="0"
-            value={value === '' ? '' : value}
-            onChange={(e) => onChange(e.target.value)}
-            className="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-right text-xs font-bold text-[#003366] outline-none focus:border-[#003366]"
-          />
-          <span className="text-[11px] text-slate-500">{suffix}</span>
-        </div>
-      ) : (
-        <strong className="whitespace-nowrap text-xs font-bold text-[#003366]">
-          {value} {suffix}
-        </strong>
-      )}
-    </div>
-  );
+  const renderNumberField = (label, value, onChange, suffix = 'Puan') => {
+    const isCurrency = suffix === 'TL';
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs">
+        <span className="font-medium text-slate-700">{label}</span>
+        {editable ? (
+          <div className="flex items-center gap-1.5">
+            {isCurrency ? (
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={formatCurrencyInput(value)}
+                onChange={(e) => {
+                  const parsed = parseCurrencyAmount(e.target.value);
+                  onChange(parsed === '' ? '' : String(parsed));
+                }}
+                placeholder="22.104"
+                className="w-24 rounded border border-slate-300 bg-white px-2 py-1 text-right text-xs font-bold text-[#003366] outline-none focus:border-[#003366]"
+              />
+            ) : (
+              <input
+                type="number"
+                min="0"
+                value={value === '' ? '' : value}
+                onChange={(e) => onChange(e.target.value)}
+                className="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-right text-xs font-bold text-[#003366] outline-none focus:border-[#003366]"
+              />
+            )}
+            <span className="text-[11px] text-slate-500">{suffix}</span>
+          </div>
+        ) : (
+          <strong className="whitespace-nowrap text-xs font-bold text-[#003366]">
+            {isCurrency ? formatCurrencyDisplay(value) : value} {suffix}
+          </strong>
+        )}
+      </div>
+    );
+  };
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -702,7 +725,7 @@ export default function AdminDashboard({
                         <td className="px-4 py-2.5">
                           <div className="text-slate-700">{std.ikamet_turu || '—'}</div>
                           <div className="text-[11px] text-slate-500">
-                            Burs: {std.burs_aliyor_mu || 'HAYIR'} · Gelir: {std.aile_aylik_gelir ? `${std.aile_aylik_gelir} TL` : '—'}
+                            Burs: {std.burs_aliyor_mu || 'HAYIR'} · Gelir: {std.aile_aylik_gelir ? `${formatCurrencyDisplay(std.aile_aylik_gelir)} TL` : '—'}
                           </div>
                         </td>
                         <td className="px-4 py-2.5 text-right">
