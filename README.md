@@ -25,7 +25,7 @@ Uygulama, kurumsal akademik verileri (kimlik doğrulama, öğrenci/danışman e�
 
 ```mermaid
 flowchart LR
-    U["Kullanıcı Tarayıcısı<br/>(Öğrenci / Danışman / Admin)"] --> FE["Frontend<br/>React 18 + Vite + Tailwind<br/>(:5173)"]
+    U["Kullanıcı Tarayıcısı<br/>(Öğrenci / Danışman / Bölüm Başkanı)"] --> FE["Frontend<br/>React 18 + Vite + Tailwind<br/>(:5173)"]
     FE -->|"REST API (JWT)"| BE["Backend API<br/>Node.js + Express<br/>(:3000)"]
     BE -->|"Formlar, Notlar, Kriterler"| DB[("PostgreSQL 15<br/>(:5432 / host :5433)")]
     BE -->|"Kimlik & ÖBS Kayıtları"| UNI["Selçuk Üniversitesi Test API<br/>(tf.selcuk.edu.tr/testapi)"]
@@ -81,12 +81,12 @@ flowchart LR
   - Minimum puan ve "Sadece öncelikli gruplar" filtresi, kategori bazlı puan dökümü ve sıralamayı Excel'e aktarma.
 - **Detaylı Excel Dışa Aktarma**: Filtrelenmiş öğrenci listesini 68 sütunluk, otomatik filtreli ve üst satırı dondurulmuş `.xlsx` çalışma kitabı olarak indirme.
 
-### C. Yönetici Paneli (`ADMIN`)
-- **Tüm Danışmanlar ve Öğrenciler**: Fakülte/bölümlerdeki tüm danışmanları ve bağlı öğrencilerini burs puanına göre sıralı olarak (salt okunur) görüntüleme.
+### C. Bölüm Başkanı Paneli (`BOLUM_BASKANI`)
+- **Bölüm Danışmanları ve Öğrenciler**: Bölüm Başkanı yetkisi üniversite API'sindeki `GET /ayarlar` bölüm başkanı bilgisinden otomatik belirlenir; yalnızca kendi bölümündeki danışmanları ve bağlı öğrencilerini burs puanına göre sıralı olarak (salt okunur) görüntüler.
 - **Dinamik Burs Kriterleri Yönetimi (`ScholarshipCriteriaPanel`)**:
   - Net asgari ücret referansını, 6 kategorinin tavan ve alt puanlarını, öncelikli grup ek puanını ve engel oranı eşiğini düzenleme veya varsayılana sıfırlama.
-  - Değişiklikler veritabanına kaydedilir ve tüm danışman/admin ekranlarındaki puanları anında günceller.
-- **Çift Rollü Geçiş**: Hem danışman hem yönetici yetkisine (`is_admin: true`) sahip hesaplar (ör. `ADMIN_EMAILS` listesindeki danışmanlar), tek tıkla **Danışman Paneli ↔ Yönetici Paneli** arasında geçiş yapabilir.
+  - Değişiklikler veritabanına kaydedilir ve tüm danışman/bölüm başkanı ekranlarındaki puanları anında günceller.
+- **Çift Görünüm Geçişi**: Bölüm Başkanları aynı zamanda kendi öğrencileri olan akademik danışmanlar olduğu için tek tıkla **Danışman Paneli ↔ Bölüm Başkanı Paneli** arasında geçiş yapabilir.
 
 ---
 
@@ -147,9 +147,9 @@ Swagger arayüzü `http://localhost:3000/api-docs/` adresinde hem **Uygulama API
 | `POST` | `/api/v1/advisors/me/students/:studentNo/notes` | `DANISMAN` | Tek öğrenciye yeni danışman notu ekler |
 | `PATCH` | `/api/v1/advisors/me/students/:studentNo/notes/:noteId` | `DANISMAN` | Mevcut danışman notunu günceller |
 | `DELETE` | `/api/v1/advisors/me/students/:studentNo/notes/:noteId` | `DANISMAN` | Mevcut danışman notunu siler |
-| `GET` | `/api/v1/scholarship-criteria` | `DANISMAN` / `ADMIN` | Aktif burs puanlama kriterlerini döner |
-| `PUT` | `/api/v1/admin/scholarship-criteria` | `ADMIN` | Burs puanlama kriterlerini günceller |
-| `GET` | `/api/v1/admin/advisors` | `ADMIN` | Tüm danışmanları ve öğrencilerini (formlarla) döner |
+| `GET` | `/api/v1/scholarship-criteria` | `DANISMAN` / `BOLUM_BASKANI` | Aktif burs puanlama kriterlerini döner |
+| `PUT` | `/api/v1/department-head/scholarship-criteria` | `BOLUM_BASKANI` | Burs puanlama kriterlerini günceller |
+| `GET` | `/api/v1/department-head/advisors` | `BOLUM_BASKANI` | Bölüm Başkanının bölümündeki danışmanları ve öğrencilerini (formlarla) döner |
 
 ---
 
@@ -193,29 +193,24 @@ danismanlik-otomasyonu/
 
 ### Ortam Değişkenleri (`.env`)
 
-Proje kök dizininde `.env` dosyası aşağıdaki değişkenlerle yapılandırılır:
+Proje kök dizininde `.env.example` dosyasını `.env` adıyla kopyalayıp doldurun (`.env` Git'e eklenmez). Koda gömülü adres, parola veya anahtar yoktur; **zorunlu değişkenler eksikse backend açılışta hangilerinin eksik olduğunu yazarak durur**, `docker compose` de aynı şekilde başlamaz.
+
+| Değişken | Zorunlu | Açıklama |
+| :--- | :---: | :--- |
+| `UNIVERSITY_API_BASE_URL` | ✔ | Üniversite API adresi. Test → canlı geçişi yalnızca bu değerle yapılır. |
+| `UNIVERSITY_API_OPENAPI_URL` | – | Boşsa `UNIVERSITY_API_BASE_URL + /openapi.json` kullanılır. |
+| `JWT_SECRET` | ✔ | Üretimde en az 32 karakter. |
+| `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | ✔ | PostgreSQL bağlantısı (`DB_PORT` varsayılan 5432). |
+| `VITE_API_BASE_URL` | ✔ | Tarayıcının backend'e eriştiği adres (frontend, kökteki `.env`'i okur). |
+| `PORT`, `FRONTEND_PORT`, `DB_DOCKER_PORT`, `NODE_ENV` | – | Port / ortam ayarları. |
 
 ```env
-# PostgreSQL
+UNIVERSITY_API_BASE_URL=https://tf.selcuk.edu.tr/testapi
+JWT_SECRET=<guclu_jwt_gizli_anahtari>
 DB_HOST=db
-DB_PORT=5432
-DB_DOCKER_PORT=5433
-DB_USER=postgres
+DB_USER=<veritabani_kullanicisi>
 DB_PASSWORD=<veritabani_sifresi>
 DB_NAME=selcuk_danismanlik
-
-# Backend
-PORT=3000
-NODE_ENV=development
-JWT_SECRET=<guclu_jwt_gizli_anahtari>
-UNIVERSITY_API_BASE_URL=https://tf.selcuk.edu.tr/testapi
-# Opsiyonel:
-# ADMIN_EMAILS=ekaraca@selcuk.edu.tr,admin@selcuk.edu.tr
-# ADMIN_PASSWORD=<admin_sifresi>
-# DISABLE_DEMO_SEED=false
-
-# Frontend
-FRONTEND_PORT=5173
 VITE_API_BASE_URL=http://localhost:3000/api/v1
 ```
 

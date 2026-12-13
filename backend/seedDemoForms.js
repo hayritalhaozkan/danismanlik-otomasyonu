@@ -469,8 +469,120 @@ function generateDemoFormForStudent(student) {
   };
 }
 
-async function seedMissingStudentForms(pool, universityApi) {
-  const advisors = await universityApi.getAllAdvisorsWithStudents();
+const DEMO_OFFICE_HOUR_TEMPLATES = [
+  [
+    { gun: 'PAZARTESI', baslangic_saati: '10:00', bitis_saati: '12:00', aciklama: 'Randevusuz açık görüşme' },
+    { gun: 'CARSAMBA', baslangic_saati: '13:30', bitis_saati: '15:30', aciklama: 'Akademik danışmanlık ve ders seçimi' }
+  ],
+  [
+    { gun: 'SALI', baslangic_saati: '09:30', bitis_saati: '11:30', aciklama: 'Öğrenci görüşme saati' },
+    { gun: 'PERSEMBE', baslangic_saati: '14:00', bitis_saati: '16:00', aciklama: 'Staj ve bitirme projesi danışmanlığı' }
+  ],
+  [
+    { gun: 'PAZARTESI', baslangic_saati: '13:30', bitis_saati: '15:00', aciklama: '' },
+    { gun: 'CUMA', baslangic_saati: '10:00', bitis_saati: '12:00', aciklama: 'Burs ve belge teslimi' }
+  ],
+  [
+    { gun: 'SALI', baslangic_saati: '13:00', bitis_saati: '15:00', aciklama: 'Randevusuz görüşme' },
+    { gun: 'CARSAMBA', baslangic_saati: '10:00', bitis_saati: '11:30', aciklama: '' },
+    { gun: 'PERSEMBE', baslangic_saati: '10:30', bitis_saati: '12:00', aciklama: 'Proje değerlendirme' }
+  ]
+];
+
+const DEMO_NOTE_TEMPLATES = [
+  {
+    not_turu: 'GORUSME',
+    icerik: 'Dönem başı akademik danışmanlık görüşmesi yapıldı. Ders programı ve kredi durumu gözden geçirildi.'
+  },
+  {
+    not_turu: 'AKADEMIK',
+    icerik: 'GANO takibi ve seçmeli ders planlaması hakkında bilgilendirme yapıldı.'
+  },
+  {
+    not_turu: 'BURSLAR',
+    icerik: 'Sosyo-ekonomik bilgi formu incelendi, fakülte burs başvurusu için uygunluk değerlendirildi.'
+  },
+  {
+    not_turu: 'GENEL',
+    icerik: 'Staj takvimi ve zorunlu belge teslim tarihleri hakkında öğrenciye bilgi verildi.'
+  }
+];
+
+const DEMO_DOCUMENT_TEMPLATES = [
+  {
+    dosya_adi: 'transkript-2026.pdf',
+    aciklama: 'Güncel dönem not dökümü',
+    pdfTitle: 'Selcuk Universitesi - Ogrenci Not Dokumu (Ornek Belge)'
+  },
+  {
+    dosya_adi: 'burs-basvuru-dilekcesi.pdf',
+    aciklama: 'Fakülte burs değerlendirme dilekçesi',
+    pdfTitle: 'Selcuk Universitesi - Burs Basvuru Dilekcesi (Ornek Belge)'
+  },
+  {
+    dosya_adi: 'staj-onay-formu.pdf',
+    aciklama: 'Yaz stajı ön onay belgesi',
+    pdfTitle: 'Selcuk Universitesi - Staj On Onay Formu (Ornek Belge)'
+  }
+];
+
+function stableHash(text) {
+  let hash = 0;
+  const str = String(text || '');
+  for (let i = 0; i < str.length; i += 1) {
+    hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash);
+}
+
+function toAscii(text) {
+  const trMap = {
+    ç: 'c', ğ: 'g', ı: 'i', İ: 'I', ö: 'o', ş: 's', ü: 'u',
+    Ç: 'C', Ğ: 'G', Ö: 'O', Ş: 'S', Ü: 'U'
+  };
+  return String(text || '')
+    .replace(/[çğıİöşüÇĞÖŞÜ]/g, (ch) => trMap[ch] || ch)
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/[()\\]/g, '');
+}
+
+function createSamplePdfBuffer(title, lines = []) {
+  const contentLines = [
+    'BT',
+    '/F1 14 Tf',
+    '50 760 Td',
+    `(${toAscii(title)}) Tj`,
+    '/F1 11 Tf',
+    ...lines.map((line, idx) => `0 ${idx === 0 ? -28 : -18} Td (${toAscii(line)}) Tj`),
+    'ET'
+  ].join('\n');
+
+  const objects = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+    `4 0 obj\n<< /Length ${Buffer.byteLength(contentLines, 'utf8')} >>\nstream\n${contentLines}\nendstream\nendobj\n`,
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n'
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(pdf, 'utf8'));
+    pdf += obj;
+  }
+  const xrefOffset = Buffer.byteLength(pdf, 'utf8');
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += '0000000000 65535 f \n';
+  for (let i = 1; i < offsets.length; i += 1) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(pdf, 'utf8');
+}
+
+async function seedMissingStudentForms(pool, universityApi, preloadedAdvisors = null) {
+  const advisors = preloadedAdvisors || await universityApi.getAllAdvisorsWithStudents();
   const seen = new Set();
   const allStudents = [];
   for (const advisor of advisors) {
@@ -502,10 +614,135 @@ async function seedMissingStudentForms(pool, universityApi) {
   }
 
   console.log(`[DB Seed]: ${allStudents.length} öğrenci kontrol edildi, ${seededCount} boş öğrenci formu demo verilerle dolduruldu.`);
+  return seededCount;
+}
+
+async function seedMissingOfficeHours(pool, advisors = []) {
+  let seededAdvisors = 0;
+  let seededSlots = 0;
+
+  for (const advisor of advisors) {
+    const email = String(advisor?.eposta || '').trim().toLocaleLowerCase('en-US');
+    const name = advisor?.ad_soyad || advisor?.unvan_ad_soyad || email;
+    if (!email) continue;
+
+    const existing = await pool.query(
+      'SELECT COUNT(*)::int AS cnt FROM danisman_gorusme_saatleri WHERE danisman_eposta = $1',
+      [email]
+    );
+    if ((existing.rows[0]?.cnt || 0) > 0) continue;
+
+    const template = DEMO_OFFICE_HOUR_TEMPLATES[stableHash(email) % DEMO_OFFICE_HOUR_TEMPLATES.length];
+    for (const slot of template) {
+      await pool.query(
+        `INSERT INTO danisman_gorusme_saatleri (
+           danisman_eposta, danisman_ad_soyad, gun, baslangic_saati, bitis_saati, yer, aciklama
+         )
+         VALUES ($1, $2, $3, $4, $5, '', $6)`,
+        [email, name, slot.gun, slot.baslangic_saati, slot.bitis_saati, slot.aciklama]
+      );
+      seededSlots += 1;
+    }
+    seededAdvisors += 1;
+  }
+
+  console.log(`[DB Seed]: ${seededAdvisors} danışman için toplam ${seededSlots} görüşme saati eklendi.`);
+  return { seededAdvisors, seededSlots };
+}
+
+async function seedMissingAdvisorNotes(pool, advisors = []) {
+  const existingTotal = await pool.query('SELECT COUNT(*)::int AS cnt FROM ogrenci_notlari');
+  if ((existingTotal.rows[0]?.cnt || 0) > 0) {
+    return 0;
+  }
+
+  let insertedCount = 0;
+  for (const advisor of advisors) {
+    const email = String(advisor?.eposta || '').trim().toLocaleLowerCase('en-US');
+    const name = advisor?.ad_soyad || advisor?.unvan_ad_soyad || email;
+    const students = (advisor?.ogrenciler || []).slice(0, 2);
+    if (!email || students.length === 0) continue;
+
+    for (let i = 0; i < students.length; i += 1) {
+      const student = students[i];
+      const tpl = DEMO_NOTE_TEMPLATES[(stableHash(student.ogrenci_no) + i) % DEMO_NOTE_TEMPLATES.length];
+      await pool.query(
+        `INSERT INTO ogrenci_notlari (
+           ogrenci_no, not_turu, icerik, yazan_danisman_sicil_no, yazan_danisman_ad_soyad
+         )
+         VALUES ($1, $2, $3, $4, $5)`,
+        [student.ogrenci_no, tpl.not_turu, tpl.icerik, email, name]
+      );
+      insertedCount += 1;
+    }
+  }
+
+  console.log(`[DB Seed]: ${insertedCount} örnek danışman notu eklendi.`);
+  return insertedCount;
+}
+
+async function seedMissingStudentDocuments(pool, advisors = []) {
+  const existingTotal = await pool.query('SELECT COUNT(*)::int AS cnt FROM ogrenci_belgeleri');
+  if ((existingTotal.rows[0]?.cnt || 0) > 0) {
+    return 0;
+  }
+
+  let insertedCount = 0;
+  for (const advisor of advisors) {
+    const email = String(advisor?.eposta || '').trim().toLocaleLowerCase('en-US');
+    const advisorName = advisor?.ad_soyad || advisor?.unvan_ad_soyad || email;
+    const students = (advisor?.ogrenciler || []).slice(0, 2);
+    if (!email || students.length === 0) continue;
+
+    for (let i = 0; i < students.length; i += 1) {
+      const student = students[i];
+      const tpl = DEMO_DOCUMENT_TEMPLATES[(stableHash(student.ogrenci_no) + i) % DEMO_DOCUMENT_TEMPLATES.length];
+      const pdfBuffer = createSamplePdfBuffer(tpl.pdfTitle, [
+        `Ogrenci: ${student.ad_soyad || ''} (${student.ogrenci_no})`,
+        `Danisman: ${advisorName} (${email})`,
+        `Aciklama: ${tpl.aciklama}`,
+        'Bu dosya demo seed verisi olarak otomatik olusturulmustur.'
+      ]);
+
+      await pool.query(
+        `INSERT INTO ogrenci_belgeleri (
+           ogrenci_no, ogrenci_ad_soyad, danisman_eposta, belge_turu, aciklama,
+           dosya_adi, mime_type, dosya_boyutu, dosya_icerik
+         )
+         VALUES ($1, $2, $3, 'DIGER', $4, $5, 'application/pdf', $6, $7)`,
+        [
+          student.ogrenci_no,
+          student.ad_soyad || student.ogrenci_no,
+          email,
+          tpl.aciklama,
+          tpl.dosya_adi,
+          pdfBuffer.length,
+          pdfBuffer
+        ]
+      );
+      insertedCount += 1;
+    }
+  }
+
+  console.log(`[DB Seed]: ${insertedCount} örnek öğrenci belgesi (PDF) eklendi.`);
+  return insertedCount;
+}
+
+async function seedAllDemoData(pool, universityApi) {
+  const advisors = await universityApi.getAllAdvisorsWithStudents();
+  const forms = await seedMissingStudentForms(pool, universityApi, advisors);
+  const officeHours = await seedMissingOfficeHours(pool, advisors);
+  const notes = await seedMissingAdvisorNotes(pool, advisors);
+  const documents = await seedMissingStudentDocuments(pool, advisors);
+  return { forms, officeHours, notes, documents };
 }
 
 module.exports = {
   HANDCRAFTED_STUDENT_FORMS,
   generateDemoFormForStudent,
-  seedMissingStudentForms
+  seedMissingStudentForms,
+  seedMissingOfficeHours,
+  seedMissingAdvisorNotes,
+  seedMissingStudentDocuments,
+  seedAllDemoData
 };

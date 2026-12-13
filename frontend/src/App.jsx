@@ -16,8 +16,10 @@ import {
   getStudentEmailRecipients,
   updateZimbraTemplate
 } from './zimbraCompose.js';
-import AdminDashboard, { AdvisorScholarshipRankingView } from './AdminDashboard.jsx';
+import DepartmentHeadDashboard, { AdvisorScholarshipRankingView } from './AdminDashboard.jsx';
 import AdvisorNotesPanel from './AdvisorNotesPanel.jsx';
+import { AdvisorOfficeHoursPanel } from './OfficeHoursPanel.jsx';
+import { AdvisorDocumentsPanel, StudentAdvisorHub } from './StudentAdvisorHub.jsx';
 import {
   DEFAULT_SCHOLARSHIP_CRITERIA,
   STANDARD_SCHOLARSHIP_INSTITUTIONS,
@@ -31,14 +33,15 @@ import {
   validateCurrencyFields
 } from './currencyFormat.js';
 
+import { API_BASE_URL } from './config.js';
+
 const selcukLogo = '/img/SelcukLogo.png';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1';
 const advisorDemoAccounts = [
-  { email: 'ekaraca@selcuk.edu.tr', password: 'Danisman2026!', name: 'Doç. Dr. Ecrin Karaca (Danışman)' },
-  { email: 'oekinci@selcuk.edu.tr', password: 'Kestane73-', name: 'Prof. Dr. Onur Ekinci (Danışman)' },
-  { email: 'asezer@selcuk.edu.tr', password: 'Badem42#', name: 'Prof. Dr. Ayşe Sezer (Danışman)' },
-  { email: 'euzun@selcuk.edu.tr', password: 'Mercan38!', name: 'Prof. Dr. Elif Uzun (Danışman)' }
+  { email: 'oekinci@selcuk.edu.tr', password: 'Kestane73-', name: 'Prof. Dr. Onur Ekinci (Bölüm Başkanı · Bilgisayar Müh.)' },
+  { email: 'asezer@selcuk.edu.tr', password: 'Badem42#', name: 'Prof. Dr. Ayşe Sezer (Bölüm Başkanı · Elektrik-Elektronik Müh.)' },
+  { email: 'euzun@selcuk.edu.tr', password: 'Mercan38!', name: 'Prof. Dr. Elif Uzun (Bölüm Başkanı · Makine Müh.)' },
+  { email: 'ekaraca@selcuk.edu.tr', password: 'Danisman2026!', name: 'Doç. Dr. Ecrin Karaca (Danışman)' }
 ];
 const studentDemoAccounts = [
   { number: '233301905', password: 'Ogrenci2026!', name: 'Elif Yıldırım' },
@@ -353,7 +356,7 @@ function LoginPage() {
     setLoading(true);
     setError('');
     try {
-      await login(username, password, loginType === 'student' ? 'OGRENCI' : 'DANISMAN');
+      await login(username.trim(), password.trim(), loginType === 'student' ? 'OGRENCI' : 'DANISMAN');
     } catch (err) {
       setError(err.message || 'Giriş başarısız. Lütfen kullanıcı bilgilerinizi kontrol ediniz.');
     } finally {
@@ -556,17 +559,13 @@ function LoginPage() {
 function AdvisorDashboard({
   onAcademicUnitChange,
   scholarshipCriteria = DEFAULT_SCHOLARSHIP_CRITERIA,
-  criteriaMeta = null,
-  isAdmin = false,
-  onSwitchToAdmin
+  criteriaMeta = null
 }) {
   const { token } = useAuth();
   const [advisorData, setAdvisorData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [showCriteriaView, setShowCriteriaView] = useState(false);
-  const [showNotesView, setShowNotesView] = useState(false);
-  const [showZimbraTemplatesView, setShowZimbraTemplatesView] = useState(false);
+  const [advisorView, setAdvisorView] = useState('students');
   const [notesInitialSelected, setNotesInitialSelected] = useState([]);
 
   // Filtreler
@@ -1106,46 +1105,139 @@ function AdvisorDashboard({
           </table>
         </article>
       )}
-      {!selectedStudent && showCriteriaView && !showZimbraTemplatesView && (
+      {!selectedStudent && (
+        <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FFF7D6] text-sm font-bold text-[#6B5300] sm:h-12 sm:w-12">
+                {advisorData?.ad_soyad
+                  ?.trim()
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .map((part) => part.charAt(0))
+                  .join('')
+                  .toLocaleUpperCase('tr-TR') || 'D'}
+              </div>
+              <div className="min-w-0">
+                <span className="inline-flex rounded-full bg-[#FFF7D6] px-2.5 py-0.5 text-[11px] font-semibold text-[#6B5300]">
+                  Akademik Danışman
+                </span>
+                <h1 className="mt-0.5 text-lg font-bold text-slate-900 sm:text-xl">Öğrenci Danışmanlık Paneli</h1>
+                <p className="text-xs text-slate-500">
+                  {advisorData?.danisman_sicil
+                    ? `Sicil No: ${advisorData.danisman_sicil}`
+                    : (advisorData?.eposta || '')}
+                </p>
+              </div>
+            </div>
+
+            <nav aria-label="Danışman Paneli Sekmeleri" className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => setAdvisorView('students')}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${advisorView === 'students'
+                  ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                  : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
+                  }`}
+              >
+                <Icons.Users className="h-4 w-4 text-[#003366]" />
+                <span>Öğrenciler</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdvisorView('office_hours')}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${advisorView === 'office_hours'
+                  ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                  : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
+                  }`}
+              >
+                <Icons.Users className="h-4 w-4 text-[#003366]" />
+                <span>Görüşme Saatleri</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdvisorView('documents')}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${advisorView === 'documents'
+                  ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                  : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
+                  }`}
+              >
+                <Icons.FileText className="h-4 w-4 text-[#003366]" />
+                <span>Gelen Belgeler</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdvisorView('email_templates')}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${advisorView === 'email_templates'
+                  ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                  : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
+                  }`}
+              >
+                <Icons.Mail className="h-4 w-4 text-[#003366]" />
+                <span>E-posta Şablonları</span>
+                <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] text-slate-500">
+                  {zimbraTemplates.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotesInitialSelected(selectedStudentNos);
+                  setAdvisorView('notes');
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${advisorView === 'notes'
+                  ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                  : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
+                  }`}
+              >
+                <Icons.FileText className="h-4 w-4 text-[#003366]" />
+                <span>Danışman Notları</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdvisorView('scholarship')}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${advisorView === 'scholarship'
+                  ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                  : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
+                  }`}
+              >
+                <Icons.FileText className="h-4 w-4 text-[#B08A00]" />
+                <span>Burs Puan Sıralaması</span>
+              </button>
+            </nav>
+          </div>
+        </section>
+      )}
+      {!selectedStudent && advisorView === 'scholarship' && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <AdvisorScholarshipRankingView
             students={advisorData?.ogrenciler || []}
             criteria={scholarshipCriteria}
             meta={criteriaMeta}
-            onClose={() => setShowCriteriaView(false)}
             onOpenStudent={(studentNo) => {
-              setShowCriteriaView(false);
+              setAdvisorView('students');
               handleOpenStudentDetail(studentNo);
             }}
             onExport={(rankedList) => handleExportStudentsList(rankedList, 'burs-puan-siralamasi')}
           />
         </section>
       )}
-      {!selectedStudent && showZimbraTemplatesView && (
+      {!selectedStudent && advisorView === 'email_templates' && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 className="text-xl font-bold text-[#003366]">Zimbra Mesaj Şablonları</h1>
-              <p className="mt-1 text-sm text-slate-500">
-                Şablonlarınızı ayrı bir sayfada oluşturabilir, güncelleyebilir ve silebilirsiniz.
+              <h2 className="text-lg font-bold text-[#003366]">E-posta Şablonları</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Öğrencilere göndereceğiniz e-posta şablonlarını oluşturabilir, güncelleyebilir ve silebilirsiniz.
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={addZimbraTemplateRow}
-                className="rounded-lg border border-[#003366] px-3 py-2 text-xs font-bold text-[#003366] hover:bg-blue-50"
-              >
-                + Yeni şablon
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowZimbraTemplatesView(false)}
-                className="rounded-lg bg-[#003366] px-3 py-2 text-xs font-bold text-white hover:bg-[#002244]"
-              >
-                Öğrenci Paneline Dön
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={addZimbraTemplateRow}
+              className="rounded-lg border border-[#003366] px-3 py-2 text-xs font-bold text-[#003366] hover:bg-blue-50"
+            >
+              + Yeni şablon
+            </button>
           </div>
 
           {zimbraTemplates.length === 0 ? (
@@ -1194,91 +1286,45 @@ function AdvisorDashboard({
           )}
         </section>
       )}
-      {!selectedStudent && !showCriteriaView && !showZimbraTemplatesView && showNotesView && (
+      {!selectedStudent && advisorView === 'notes' && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <AdvisorNotesPanel
             token={token}
             apiBaseUrl={API_BASE_URL}
             students={advisorData?.ogrenciler || []}
             initialSelectedStudentNos={notesInitialSelected}
-            onClose={() => setShowNotesView(false)}
             onOpenStudent={(studentNo) => {
-              setShowNotesView(false);
+              setAdvisorView('students');
               handleOpenStudentDetail(studentNo);
             }}
           />
         </section>
       )}
-      {!selectedStudent && !showCriteriaView && !showNotesView && !showZimbraTemplatesView && (
+      {!selectedStudent && advisorView === 'documents' && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <AdvisorDocumentsPanel
+            token={token}
+            apiBaseUrl={API_BASE_URL}
+            students={advisorData?.ogrenciler || []}
+            onOpenStudent={(studentNo) => {
+              setAdvisorView('students');
+              handleOpenStudentDetail(studentNo);
+            }}
+          />
+        </section>
+      )}
+      {!selectedStudent && advisorView === 'office_hours' && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <AdvisorOfficeHoursPanel
+            token={token}
+            apiBaseUrl={API_BASE_URL}
+            advisorName={advisorData?.ad_soyad || user?.ad_soyad || ''}
+            advisorEmail={advisorData?.eposta || user?.eposta || user?.username || ''}
+          />
+        </section>
+      )}
+      {!selectedStudent && advisorView === 'students' && (
       <>
-      <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3 sm:gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FFF7D6] text-base font-bold text-[#6B5300] sm:h-14 sm:w-14">
-              {advisorData?.ad_soyad
-                ?.trim()
-                .split(/\s+/)
-                .slice(0, 2)
-                .map((part) => part.charAt(0))
-                .join('')
-                .toLocaleUpperCase('tr-TR') || 'D'}
-            </div>
-            <div className="min-w-0">
-              <span className="inline-flex rounded-full bg-[#FFF7D6] px-2.5 py-1 text-[11px] font-semibold text-[#6B5300]">
-                Akademik Danışman
-              </span>
-              <h1 className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">Öğrenci Danışmanlık Paneli</h1>
-              <p className="mt-1 text-sm text-slate-500">
-                Sicil No: {advisorData?.danisman_sicil || '—'}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowZimbraTemplatesView(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
-            >
-              <Icons.Mail className="h-4 w-4 text-[#003366]" />
-              <span>Zimbra Şablonları</span>
-              <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] text-slate-500">
-                {zimbraTemplates.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setNotesInitialSelected(selectedStudentNos);
-                setShowNotesView(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
-            >
-              <Icons.FileText className="h-4 w-4 text-[#003366]" />
-              <span>Danışman Notları</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowCriteriaView(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
-            >
-              <Icons.FileText className="h-4 w-4 text-[#B08A00]" />
-              <span>Burs Puan Sıralaması</span>
-            </button>
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={onSwitchToAdmin}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#003366] px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#002244]"
-              >
-                <Icons.ShieldCheck className="h-4 w-4 text-[#F2C94C]" />
-                <span>Admin Paneli</span>
-              </button>
-            )}
-          </div>
-
-        </div>
-      </section>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="flex items-center justify-between rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-5">
@@ -2016,7 +2062,7 @@ function AdvisorDashboard({
               <p className="text-sm font-semibold text-slate-700">
                 {selectedStudents.length > 0
                   ? `${selectedStudents.length} öğrenci seçildi · ${selectedRecipientEmails.length} e-posta adresi`
-                  : 'Zimbra’ya yönlendirmek için öğrenci seçin.'}
+                  : 'E-posta göndermek için öğrenci seçin.'}
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 Alıcı adresleri öğrenci numarasından oluşturulur.
@@ -2063,7 +2109,7 @@ function AdvisorDashboard({
                     type="button"
                     onClick={() => {
                       setNotesInitialSelected(selectedStudentNos);
-                      setShowNotesView(true);
+                      setAdvisorView('notes');
                     }}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#003366] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#002244]"
                   >
@@ -2080,7 +2126,7 @@ function AdvisorDashboard({
                   aria-expanded={zimbraSendOpen}
                 >
                   <Icons.Mail className="h-4 w-4" />
-                  Zimbra ile Gönder
+                  E-posta Gönder
                 </button>
               )}
             </div>
@@ -2091,7 +2137,7 @@ function AdvisorDashboard({
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-sm">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-[#003366]">Zimbra ile Gönder</h3>
+                <h3 className="text-sm font-bold text-[#003366]">E-posta Gönder</h3>
                 <p className="mt-1 text-xs text-slate-500">
                   Bir şablon seçebilir veya doğrudan konu ve mesaj girebilirsiniz.
                 </p>
@@ -2171,7 +2217,7 @@ function AdvisorDashboard({
                     className="inline-flex items-center gap-2 rounded-lg bg-[#003366] px-4 py-2 text-xs font-bold text-white hover:bg-[#002244]"
                   >
                     <Icons.Mail className="h-4 w-4 text-[#F2C94C]" />
-                    Zimbra'ya aç ve gönder
+                    E-posta Oluştur ve Gönder
                   </a>
                 );
               })()}
@@ -2641,7 +2687,7 @@ function AdvisorDashboard({
                               const currentNo = selectedStudent.ogrenci_no;
                               setSelectedStudent(null);
                               setNotesInitialSelected([currentNo]);
-                              setShowNotesView(true);
+                              setAdvisorView('notes');
                             }}
                             className="rounded-lg border border-[#003366] bg-white px-3 py-1.5 text-xs font-semibold text-[#003366] transition-colors hover:bg-blue-50"
                           >
@@ -3059,9 +3105,33 @@ function StudentPortal({ onAcademicUnitChange }) {
   const [saveLoading, setSaveLoading] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [declarationAccepted, setDeclarationAccepted] = useState(true);
+  const [portalView, setPortalView] = useState('advisor');
   const [kvkkModalOpen, setKvkkModalOpen] = useState(false);
   const [kvkkAccepted, setKvkkAccepted] = useState(false);
   const [kvkkViewOnly, setKvkkViewOnly] = useState(false);
+  const [advisorOfficeHours, setAdvisorOfficeHours] = useState([]);
+  const [officeHoursLoading, setOfficeHoursLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setOfficeHoursLoading(true);
+    fetch(`${API_BASE_URL}/students/me/advisor-office-hours`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && data.success && Array.isArray(data.data)) {
+          setAdvisorOfficeHours(data.data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setOfficeHoursLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   useEffect(() => {
     if (!kvkkModalOpen) return undefined;
@@ -3455,21 +3525,67 @@ function StudentPortal({ onAcademicUnitChange }) {
     <div className="student-portal-container mx-auto w-full max-w-[1480px] px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4">
       <StudentPrintDocument formData={formData} />
       <div className="space-y-5">
-        <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-
-            <div className="flex flex-wrap gap-2 text-xs">
-              <span className="rounded-lg bg-slate-50 px-3 py-2 font-medium text-slate-600">
-                No: <strong className="font-semibold text-slate-800">{formData?.ogrenci_no}</strong>
+        {/* Öğrenci Portalı Ana Sekmeleri */}
+        <div
+          role="tablist"
+          aria-label="Öğrenci Portalı Sekmeleri"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:px-5"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={portalView === 'advisor'}
+              onClick={() => setPortalView('advisor')}
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-colors sm:text-sm ${portalView === 'advisor'
+                ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-[#F2C94C] hover:bg-[#FFFDF5] hover:text-[#003366]'
+                }`}
+            >
+              <Icons.Users className="h-4 w-4 text-[#003366]" />
+              <span>Danışmanım & Belgeler</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={portalView === 'form'}
+              onClick={() => setPortalView('form')}
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-colors sm:text-sm ${portalView === 'form'
+                ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-[#F2C94C] hover:bg-[#FFFDF5] hover:text-[#003366]'
+                }`}
+            >
+              <Icons.FileText className="h-4 w-4 text-[#003366]" />
+              <span>Öğrenci Bilgi Formu</span>
+              <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#31569a]">
+                %{completionPercentage}
               </span>
-              <span className="rounded-lg bg-[#FFF7D6] px-3 py-2 font-medium text-[#6B5300]">
-                <strong className="font-semibold text-slate-800">{formData?.sinif}. Sınıf</strong>
-                <span className="ml-1">· {formData?.ogrenim_durumu}</span>
-              </span>
-            </div>
+            </button>
           </div>
 
-          <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[#F2C94C]/50 bg-[#FFFDF5] p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="rounded-lg bg-slate-50 px-3 py-1.5 font-medium text-slate-600">
+              No: <strong className="font-semibold text-slate-800">{formData?.ogrenci_no}</strong>
+            </span>
+            <span className="rounded-lg bg-[#FFF7D6] px-3 py-1.5 font-medium text-[#6B5300]">
+              <strong className="font-semibold text-slate-800">{formData?.sinif}. Sınıf</strong>
+              <span className="ml-1">· {formData?.ogrenim_durumu}</span>
+            </span>
+          </div>
+        </div>
+
+        {portalView === 'advisor' ? (
+          <StudentAdvisorHub
+            token={token}
+            apiBaseUrl={API_BASE_URL}
+            studentData={formData}
+            officeHours={advisorOfficeHours}
+            officeHoursLoading={officeHoursLoading}
+          />
+        ) : (
+        <>
+        <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-6">
+          <div className="flex flex-col gap-3 rounded-xl border border-[#F2C94C]/50 bg-[#FFFDF5] p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
             <div className="flex min-w-0 items-center gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FFF1B8] text-[#6B5300]">
                 <Icons.User className="h-5 w-5" />
@@ -4753,6 +4869,8 @@ function StudentPortal({ onAcademicUnitChange }) {
             </div>
           </div>
         </form>
+        </>
+        )}
       </div>
 
       {/* KVKK Aydınlatma Metni ve Açık Rıza Onay Modalı */}
@@ -4885,16 +5003,12 @@ export default function App() {
     return saved ? JSON.parse(saved) : null;
   });
   const [academicUnitLabel, setAcademicUnitLabel] = useState('');
-  const [activeRoleView, setActiveRoleView] = useState(() => {
-    const saved = localStorage.getItem('selcuk_user');
-    const parsed = saved ? JSON.parse(saved) : null;
-    return parsed?.rol === 'ADMIN' ? 'admin' : 'advisor';
-  });
+  const [activeRoleView, setActiveRoleView] = useState('advisor');
   const [scholarshipCriteria, setScholarshipCriteria] = useState(DEFAULT_SCHOLARSHIP_CRITERIA);
   const [criteriaMeta, setCriteriaMeta] = useState(null);
 
   useEffect(() => {
-    if (!token || !user || (user.rol !== 'DANISMAN' && user.rol !== 'ADMIN' && !user.is_admin)) {
+    if (!token || !user || (user.rol !== 'DANISMAN' && user.rol !== 'BOLUM_BASKANI' && !user.is_department_head)) {
       return;
     }
     let cancelled = false;
@@ -4932,7 +5046,7 @@ export default function App() {
 
     const matchesExpected =
       expectedRole === 'DANISMAN'
-        ? (data.user.rol === 'DANISMAN' || data.user.rol === 'ADMIN')
+        ? (data.user.rol === 'DANISMAN' || data.user.rol === 'BOLUM_BASKANI')
         : data.user.rol === expectedRole;
     if (!matchesExpected) {
       throw new Error('Bu hesap seçtiğiniz giriş türüne ait değil.');
@@ -4942,7 +5056,7 @@ export default function App() {
     localStorage.setItem('selcuk_user', JSON.stringify(data.user));
     setToken(data.token);
     setUser(data.user);
-    setActiveRoleView(data.user.rol === 'ADMIN' ? 'admin' : 'advisor');
+    setActiveRoleView('advisor');
     setAcademicUnitLabel('');
   };
 
@@ -4955,9 +5069,11 @@ export default function App() {
     setAcademicUnitLabel('');
   };
 
-  const isAdminAccount = Boolean(user && (user.is_admin || user.rol === 'ADMIN'));
-  const isAdvisorAccount = Boolean(user && (user.is_advisor || user.rol === 'DANISMAN'));
-  const showingAdminView = Boolean(user && isAdminAccount && (activeRoleView === 'admin' || !isAdvisorAccount));
+  const isDepartmentHeadAccount = Boolean(user && (user.is_department_head || user.rol === 'BOLUM_BASKANI'));
+  const isAdvisorAccount = Boolean(user && (user.is_advisor || user.rol === 'DANISMAN' || user.rol === 'BOLUM_BASKANI'));
+  const showingDepartmentHeadView = Boolean(
+    user && isDepartmentHeadAccount && (activeRoleView === 'department_head' || !isAdvisorAccount)
+  );
 
   const authValue = { token, user, login, logout };
 
@@ -4967,10 +5083,10 @@ export default function App() {
         {/* Üst Navbar: Arka plan #003366, yazılar ve linkler white, Kesinlikle Sol Sidebar Yok! */}
         {user && (
           <header className="sticky top-0 z-40 border-b-4 border-[#F2C94C] bg-[#003366] text-white shadow-sm">
-            <div className="relative mx-auto flex h-18 w-full max-w-[1480px] items-center justify-between px-4 py-2.5 sm:px-6 lg:px-8">
+            <div className="relative mx-auto flex h-18 w-full max-w-[1480px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
               {/* Sol: Selçuk Üniversitesi Logosu & Başlık */}
-              <div className="flex items-center space-x-2 sm:space-x-4">
-                <div className={`flex shrink-0 items-center justify-center ${user.rol === 'DANISMAN' ? 'h-10 w-10 sm:h-12 sm:w-12' : 'h-10 w-10 sm:h-16 sm:w-16'}`}>
+              <div className="flex shrink-0 items-center space-x-2 sm:space-x-3">
+                <div className={`flex shrink-0 items-center justify-center ${isAdvisorAccount ? 'h-10 w-10 sm:h-12 sm:w-12' : 'h-10 w-10 sm:h-16 sm:w-16'}`}>
                   <img
                     src={selcukLogo}
                     alt="Selçuk Üniversitesi"
@@ -4978,11 +5094,11 @@ export default function App() {
                   />
                 </div>
                 <div>
-                  <span className={`font-bold tracking-tight text-white ${(user.rol === 'DANISMAN' || user.rol === 'ADMIN')
+                  <span className={`font-bold tracking-tight text-white ${isAdvisorAccount
                     ? 'text-sm sm:text-base'
                     : 'max-w-[88px] text-xs leading-tight sm:max-w-none sm:text-base'
                     }`}>
-                    {showingAdminView ? 'Yönetici (Admin) Paneli' : user.rol === 'DANISMAN' ? 'Danışman Portalı' : (
+                    {showingDepartmentHeadView ? 'Bölüm Başkanı Paneli' : isAdvisorAccount ? 'Danışman Portalı' : (
                       <>
                         <span className="sm:hidden">Öğrenci</span>
                         <span className="hidden sm:inline">Öğrenci Portalı</span>
@@ -4992,8 +5108,39 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Sağ: Kullanıcı Bilgisi & Çıkış Yap Butonu veya Giriş Durumu */}
-              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+              {/* Sağ: Panel Geçişi, Kullanıcı Bilgisi & Çıkış Yap */}
+              <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+                {isDepartmentHeadAccount && isAdvisorAccount && (
+                  <div
+                    role="group"
+                    aria-label="Panel Seçimi"
+                    className="inline-flex shrink-0 items-center rounded-full border border-[#F2C94C]/40 bg-white/10 p-0.5 text-xs font-semibold"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setActiveRoleView('advisor')}
+                      className={`rounded-full px-2.5 py-1.5 transition-colors sm:px-3 ${!showingDepartmentHeadView
+                        ? 'bg-[#F2C94C] text-[#003366] shadow-sm'
+                        : 'text-blue-100 hover:text-white'
+                        }`}
+                    >
+                      <span className="sm:hidden">Danışman</span>
+                      <span className="hidden sm:inline">Danışman Paneli</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveRoleView('department_head')}
+                      className={`rounded-full px-2.5 py-1.5 transition-colors sm:px-3 ${showingDepartmentHeadView
+                        ? 'bg-[#F2C94C] text-[#003366] shadow-sm'
+                        : 'text-blue-100 hover:text-white'
+                        }`}
+                    >
+                      <span className="sm:hidden">Bölüm Bşk.</span>
+                      <span className="hidden sm:inline">Bölüm Başkanı</span>
+                    </button>
+                  </div>
+                )}
+
                 {user ? (
                   <>
                     <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 py-1 pl-1 pr-2">
@@ -5037,26 +5184,23 @@ export default function App() {
         <main className="flex-1">
           {!user ? (
             <LoginPage />
-          ) : showingAdminView ? (
-            <AdminDashboard
+          ) : showingDepartmentHeadView ? (
+            <DepartmentHeadDashboard
               token={token}
               apiBaseUrl={API_BASE_URL}
+              departmentName={user.baskan_bolum || ''}
               criteria={scholarshipCriteria}
               criteriaMeta={criteriaMeta}
               onCriteriaUpdated={(nextCriteria, nextMeta) => {
                 setScholarshipCriteria(mergeScholarshipCriteria(nextCriteria));
                 setCriteriaMeta(nextMeta || null);
               }}
-              canSwitchToAdvisor={isAdvisorAccount}
-              onSwitchToAdvisor={() => setActiveRoleView('advisor')}
             />
-          ) : user.rol === 'DANISMAN' ? (
+          ) : isAdvisorAccount ? (
             <AdvisorDashboard
               onAcademicUnitChange={setAcademicUnitLabel}
               scholarshipCriteria={scholarshipCriteria}
               criteriaMeta={criteriaMeta}
-              isAdmin={isAdminAccount}
-              onSwitchToAdmin={() => setActiveRoleView('admin')}
             />
           ) : (
             <StudentPortal onAcademicUnitChange={setAcademicUnitLabel} />

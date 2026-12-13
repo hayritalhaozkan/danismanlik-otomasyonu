@@ -1,7 +1,7 @@
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const { app, pool, universityApi } = require('./index');
-const JWT_SECRET = process.env.JWT_SECRET || 'selcuk_jwt_secret_key_2026';
+const JWT_SECRET = process.env.JWT_SECRET;
 const advisorToken = jwt.sign({
   rol: 'DANISMAN',
   sicil_no: '7121',

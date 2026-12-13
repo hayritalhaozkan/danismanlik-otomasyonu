@@ -10,9 +10,9 @@ CREATE TABLE IF NOT EXISTS ogrenci_notlari (
     ogrenci_no VARCHAR(32) NOT NULL,
     not_turu VARCHAR(40) NOT NULL,
     icerik TEXT NOT NULL,
-    yazan_danisman_sicil_no VARCHAR(10) NOT NULL,
+    yazan_danisman_sicil_no VARCHAR(150) NOT NULL,
     yazan_danisman_ad_soyad VARCHAR(150) NOT NULL,
-    guncelleyen_danisman_sicil_no VARCHAR(10),
+    guncelleyen_danisman_sicil_no VARCHAR(150),
     guncelleyen_danisman_ad_soyad VARCHAR(150),
     olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -27,3 +27,41 @@ CREATE TABLE IF NOT EXISTS burs_kriterleri (
     guncelleyen_ad_soyad VARCHAR(150),
     guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS danisman_gorusme_saatleri (
+    id SERIAL PRIMARY KEY,
+    danisman_eposta VARCHAR(150) NOT NULL,
+    danisman_ad_soyad VARCHAR(150) NOT NULL,
+    gun VARCHAR(20) NOT NULL,
+    baslangic_saati VARCHAR(5) NOT NULL,
+    bitis_saati VARCHAR(5) NOT NULL,
+    yer VARCHAR(150) NOT NULL DEFAULT '',
+    aciklama VARCHAR(255) NOT NULL DEFAULT '',
+    guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_danisman_gorusme_saatleri_eposta
+    ON danisman_gorusme_saatleri(danisman_eposta, gun, baslangic_saati);
+
+CREATE TABLE IF NOT EXISTS ogrenci_belgeleri (
+    id SERIAL PRIMARY KEY,
+    ogrenci_no VARCHAR(32) NOT NULL,
+    ogrenci_ad_soyad VARCHAR(150) NOT NULL,
+    danisman_eposta VARCHAR(150) NOT NULL,
+    belge_turu VARCHAR(60) NOT NULL DEFAULT 'DIGER',
+    aciklama VARCHAR(255) NOT NULL DEFAULT '',
+    dosya_adi VARCHAR(255) NOT NULL,
+    mime_type VARCHAR(120) NOT NULL,
+    dosya_boyutu INTEGER NOT NULL,
+    dosya_icerik BYTEA NOT NULL,
+    silindi_mi BOOLEAN NOT NULL DEFAULT FALSE,
+    silinme_tarihi TIMESTAMP WITH TIME ZONE,
+    silen_eposta VARCHAR(150),
+    olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_ogrenci_belgeleri_danisman
+    ON ogrenci_belgeleri(danisman_eposta, olusturulma_tarihi DESC);
+
+CREATE INDEX IF NOT EXISTS idx_ogrenci_belgeleri_ogrenci
+    ON ogrenci_belgeleri(ogrenci_no, olusturulma_tarihi DESC);

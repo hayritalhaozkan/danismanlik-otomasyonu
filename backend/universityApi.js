@@ -1,14 +1,3 @@
-const DEFAULT_BASE_URL = 'https://tf.selcuk.edu.tr/testapi';
-
-const DEFAULT_ADMIN_EMAILS = ['ekaraca@selcuk.edu.tr', 'admin@selcuk.edu.tr'];
-
-function getAdminEmails() {
-  const configured = process.env.ADMIN_EMAILS
-    ? process.env.ADMIN_EMAILS.split(',').map((e) => e.trim().toLocaleLowerCase('en-US')).filter(Boolean)
-    : DEFAULT_ADMIN_EMAILS;
-  return new Set(configured);
-}
-
 class UniversityApiError extends Error {
   constructor(message, statusCode = 502) {
     super(message);
@@ -17,9 +6,32 @@ class UniversityApiError extends Error {
   }
 }
 
+function normalizeEmail(value) {
+  return String(value || '').trim().toLocaleLowerCase('en-US');
+}
+
+function extractDepartmentHeadEmail(department) {
+  if (!department || typeof department !== 'object') return '';
+  return (
+    department.baskan_eposta ||
+    department.bolum_baskani_eposta ||
+    department.baskan?.eposta ||
+    ''
+  );
+}
+
+function normalizeTeachingType(value) {
+  if (value === 'NO') return 'N.Ö.';
+  if (value === 'İÖ' || value === 'IO') return 'İ.Ö.';
+  return value;
+}
+
 class UniversityApiClient {
-  constructor(baseUrl = process.env.UNIVERSITY_API_BASE_URL || DEFAULT_BASE_URL) {
-    this.baseUrl = baseUrl.replace(/\/+$/, '');
+  constructor(baseUrl) {
+    if (typeof baseUrl !== 'string' || !baseUrl.trim()) {
+      throw new Error('UniversityApiClient için baseUrl zorunludur (UNIVERSITY_API_BASE_URL).');
+    }
+    this.baseUrl = baseUrl.trim().replace(/\/+$/, '');
   }
 
   async request(path, options = {}) {
@@ -59,25 +71,28 @@ class UniversityApiClient {
     return payload;
   }
 
-  async login(email, password) {
-    const normalizedEmail = email.trim().toLocaleLowerCase('en-US');
-    const adminEmails = getAdminEmails();
-
-    if (normalizedEmail === 'admin@selcuk.edu.tr') {
-      const adminPassword = process.env.ADMIN_PASSWORD || 'Admin2026!';
-      if (password !== adminPassword) {
-        throw new UniversityApiError('E-posta veya şifre hatalı.', 401);
-      }
+  async getDepartmentHeadInfo(email) {
+    const normalized = normalizeEmail(email);
+    if (!normalized) return null;
+    try {
+      const settings = await this.request('/ayarlar');
+      const departments = Array.isArray(settings?.bolumler) ? settings.bolumler : [];
+      const matched = departments.find(
+        (department) => normalizeEmail(extractDepartmentHeadEmail(department)) === normalized
+      );
+      if (!matched) return null;
       return {
-        user_id: normalizedEmail,
-        username: normalizedEmail,
-        rol: 'ADMIN',
-        is_admin: true,
-        is_advisor: false,
-        ad_soyad: 'Sistem Yöneticisi',
-        profil: { eposta: normalizedEmail, unvan: 'Admin' }
+        birimkod: matched.birimkod || null,
+        bolum: matched.bolum || matched.ad || '',
+        fakulte: matched.fakulte || ''
       };
+    } catch (error) {
+      return null;
     }
+  }
+
+  async login(email, password) {
+    const normalizedEmail = normalizeEmail(email);
 
     const verification = await this.request('/hesap/dogrula', {
       method: 'POST',
@@ -96,7 +111,7 @@ class UniversityApiClient {
     if (!verification.dogrulandi) {
       throw new UniversityApiError('E-posta veya şifre hatalı.', 401);
     }
-    if (verification.eposta.toLocaleLowerCase('en-US') !== normalizedEmail) {
+    if (normalizeEmail(verification.eposta) !== normalizedEmail) {
       throw new UniversityApiError(
         'Üniversite bilgi servisi doğrulanan hesapla eşleşmeyen bir yanıt döndürdü.',
         502
@@ -117,32 +132,65 @@ class UniversityApiClient {
         user_id: normalizedEmail,
         username: normalizedEmail,
         rol: 'OGRENCI',
+        is_department_head: false,
+        is_advisor: false,
         ogrenci_no: student.ogrenci_no,
         referans_id: student.ogrenci_no,
         ad_soyad: `${student.ad} ${student.soyad}`.trim(),
         profil: student
       };
     }
-    
+
     const advisor = await this.getAdvisorWithStudents(normalizedEmail);
-    if (advisor.eposta.toLocaleLowerCase('en-US') !== normalizedEmail) {
+    if (normalizeEmail(advisor.eposta) !== normalizedEmail) {
       throw new UniversityApiError(
         'Üniversite bilgi servisi doğrulanan hesapla eşleşmeyen bir danışman döndürdü.',
         502
       );
     }
 
+    const headInfo = await this.getDepartmentHeadInfo(normalizedEmail);
+    const isDepartmentHead = Boolean(
+      headInfo ||
+      advisor.rol === 'BOLUM_BASKANI' ||
+      advisor.bolum_baskani === true
+    );
+
     return {
       user_id: normalizedEmail,
       username: normalizedEmail,
-      rol: 'DANISMAN',
-      is_admin: adminEmails.has(normalizedEmail),
+      rol: isDepartmentHead ? 'BOLUM_BASKANI' : 'DANISMAN',
+      is_department_head: isDepartmentHead,
       is_advisor: true,
+      baskan_birimkod: headInfo?.birimkod || advisor.birimkod || null,
+      baskan_bolum: headInfo?.bolum || advisor.bolum || null,
       referans_id: normalizedEmail,
       eposta: normalizedEmail,
       ad_soyad: advisor.unvan_ad_soyad,
       profil: advisor
     };
+  }
+
+  async getDepartmentAdvisorsWithStudents(birimkod) {
+    if (!birimkod) {
+      return this.getAllAdvisorsWithStudents();
+    }
+    const departmentData = await this.request(
+      `/birim/${encodeURIComponent(birimkod)}/danismanlar`
+    );
+    const emails = (departmentData.danismanlar || [])
+      .map((advisor) => advisor.eposta)
+      .filter((email) => typeof email === 'string' && email.length > 0);
+
+    const results = await Promise.allSettled(
+      [...new Set(emails)].map(async (email) => {
+        const advisor = await this.getAdvisorWithStudents(email);
+        return { ...advisor, eposta: email };
+      })
+    );
+    return results
+      .filter((item) => item.status === 'fulfilled')
+      .map((item) => item.value);
   }
 
   async getAllAdvisorsWithStudents() {
@@ -177,7 +225,8 @@ class UniversityApiClient {
     );
     const students = (advisor.ogrenciler || []).map((student) => ({
       ...student,
-      ad_soyad: `${student.ad || ''} ${student.soyad || ''}`.trim()
+      ad_soyad: `${student.ad || ''} ${student.soyad || ''}`.trim(),
+      ...(student.ogretim_turu ? { ogretim_turu: normalizeTeachingType(student.ogretim_turu) } : {})
     }));
     return {
       ...advisor,
@@ -191,9 +240,10 @@ class UniversityApiClient {
     const student = await this.request(`/ogrenci/${encodeURIComponent(studentNumber)}`);
     return {
       ...student,
-      ad_soyad: `${student.ad || ''} ${student.soyad || ''}`.trim()
+      ad_soyad: `${student.ad || ''} ${student.soyad || ''}`.trim(),
+      ...(student.ogretim_turu ? { ogretim_turu: normalizeTeachingType(student.ogretim_turu) } : {})
     };
   }
 }
 
-module.exports = { UniversityApiClient, UniversityApiError };
+module.exports = { UniversityApiClient, UniversityApiError, normalizeTeachingType };

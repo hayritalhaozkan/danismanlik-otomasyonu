@@ -9,6 +9,7 @@ import {
   formatCurrencyInput,
   parseCurrencyAmount
 } from './currencyFormat.js';
+import { DepartmentHeadOfficeHoursPanel } from './OfficeHoursPanel.jsx';
 
 export function ScholarshipCriteriaPanel({
   criteria,
@@ -466,20 +467,23 @@ export function AdvisorScholarshipRankingView({
   );
 }
 
-export default function AdminDashboard({
+function getAdvisorKey(advisor) {
+  return advisor?.eposta || advisor?.danisman_sicil || advisor?.sicil_no || '';
+}
+
+export default function DepartmentHeadDashboard({
   token,
   apiBaseUrl,
+  departmentName = '',
   criteria,
   criteriaMeta,
-  onCriteriaUpdated,
-  onSwitchToAdvisor,
-  canSwitchToAdvisor = false
+  onCriteriaUpdated
 }) {
   const [activeTab, setActiveTab] = useState('advisors');
   const [advisors, setAdvisors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedAdvisorSicil, setSelectedAdvisorSicil] = useState('');
+  const [selectedAdvisorKey, setSelectedAdvisorKey] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [savingCriteria, setSavingCriteria] = useState(false);
   const [criteriaSaveMsg, setCriteriaSaveMsg] = useState('');
@@ -489,7 +493,7 @@ export default function AdminDashboard({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${apiBaseUrl}/admin/advisors`, {
+      const res = await fetch(`${apiBaseUrl}/department-head/advisors`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
@@ -497,8 +501,8 @@ export default function AdminDashboard({
         throw new Error(data.error || 'Danışman listesi alınamadı.');
       }
       setAdvisors(data.data || []);
-      if (data.data?.length > 0 && !selectedAdvisorSicil) {
-        setSelectedAdvisorSicil(data.data[0].danisman_sicil || data.data[0].sicil_no);
+      if (data.data?.length > 0 && !selectedAdvisorKey) {
+        setSelectedAdvisorKey(getAdvisorKey(data.data[0]));
       }
     } catch (err) {
       setError(err.message);
@@ -516,7 +520,7 @@ export default function AdminDashboard({
     setCriteriaSaveMsg('');
     setCriteriaError('');
     try {
-      const res = await fetch(`${apiBaseUrl}/admin/scholarship-criteria`, {
+      const res = await fetch(`${apiBaseUrl}/department-head/scholarship-criteria`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -539,8 +543,8 @@ export default function AdminDashboard({
   };
 
   const selectedAdvisor = useMemo(
-    () => advisors.find((a) => (a.danisman_sicil || a.sicil_no) === selectedAdvisorSicil) || advisors[0] || null,
-    [advisors, selectedAdvisorSicil]
+    () => advisors.find((a) => getAdvisorKey(a) === selectedAdvisorKey) || advisors[0] || null,
+    [advisors, selectedAdvisorKey]
   );
 
   const visibleStudents = useMemo(() => {
@@ -569,10 +573,10 @@ export default function AdminDashboard({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#003366]">
-              Yönetici (Admin) Paneli
+              Bölüm Başkanı Paneli{departmentName ? ` · ${departmentName}` : ''}
             </span>
             <h1 className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">
-              Sistem Yönetimi & Burs Puanlama Kriterleri
+              Bölüm Yönetimi & Burs Puanlama Kriterleri
             </h1>
             <p className="mt-0.5 text-xs text-slate-500">
               {advisors.length} danışman · {totalStudentsCount} öğrenci
@@ -580,43 +584,49 @@ export default function AdminDashboard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setActiveTab('advisors')}
-                className={`rounded-md px-3 py-1.5 transition-colors ${activeTab === 'advisors'
-                  ? 'bg-white text-[#003366] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                Danışmanlar & Öğrenciler
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('criteria')}
-                className={`rounded-md px-3 py-1.5 transition-colors ${activeTab === 'criteria'
-                  ? 'bg-white text-[#003366] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                Burs Puanlama Kriterleri
-              </button>
-            </div>
-
-            {canSwitchToAdvisor && (
-              <button
-                type="button"
-                onClick={onSwitchToAdvisor}
-                className="rounded-lg border border-[#F2C94C] bg-[#FFF7D6] px-3 py-1.5 text-xs font-bold text-[#6B5300] transition-colors hover:bg-[#FFEFB3]"
-              >
-                Danışman Paneline Geç
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setActiveTab('advisors')}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${activeTab === 'advisors'
+                ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
+                }`}
+            >
+              <span>Danışmanlar & Öğrenciler</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('criteria')}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${activeTab === 'criteria'
+                ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
+                }`}
+            >
+              <span>Burs Puanlama Kriterleri</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('office_hours')}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${activeTab === 'office_hours'
+                ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
+                }`}
+            >
+              <span>Görüşme Saatleri</span>
+            </button>
           </div>
         </div>
       </section>
 
-      {activeTab === 'criteria' ? (
+      {activeTab === 'office_hours' ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <DepartmentHeadOfficeHoursPanel
+            token={token}
+            apiBaseUrl={apiBaseUrl}
+            departmentName={departmentName}
+          />
+        </section>
+      ) : activeTab === 'criteria' ? (
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <ScholarshipCriteriaPanel
             criteria={criteria}
@@ -654,13 +664,14 @@ export default function AdminDashboard({
             </h2>
             <div className="max-h-[65vh] space-y-1 overflow-y-auto">
               {advisors.map((adv) => {
+                const key = getAdvisorKey(adv);
+                const active = key === getAdvisorKey(selectedAdvisor);
                 const sicil = adv.danisman_sicil || adv.sicil_no;
-                const active = sicil === (selectedAdvisor?.danisman_sicil || selectedAdvisor?.sicil_no);
                 return (
                   <button
-                    key={sicil}
+                    key={key}
                     type="button"
-                    onClick={() => setSelectedAdvisorSicil(sicil)}
+                    onClick={() => setSelectedAdvisorKey(key)}
                     className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition-colors ${active
                       ? 'bg-[#FFF7D6] text-[#003366]'
                       : 'hover:bg-slate-50 text-slate-700'
@@ -668,7 +679,9 @@ export default function AdminDashboard({
                   >
                     <div className="min-w-0">
                       <div className="truncate text-sm font-semibold">{adv.ad_soyad || adv.danisman}</div>
-                      <div className="truncate text-[11px] text-slate-500">Sicil: {sicil} · {adv.eposta}</div>
+                      <div className="truncate text-[11px] text-slate-500">
+                        {sicil ? `Sicil: ${sicil} · ` : ''}{adv.eposta}
+                      </div>
                     </div>
                     <span className="ml-2 shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-bold text-[#003366] border border-slate-200">
                       {adv.ogrenciler?.length || 0}

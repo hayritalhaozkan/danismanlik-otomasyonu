@@ -1,4 +1,4 @@
-require('dotenv').config();
+const { config } = require('./config');
 const express = require('express');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
@@ -6,12 +6,11 @@ const swaggerUi = require('swagger-ui-express');
 const { Pool } = require('pg');
 const openapiSpec = require('./openapi.json');
 const { UniversityApiClient } = require('./universityApi');
-const { seedMissingStudentForms } = require('./seedDemoForms');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
-const JWT_SECRET = process.env.JWT_SECRET || 'selcuk_jwt_secret_key_2026';
-const universityApi = new UniversityApiClient();
+const PORT = config.port;
+const JWT_SECRET = config.jwtSecret;
+const universityApi = new UniversityApiClient(config.universityApiBaseUrl);
 const studentFormFields = [
   'tc_kimlik_no', 'ogretim_turu', 'cep_tel', 'eposta', 'foto',
   'dogum_yeri', 'dogum_tarihi', 'onceki_mezun_okul', 'aile_ili',
@@ -50,7 +49,7 @@ const integerStudentFormFields = new Set([
 const dateStudentFormFields = new Set(['dogum_tarihi']);
 const validStudentFormChoices = new Map([
   ['engel_belgesi_var_mi', new Set(['', 'EVET', 'HAYIR'])],
-  ['ogretim_turu', new Set(['', 'N.Ö.', 'İ.Ö.'])],
+  ['ogretim_turu', new Set(['', 'N.Ö.', 'İ.Ö.', 'NO', 'İÖ'])],
   ['kvkk_onay', new Set(['', 'EVET', 'HAYIR'])]
 ]);
 
@@ -66,11 +65,11 @@ function isValidDateOnly(value) {
 // VERİTABANI BAĞLANTISI (PostgreSQL Pool)
 // ==============================================================================
 const pool = new Pool({
-  host: process.env.DB_HOST || 'localhost',
-  port: parseInt(process.env.DB_PORT, 10) || 5432,
-  user: process.env.DB_USER || 'postgres',
-  password: process.env.DB_PASSWORD || 'postgres',
-  database: process.env.DB_NAME || 'selcuk_danismanlik',
+  host: config.db.host,
+  port: config.db.port,
+  user: config.db.user,
+  password: config.db.password,
+  database: config.db.database,
   max: 20,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,
@@ -105,9 +104,9 @@ async function ensureDatabaseTables() {
       ogrenci_no VARCHAR(32) NOT NULL,
       not_turu VARCHAR(40) NOT NULL,
       icerik TEXT NOT NULL,
-      yazan_danisman_sicil_no VARCHAR(10) NOT NULL,
+      yazan_danisman_sicil_no VARCHAR(150) NOT NULL,
       yazan_danisman_ad_soyad VARCHAR(150) NOT NULL,
-      guncelleyen_danisman_sicil_no VARCHAR(10),
+      guncelleyen_danisman_sicil_no VARCHAR(150),
       guncelleyen_danisman_ad_soyad VARCHAR(150),
       olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
       guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -115,9 +114,9 @@ async function ensureDatabaseTables() {
     CREATE INDEX IF NOT EXISTS idx_ogrenci_notlari_ogrenci
       ON ogrenci_notlari(ogrenci_no, olusturulma_tarihi DESC);
     ALTER TABLE ogrenci_notlari
-      ALTER COLUMN yazan_danisman_sicil_no TYPE VARCHAR(10);
+      ALTER COLUMN yazan_danisman_sicil_no TYPE VARCHAR(150);
     ALTER TABLE ogrenci_notlari
-      ALTER COLUMN guncelleyen_danisman_sicil_no TYPE VARCHAR(10);
+      ALTER COLUMN guncelleyen_danisman_sicil_no TYPE VARCHAR(150);
 
     CREATE TABLE IF NOT EXISTS burs_kriterleri (
       id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -125,6 +124,47 @@ async function ensureDatabaseTables() {
       guncelleyen_ad_soyad VARCHAR(150),
       guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS danisman_gorusme_saatleri (
+      id SERIAL PRIMARY KEY,
+      danisman_eposta VARCHAR(150) NOT NULL,
+      danisman_ad_soyad VARCHAR(150) NOT NULL,
+      gun VARCHAR(20) NOT NULL,
+      baslangic_saati VARCHAR(5) NOT NULL,
+      bitis_saati VARCHAR(5) NOT NULL,
+      yer VARCHAR(150) NOT NULL DEFAULT '',
+      aciklama VARCHAR(255) NOT NULL DEFAULT '',
+      guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_danisman_gorusme_saatleri_eposta
+      ON danisman_gorusme_saatleri(danisman_eposta, gun, baslangic_saati);
+
+    CREATE TABLE IF NOT EXISTS ogrenci_belgeleri (
+      id SERIAL PRIMARY KEY,
+      ogrenci_no VARCHAR(32) NOT NULL,
+      ogrenci_ad_soyad VARCHAR(150) NOT NULL,
+      danisman_eposta VARCHAR(150) NOT NULL,
+      belge_turu VARCHAR(60) NOT NULL DEFAULT 'DIGER',
+      aciklama VARCHAR(255) NOT NULL DEFAULT '',
+      dosya_adi VARCHAR(255) NOT NULL,
+      mime_type VARCHAR(120) NOT NULL,
+      dosya_boyutu INTEGER NOT NULL,
+      dosya_icerik BYTEA NOT NULL,
+      silindi_mi BOOLEAN NOT NULL DEFAULT FALSE,
+      silinme_tarihi TIMESTAMP WITH TIME ZONE,
+      silen_eposta VARCHAR(150),
+      olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    ALTER TABLE ogrenci_belgeleri
+      ADD COLUMN IF NOT EXISTS silindi_mi BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE ogrenci_belgeleri
+      ADD COLUMN IF NOT EXISTS silinme_tarihi TIMESTAMP WITH TIME ZONE;
+    ALTER TABLE ogrenci_belgeleri
+      ADD COLUMN IF NOT EXISTS silen_eposta VARCHAR(150);
+    CREATE INDEX IF NOT EXISTS idx_ogrenci_belgeleri_danisman
+      ON ogrenci_belgeleri(danisman_eposta, olusturulma_tarihi DESC);
+    CREATE INDEX IF NOT EXISTS idx_ogrenci_belgeleri_ogrenci
+      ON ogrenci_belgeleri(ogrenci_no, olusturulma_tarihi DESC);
   `);
 
   const legacyTablesResult = await pool.query(`
@@ -188,18 +228,9 @@ async function ensureDatabaseTables() {
   console.log('[DB]: Uygulama formları ve danışman notları hazır.');
 }
 
-ensureDatabaseTables()
-  .then(() => {
-    if (require.main === module && process.env.DISABLE_DEMO_SEED !== 'true') {
-      return seedMissingStudentForms(pool, universityApi).catch((seedErr) => {
-        console.error('[DB Seed Hatası]:', seedErr.message);
-      });
-    }
-    return undefined;
-  })
-  .catch((error) => {
-    console.error('[DB Şema Hazırlama Hatası]:', error.message);
-  });
+ensureDatabaseTables().catch((error) => {
+  console.error('[DB Şema Hazırlama Hatası]:', error.message);
+});
 
 // ==============================================================================
 // MIDDLEWARE'LER
@@ -210,13 +241,12 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '10mb' }));
 
 app.get('/api-docs/openapi.json', (req, res) => {
   res.json(openapiSpec);
 });
-const universityApiOpenApiUrl = process.env.UNIVERSITY_API_OPENAPI_URL
-  || 'https://tf.selcuk.edu.tr/testapi/openapi.json';
+const universityApiOpenApiUrl = config.universityApiOpenApiUrl;
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(null, {
   swaggerOptions: {
     urls: [
@@ -297,7 +327,7 @@ async function getAdvisorWithStudentForms(advisorId) {
 }
 
 async function getAdvisorForStudentNote(req, studentNo) {
-  const advisorKey = req.user.sicil_no || req.user.referans_id;
+  const advisorKey = req.user.eposta || req.user.sicil_no || req.user.referans_id;
   const advisor = await universityApi.getAdvisorWithStudents(advisorKey);
   const ownsStudent = advisor.ogrenciler.some(
     (student) => student.ogrenci_no === studentNo
@@ -382,10 +412,13 @@ app.post('/api/v1/auth/login', async (req, res, next) => {
       user_id: user.user_id,
       username: user.username,
       rol: user.rol,
-      is_admin: Boolean(user.is_admin || user.rol === 'ADMIN'),
-      is_advisor: Boolean(user.is_advisor || user.rol === 'DANISMAN'),
+      is_department_head: Boolean(user.is_department_head || user.rol === 'BOLUM_BASKANI'),
+      is_advisor: Boolean(user.is_advisor || user.rol === 'DANISMAN' || user.rol === 'BOLUM_BASKANI'),
+      baskan_birimkod: user.baskan_birimkod || null,
+      baskan_bolum: user.baskan_bolum || null,
       ogrenci_no: user.ogrenci_no,
       referans_id: user.referans_id,
+      eposta: user.eposta || user.username,
       sicil_no: user.sicil_no,
       ad_soyad: user.ad_soyad || user.username
     };
@@ -416,19 +449,27 @@ app.get('/api/v1/auth/me', authenticateToken, async (req, res) => {
 // 3. DANIŞMAN ROTLARI
 // ==============================================================================
 
+function isDepartmentHead(user) {
+  return Boolean(user && (user.is_department_head || user.rol === 'BOLUM_BASKANI'));
+}
+
+function isAdvisorUser(user) {
+  return Boolean(user && (user.is_advisor || user.rol === 'DANISMAN' || user.rol === 'BOLUM_BASKANI'));
+}
+
 /**
  * GET /api/v1/advisors/me/students
  * Danışmana bağlı öğrencilerin özet tablosunu döner (GNO yerine Sınıf ve Öğretim Türü)
  */
 app.get('/api/v1/advisors/me/students', authenticateToken, async (req, res, next) => {
-  if (req.user.rol !== 'DANISMAN') {
+  if (!isAdvisorUser(req.user)) {
     return res.status(403).json({
       success: false,
       error: 'Bu uç noktaya yalnızca Akademik Danışmanlar erişebilir.'
     });
   }
 
-  const advisorId = req.user.sicil_no || req.user.referans_id;
+  const advisorId = req.user.eposta || req.user.sicil_no || req.user.referans_id;
 
   try {
     const advisor = await getAdvisorWithStudentForms(advisorId);
@@ -440,7 +481,7 @@ app.get('/api/v1/advisors/me/students', authenticateToken, async (req, res, next
 });
 
 app.get('/api/v1/advisors/me/notes', authenticateToken, async (req, res, next) => {
-  if (req.user.rol !== 'DANISMAN') {
+  if (!isAdvisorUser(req.user)) {
     return res.status(403).json({
       success: false,
       error: 'Danışman notlarına yalnızca Akademik Danışmanlar erişebilir.'
@@ -448,7 +489,7 @@ app.get('/api/v1/advisors/me/notes', authenticateToken, async (req, res, next) =
   }
 
   try {
-    const advisorKey = req.user.sicil_no || req.user.referans_id;
+    const advisorKey = req.user.eposta || req.user.sicil_no || req.user.referans_id;
     const advisor = await universityApi.getAdvisorWithStudents(advisorKey);
     const studentNos = (advisor.ogrenciler || []).map((s) => s.ogrenci_no);
     if (studentNos.length === 0) {
@@ -471,7 +512,7 @@ app.get('/api/v1/advisors/me/notes', authenticateToken, async (req, res, next) =
 });
 
 app.post('/api/v1/advisors/me/notes/bulk', authenticateToken, async (req, res, next) => {
-  if (req.user.rol !== 'DANISMAN') {
+  if (!isAdvisorUser(req.user)) {
     return res.status(403).json({
       success: false,
       error: 'Danışman notlarına yalnızca Akademik Danışmanlar erişebilir.'
@@ -489,7 +530,7 @@ app.post('/api/v1/advisors/me/notes/bulk', authenticateToken, async (req, res, n
       });
     }
 
-    const advisorKey = req.user.sicil_no || req.user.referans_id;
+    const advisorKey = req.user.eposta || req.user.sicil_no || req.user.referans_id;
     const advisor = await universityApi.getAdvisorWithStudents(advisorKey);
     const ownedNos = new Set((advisor.ogrenciler || []).map((s) => s.ogrenci_no));
     const unauthorized = requestedNos.filter((no) => !ownedNos.has(no));
@@ -500,6 +541,7 @@ app.post('/api/v1/advisors/me/notes/bulk', authenticateToken, async (req, res, n
       });
     }
 
+    const advisorIdentifier = advisor.sicil_no || advisor.eposta || advisorKey;
     const insertResult = await pool.query(
       `INSERT INTO ogrenci_notlari (
          ogrenci_no, not_turu, icerik,
@@ -510,7 +552,7 @@ app.post('/api/v1/advisors/me/notes/bulk', authenticateToken, async (req, res, n
                  yazan_danisman_sicil_no, yazan_danisman_ad_soyad,
                  guncelleyen_danisman_sicil_no, guncelleyen_danisman_ad_soyad,
                  olusturulma_tarihi, guncellenme_tarihi`,
-      [requestedNos, noteType, content, advisor.sicil_no, advisor.ad_soyad]
+      [requestedNos, noteType, content, advisorIdentifier, advisor.ad_soyad]
     );
     return res.status(201).json({ success: true, data: insertResult.rows });
   } catch (error) {
@@ -519,7 +561,7 @@ app.post('/api/v1/advisors/me/notes/bulk', authenticateToken, async (req, res, n
 });
 
 app.get('/api/v1/advisors/me/students/:studentNo/notes', authenticateToken, async (req, res, next) => {
-  if (req.user.rol !== 'DANISMAN') {
+  if (!isAdvisorUser(req.user)) {
     return res.status(403).json({
       success: false,
       error: 'Danışman notlarına yalnızca Akademik Danışmanlar erişebilir.'
@@ -545,7 +587,7 @@ app.get('/api/v1/advisors/me/students/:studentNo/notes', authenticateToken, asyn
 });
 
 app.post('/api/v1/advisors/me/students/:studentNo/notes', authenticateToken, async (req, res, next) => {
-  if (req.user.rol !== 'DANISMAN') {
+  if (!isAdvisorUser(req.user)) {
     return res.status(403).json({
       success: false,
       error: 'Danışman notlarına yalnızca Akademik Danışmanlar erişebilir.'
@@ -555,6 +597,7 @@ app.post('/api/v1/advisors/me/students/:studentNo/notes', authenticateToken, asy
   try {
     const { noteType, content } = parseStudentNoteInput(req.body);
     const advisor = await getAdvisorForStudentNote(req, req.params.studentNo);
+    const advisorIdentifier = advisor.sicil_no || advisor.eposta || req.user.eposta || req.user.referans_id;
     const noteResult = await pool.query(
       `INSERT INTO ogrenci_notlari (
          ogrenci_no, not_turu, icerik,
@@ -569,7 +612,7 @@ app.post('/api/v1/advisors/me/students/:studentNo/notes', authenticateToken, asy
         req.params.studentNo,
         noteType,
         content,
-        advisor.sicil_no,
+        advisorIdentifier,
         advisor.ad_soyad
       ]
     );
@@ -580,7 +623,7 @@ app.post('/api/v1/advisors/me/students/:studentNo/notes', authenticateToken, asy
 });
 
 app.patch('/api/v1/advisors/me/students/:studentNo/notes/:noteId', authenticateToken, async (req, res, next) => {
-  if (req.user.rol !== 'DANISMAN') {
+  if (!isAdvisorUser(req.user)) {
     return res.status(403).json({
       success: false,
       error: 'Danışman notlarına yalnızca Akademik Danışmanlar erişebilir.'
@@ -591,6 +634,7 @@ app.patch('/api/v1/advisors/me/students/:studentNo/notes/:noteId', authenticateT
     const { noteType, content } = parseStudentNoteInput(req.body);
     const noteId = parseNoteId(req.params.noteId);
     const advisor = await getAdvisorForStudentNote(req, req.params.studentNo);
+    const advisorIdentifier = advisor.sicil_no || advisor.eposta || req.user.eposta || req.user.referans_id;
     const noteResult = await pool.query(
       `UPDATE ogrenci_notlari
        SET not_turu = $1,
@@ -606,7 +650,7 @@ app.patch('/api/v1/advisors/me/students/:studentNo/notes/:noteId', authenticateT
       [
         noteType,
         content,
-        advisor.sicil_no,
+        advisorIdentifier,
         advisor.ad_soyad,
         noteId,
         req.params.studentNo
@@ -622,7 +666,7 @@ app.patch('/api/v1/advisors/me/students/:studentNo/notes/:noteId', authenticateT
 });
 
 app.delete('/api/v1/advisors/me/students/:studentNo/notes/:noteId', authenticateToken, async (req, res, next) => {
-  if (req.user.rol !== 'DANISMAN') {
+  if (!isAdvisorUser(req.user)) {
     return res.status(403).json({
       success: false,
       error: 'Danışman notlarına yalnızca Akademik Danışmanlar erişebilir.'
@@ -646,17 +690,13 @@ app.delete('/api/v1/advisors/me/students/:studentNo/notes/:noteId', authenticate
 });
 
 // ==============================================================================
-// 3B. BURS KRİTERLERİ & ADMİN ROTLARI
+// 3B. BURS KRİTERLERİ & BÖLÜM BAŞKANI ROTLARI
 // ==============================================================================
-function isAdminUser(user) {
-  return Boolean(user && (user.is_admin || user.rol === 'ADMIN'));
-}
-
 app.get('/api/v1/scholarship-criteria', authenticateToken, async (req, res, next) => {
-  if (req.user.rol !== 'DANISMAN' && !isAdminUser(req.user)) {
+  if (!isAdvisorUser(req.user) && !isDepartmentHead(req.user)) {
     return res.status(403).json({
       success: false,
-      error: 'Bu uç noktaya yalnızca danışmanlar ve yöneticiler erişebilir.'
+      error: 'Bu uç noktaya yalnızca Akademik Danışmanlar ve Bölüm Başkanları erişebilir.'
     });
   }
   try {
@@ -676,11 +716,11 @@ app.get('/api/v1/scholarship-criteria', authenticateToken, async (req, res, next
   }
 });
 
-app.put('/api/v1/admin/scholarship-criteria', authenticateToken, async (req, res, next) => {
-  if (!isAdminUser(req.user)) {
+async function handleUpdateScholarshipCriteria(req, res, next) {
+  if (!isDepartmentHead(req.user)) {
     return res.status(403).json({
       success: false,
-      error: 'Burs değerlendirme kriterlerini yalnızca yöneticiler (Admin) güncelleyebilir.'
+      error: 'Burs değerlendirme kriterlerini yalnızca Bölüm Başkanı güncelleyebilir.'
     });
   }
   const kriterler = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
@@ -715,17 +755,19 @@ app.put('/api/v1/admin/scholarship-criteria', authenticateToken, async (req, res
   } catch (error) {
     return next(error);
   }
-});
+}
 
-app.get('/api/v1/admin/advisors', authenticateToken, async (req, res, next) => {
-  if (!isAdminUser(req.user)) {
+async function handleGetDepartmentAdvisors(req, res, next) {
+  if (!isDepartmentHead(req.user)) {
     return res.status(403).json({
       success: false,
-      error: 'Bu uç noktaya yalnızca yöneticiler (Admin) erişebilir.'
+      error: 'Bu uç noktaya yalnızca Bölüm Başkanı erişebilir.'
     });
   }
   try {
-    const advisors = await universityApi.getAllAdvisorsWithStudents();
+    const advisors = req.user.baskan_birimkod
+      ? await universityApi.getDepartmentAdvisorsWithStudents(req.user.baskan_birimkod)
+      : await universityApi.getAllAdvisorsWithStudents();
     const allStudentNos = advisors.flatMap((adv) => (adv.ogrenciler || []).map((s) => s.ogrenci_no));
     let formsByNo = new Map();
     if (allStudentNos.length > 0) {
@@ -743,6 +785,575 @@ app.get('/api/v1/admin/advisors', authenticateToken, async (req, res, next) => {
       }))
     }));
     return res.status(200).json({ success: true, data: mergedAdvisors });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+app.put('/api/v1/department-head/scholarship-criteria', authenticateToken, handleUpdateScholarshipCriteria);
+app.get('/api/v1/department-head/advisors', authenticateToken, handleGetDepartmentAdvisors);
+
+// ==============================================================================
+// 3C. DANIŞMAN GÖRÜŞME SAATLERİ ROTLARI
+// ==============================================================================
+const OFFICE_HOUR_DAYS = ['PAZARTESI', 'SALI', 'CARSAMBA', 'PERSEMBE', 'CUMA'];
+const OFFICE_HOUR_DAY_ORDER = new Map(OFFICE_HOUR_DAYS.map((day, idx) => [day, idx]));
+const TIME_HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+function parseOfficeHoursInput(rawItems) {
+  if (!Array.isArray(rawItems)) {
+    const error = new Error('Görüşme saatleri bir liste olarak gönderilmelidir.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (rawItems.length > 30) {
+    const error = new Error('En fazla 30 görüşme saati kaydı eklenebilir.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const parsed = rawItems.map((item, idx) => {
+    const gun = typeof item?.gun === 'string' ? item.gun.trim().toUpperCase() : '';
+    const baslangic = typeof item?.baslangic_saati === 'string' ? item.baslangic_saati.trim() : '';
+    const bitis = typeof item?.bitis_saati === 'string' ? item.bitis_saati.trim() : '';
+    const yer = typeof item?.yer === 'string' ? item.yer.trim().slice(0, 150) : '';
+    const aciklama = typeof item?.aciklama === 'string' ? item.aciklama.trim().slice(0, 255) : '';
+
+    if (!OFFICE_HOUR_DAY_ORDER.has(gun)) {
+      const error = new Error(`${idx + 1}. satırda geçersiz gün seçimi.`);
+      error.statusCode = 400;
+      throw error;
+    }
+    if (!TIME_HH_MM_REGEX.test(baslangic) || !TIME_HH_MM_REGEX.test(bitis)) {
+      const error = new Error(`${idx + 1}. satırda başlangıç ve bitiş saatleri SS:DD formatında olmalıdır.`);
+      error.statusCode = 400;
+      throw error;
+    }
+    if (baslangic >= bitis) {
+      const error = new Error(`${idx + 1}. satırda bitiş saati başlangıç saatinden sonra olmalıdır.`);
+      error.statusCode = 400;
+      throw error;
+    }
+
+    return {
+      gun,
+      baslangic_saati: baslangic,
+      bitis_saati: bitis,
+      yer,
+      aciklama
+    };
+  });
+
+  // Aynı gün içinde çakışan saat kontrolü
+  const byDay = new Map();
+  for (const slot of parsed) {
+    const list = byDay.get(slot.gun) || [];
+    for (const other of list) {
+      if (slot.baslangic_saati < other.bitis_saati && other.baslangic_saati < slot.bitis_saati) {
+        const error = new Error(
+          `Aynı günde çakışan görüşme saatleri var (${slot.baslangic_saati}-${slot.bitis_saati} ile ${other.baslangic_saati}-${other.bitis_saati}).`
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+    }
+    list.push(slot);
+    byDay.set(slot.gun, list);
+  }
+
+  return parsed.sort((a, b) => {
+    const dayDiff = OFFICE_HOUR_DAY_ORDER.get(a.gun) - OFFICE_HOUR_DAY_ORDER.get(b.gun);
+    return dayDiff !== 0 ? dayDiff : a.baslangic_saati.localeCompare(b.baslangic_saati);
+  });
+}
+
+function sortOfficeHoursRows(rows) {
+  return [...rows].sort((a, b) => {
+    const dayDiff = (OFFICE_HOUR_DAY_ORDER.get(a.gun) ?? 99) - (OFFICE_HOUR_DAY_ORDER.get(b.gun) ?? 99);
+    return dayDiff !== 0 ? dayDiff : String(a.baslangic_saati).localeCompare(String(b.baslangic_saati));
+  });
+}
+
+app.get('/api/v1/advisors/me/office-hours', authenticateToken, async (req, res, next) => {
+  if (!isAdvisorUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Görüşme saatlerine yalnızca Akademik Danışmanlar erişebilir.'
+    });
+  }
+
+  const advisorEmail = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
+  try {
+    const result = await pool.query(
+      `SELECT id, danisman_eposta, danisman_ad_soyad, gun, baslangic_saati, bitis_saati, yer, aciklama, guncellenme_tarihi
+       FROM danisman_gorusme_saatleri
+       WHERE danisman_eposta = $1`,
+      [advisorEmail]
+    );
+    return res.status(200).json({ success: true, data: sortOfficeHoursRows(result.rows) });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put('/api/v1/advisors/me/office-hours', authenticateToken, async (req, res, next) => {
+  if (!isAdvisorUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Görüşme saatlerini yalnızca Akademik Danışmanlar güncelleyebilir.'
+    });
+  }
+
+  try {
+    const slots = parseOfficeHoursInput(req.body?.saatler);
+    const advisorEmail = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
+    const advisorName = req.user.ad_soyad || advisorEmail;
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'DELETE FROM danisman_gorusme_saatleri WHERE danisman_eposta = $1',
+        [advisorEmail]
+      );
+
+      const inserted = [];
+      for (const slot of slots) {
+        const resRow = await client.query(
+          `INSERT INTO danisman_gorusme_saatleri (
+             danisman_eposta, danisman_ad_soyad, gun, baslangic_saati, bitis_saati, yer, aciklama
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           RETURNING id, danisman_eposta, danisman_ad_soyad, gun, baslangic_saati, bitis_saati, yer, aciklama, guncellenme_tarihi`,
+          [
+            advisorEmail,
+            advisorName,
+            slot.gun,
+            slot.baslangic_saati,
+            slot.bitis_saati,
+            slot.yer,
+            slot.aciklama
+          ]
+        );
+        inserted.push(resRow.rows[0]);
+      }
+
+      await client.query('COMMIT');
+      return res.status(200).json({
+        success: true,
+        message: 'Danışman görüşme saatleri kaydedildi.',
+        data: sortOfficeHoursRows(inserted)
+      });
+    } catch (txError) {
+      await client.query('ROLLBACK');
+      throw txError;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get('/api/v1/department-head/office-hours', authenticateToken, async (req, res, next) => {
+  if (!isDepartmentHead(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Bölüm görüşme saatlerine yalnızca Bölüm Başkanı erişebilir.'
+    });
+  }
+
+  try {
+    const advisors = req.user.baskan_birimkod
+      ? await universityApi.getDepartmentAdvisorsWithStudents(req.user.baskan_birimkod)
+      : await universityApi.getAllAdvisorsWithStudents();
+
+    const advisorEmails = advisors
+      .map((adv) => String(adv.eposta || '').trim().toLocaleLowerCase('en-US'))
+      .filter(Boolean);
+
+    let rowsByEmail = new Map();
+    if (advisorEmails.length > 0) {
+      const hoursResult = await pool.query(
+        `SELECT id, danisman_eposta, danisman_ad_soyad, gun, baslangic_saati, bitis_saati, yer, aciklama, guncellenme_tarihi
+         FROM danisman_gorusme_saatleri
+         WHERE danisman_eposta = ANY($1::varchar[])`,
+        [advisorEmails]
+      );
+      for (const row of hoursResult.rows) {
+        const key = String(row.danisman_eposta || '').toLocaleLowerCase('en-US');
+        const list = rowsByEmail.get(key) || [];
+        list.push(row);
+        rowsByEmail.set(key, list);
+      }
+    }
+
+    const data = advisors.map((adv) => {
+      const key = String(adv.eposta || '').trim().toLocaleLowerCase('en-US');
+      return {
+        eposta: adv.eposta,
+        ad_soyad: adv.ad_soyad || adv.unvan_ad_soyad,
+        ogrenci_sayisi: (adv.ogrenciler || []).length,
+        saatler: sortOfficeHoursRows(rowsByEmail.get(key) || [])
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      bolum: req.user.baskan_bolum || '',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get('/api/v1/students/me/advisor-office-hours', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'OGRENCI') {
+    return res.status(403).json({
+      success: false,
+      error: 'Bu uç noktaya yalnızca Öğrenciler erişebilir.'
+    });
+  }
+
+  const studentNo = req.user.ogrenci_no || req.user.referans_id;
+  try {
+    const student = await universityApi.getStudentByNumber(studentNo);
+    const advisorEmail = String(student.danisman_eposta || '').trim().toLocaleLowerCase('en-US');
+    if (!advisorEmail) {
+      return res.status(200).json({
+        success: true,
+        danisman: student.danisman || '',
+        danisman_eposta: '',
+        data: []
+      });
+    }
+    const result = await pool.query(
+      `SELECT id, danisman_eposta, danisman_ad_soyad, gun, baslangic_saati, bitis_saati, yer, aciklama, guncellenme_tarihi
+       FROM danisman_gorusme_saatleri
+       WHERE danisman_eposta = $1`,
+      [advisorEmail]
+    );
+    return res.status(200).json({
+      success: true,
+      danisman: student.danisman || '',
+      danisman_eposta: advisorEmail,
+      data: sortOfficeHoursRows(result.rows)
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// ==============================================================================
+// 3D. ÖĞRENCİ BELGE GÖNDERME SİSTEMİ ROTLARI
+// ==============================================================================
+const ALLOWED_DOCUMENT_TYPES = new Set([
+  'TRANSKRIPT',
+  'SAGLIK_ENGEL',
+  'BURS_GELIR',
+  'DILEKCE',
+  'DIGER'
+]);
+const ALLOWED_DOCUMENT_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+]);
+const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function parseDocumentId(value) {
+  const docId = Number(value);
+  if (!Number.isSafeInteger(docId) || docId < 1) {
+    const error = new Error('Belge numarası geçersiz.');
+    error.statusCode = 400;
+    throw error;
+  }
+  return docId;
+}
+
+function sanitizeDownloadFilename(name) {
+  const cleaned = String(name || 'belge')
+    .replace(/[\r\n"\\]/g, '')
+    .trim();
+  return cleaned || 'belge';
+}
+
+app.get('/api/v1/students/me/documents', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'OGRENCI') {
+    return res.status(403).json({
+      success: false,
+      error: 'Bu uç noktaya yalnızca Öğrenciler erişebilir.'
+    });
+  }
+
+  const studentNo = req.user.ogrenci_no || req.user.referans_id;
+  try {
+    const result = await pool.query(
+      `SELECT id, ogrenci_no, ogrenci_ad_soyad, danisman_eposta, belge_turu, aciklama,
+              dosya_adi, mime_type, dosya_boyutu, olusturulma_tarihi
+       FROM ogrenci_belgeleri
+       WHERE ogrenci_no = $1 AND silindi_mi = FALSE
+       ORDER BY olusturulma_tarihi DESC, id DESC`,
+      [studentNo]
+    );
+    return res.status(200).json({ success: true, data: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post('/api/v1/students/me/documents', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'OGRENCI') {
+    return res.status(403).json({
+      success: false,
+      error: 'Yalnızca öğrenciler danışmanına belge yükleyebilir.'
+    });
+  }
+
+  const studentNo = req.user.ogrenci_no || req.user.referans_id;
+  const belgeTuru = typeof req.body?.belge_turu === 'string'
+    ? req.body.belge_turu.trim().toUpperCase()
+    : 'DIGER';
+  const aciklama = typeof req.body?.aciklama === 'string'
+    ? req.body.aciklama.trim().slice(0, 255)
+    : '';
+  const dosyaAdi = typeof req.body?.dosya_adi === 'string'
+    ? req.body.dosya_adi.trim().slice(0, 255)
+    : '';
+  const mimeType = typeof req.body?.mime_type === 'string'
+    ? req.body.mime_type.trim().toLowerCase()
+    : '';
+  const rawBase64 = typeof req.body?.dosya_base64 === 'string'
+    ? req.body.dosya_base64.trim()
+    : '';
+
+  if (!ALLOWED_DOCUMENT_TYPES.has(belgeTuru)) {
+    return res.status(400).json({ success: false, error: 'Geçersiz belge türü seçildi.' });
+  }
+  if (!dosyaAdi) {
+    return res.status(400).json({ success: false, error: 'Dosya adı zorunludur.' });
+  }
+  if (!ALLOWED_DOCUMENT_MIME_TYPES.has(mimeType)) {
+    return res.status(400).json({
+      success: false,
+      error: 'Desteklenmeyen dosya türü. Yalnızca PDF, JPG, PNG, WEBP veya Word (DOC/DOCX) yüklenebilir.'
+    });
+  }
+  if (!rawBase64) {
+    return res.status(400).json({ success: false, error: 'Dosya içeriği boş olamaz.' });
+  }
+
+  const base64Payload = rawBase64.includes(',') ? rawBase64.split(',').pop() : rawBase64;
+  const fileBuffer = Buffer.from(base64Payload, 'base64');
+  if (!fileBuffer.length) {
+    return res.status(400).json({ success: false, error: 'Dosya içeriği okunamadı.' });
+  }
+  if (fileBuffer.length > MAX_DOCUMENT_BYTES) {
+    return res.status(400).json({
+      success: false,
+      error: 'Dosya boyutu en fazla 5 MB olabilir.'
+    });
+  }
+
+  try {
+    const student = await universityApi.getStudentByNumber(studentNo);
+    const advisorEmail = String(student.danisman_eposta || '').trim().toLocaleLowerCase('en-US');
+    if (!advisorEmail) {
+      return res.status(400).json({
+        success: false,
+        error: 'Kayıtlı akademik danışman bilginiz bulunamadığı için belge gönderilemedi.'
+      });
+    }
+
+    const insertRes = await pool.query(
+      `INSERT INTO ogrenci_belgeleri (
+         ogrenci_no, ogrenci_ad_soyad, danisman_eposta, belge_turu, aciklama,
+         dosya_adi, mime_type, dosya_boyutu, dosya_icerik
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id, ogrenci_no, ogrenci_ad_soyad, danisman_eposta, belge_turu, aciklama,
+                 dosya_adi, mime_type, dosya_boyutu, olusturulma_tarihi`,
+      [
+        studentNo,
+        student.ad_soyad || req.user.ad_soyad || studentNo,
+        advisorEmail,
+        belgeTuru,
+        aciklama,
+        dosyaAdi,
+        mimeType,
+        fileBuffer.length,
+        fileBuffer
+      ]
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: 'Belge danışmanınıza başarıyla gönderildi.',
+      data: insertRes.rows[0]
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get('/api/v1/students/me/documents/:docId/download', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'OGRENCI') {
+    return res.status(403).json({
+      success: false,
+      error: 'Bu uç noktaya yalnızca Öğrenciler erişebilir.'
+    });
+  }
+
+  try {
+    const docId = parseDocumentId(req.params.docId);
+    const studentNo = req.user.ogrenci_no || req.user.referans_id;
+    const result = await pool.query(
+      `SELECT dosya_adi, mime_type, dosya_icerik
+       FROM ogrenci_belgeleri
+       WHERE id = $1 AND ogrenci_no = $2 AND silindi_mi = FALSE`,
+      [docId, studentNo]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'Belge bulunamadı.' });
+    }
+    const doc = result.rows[0];
+    const disposition = req.query.inline === '1' ? 'inline' : 'attachment';
+    const safeName = sanitizeDownloadFilename(doc.dosya_adi);
+    res.setHeader('Content-Type', doc.mime_type);
+    res.setHeader('Content-Disposition', `${disposition}; filename*=UTF-8''${encodeURIComponent(safeName)}`);
+    return res.send(doc.dosya_icerik);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.delete('/api/v1/students/me/documents/:docId', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'OGRENCI') {
+    return res.status(403).json({
+      success: false,
+      error: 'Bu uç noktaya yalnızca Öğrenciler erişebilir.'
+    });
+  }
+
+  try {
+    const docId = parseDocumentId(req.params.docId);
+    const studentNo = req.user.ogrenci_no || req.user.referans_id;
+    const deleter = req.user.eposta || req.user.username || studentNo;
+    const result = await pool.query(
+      `UPDATE ogrenci_belgeleri
+       SET silindi_mi = TRUE,
+           silinme_tarihi = CURRENT_TIMESTAMP,
+           silen_eposta = $3
+       WHERE id = $1 AND ogrenci_no = $2 AND silindi_mi = FALSE
+       RETURNING id`,
+      [docId, studentNo, deleter]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'Belge bulunamadı.' });
+    }
+    return res.status(200).json({ success: true, message: 'Belge silindi.' });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get('/api/v1/advisors/me/documents', authenticateToken, async (req, res, next) => {
+  if (!isAdvisorUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Öğrenci belgelerine yalnızca Akademik Danışmanlar erişebilir.'
+    });
+  }
+
+  try {
+    const advisorKey = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
+    const advisor = await universityApi.getAdvisorWithStudents(advisorKey);
+    const studentNos = (advisor.ogrenciler || []).map((s) => s.ogrenci_no);
+
+    const result = await pool.query(
+      `SELECT id, ogrenci_no, ogrenci_ad_soyad, danisman_eposta, belge_turu, aciklama,
+              dosya_adi, mime_type, dosya_boyutu, olusturulma_tarihi
+       FROM ogrenci_belgeleri
+       WHERE (danisman_eposta = $1 OR ogrenci_no = ANY($2::varchar[]))
+         AND silindi_mi = FALSE
+       ORDER BY olusturulma_tarihi DESC, id DESC`,
+      [advisorKey, studentNos]
+    );
+    return res.status(200).json({ success: true, data: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get('/api/v1/advisors/me/documents/:docId/download', authenticateToken, async (req, res, next) => {
+  if (!isAdvisorUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Öğrenci belgelerine yalnızca Akademik Danışmanlar erişebilir.'
+    });
+  }
+
+  try {
+    const docId = parseDocumentId(req.params.docId);
+    const advisorKey = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
+    const advisor = await universityApi.getAdvisorWithStudents(advisorKey);
+    const studentNos = (advisor.ogrenciler || []).map((s) => s.ogrenci_no);
+
+    const result = await pool.query(
+      `SELECT dosya_adi, mime_type, dosya_icerik
+       FROM ogrenci_belgeleri
+       WHERE id = $1
+         AND (danisman_eposta = $2 OR ogrenci_no = ANY($3::varchar[]))
+         AND silindi_mi = FALSE`,
+      [docId, advisorKey, studentNos]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'Belge bulunamadı veya erişim yetkiniz yok.' });
+    }
+    const doc = result.rows[0];
+    const disposition = req.query.inline === '1' ? 'inline' : 'attachment';
+    const safeName = sanitizeDownloadFilename(doc.dosya_adi);
+    res.setHeader('Content-Type', doc.mime_type);
+    res.setHeader('Content-Disposition', `${disposition}; filename*=UTF-8''${encodeURIComponent(safeName)}`);
+    return res.send(doc.dosya_icerik);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.delete('/api/v1/advisors/me/documents/:docId', authenticateToken, async (req, res, next) => {
+  if (!isAdvisorUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Öğrenci belgelerini yalnızca Akademik Danışmanlar silebilir.'
+    });
+  }
+
+  try {
+    const docId = parseDocumentId(req.params.docId);
+    const advisorKey = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
+    const advisor = await universityApi.getAdvisorWithStudents(advisorKey);
+    const studentNos = (advisor.ogrenciler || []).map((s) => s.ogrenci_no);
+
+    const result = await pool.query(
+      `UPDATE ogrenci_belgeleri
+       SET silindi_mi = TRUE,
+           silinme_tarihi = CURRENT_TIMESTAMP,
+           silen_eposta = $2
+       WHERE id = $1
+         AND (danisman_eposta = $2 OR ogrenci_no = ANY($3::varchar[]))
+         AND silindi_mi = FALSE
+       RETURNING id`,
+      [docId, advisorKey, studentNos]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'Belge bulunamadı veya erişim yetkiniz yok.' });
+    }
+    return res.status(200).json({ success: true, message: 'Belge silindi.' });
   } catch (error) {
     return next(error);
   }
@@ -929,4 +1540,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, pool, universityApi };
+module.exports = { app, pool, universityApi, ensureDatabaseTables };

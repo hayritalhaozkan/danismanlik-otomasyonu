@@ -5,9 +5,9 @@ services:
     container_name: selcuk_db
     restart: always
     environment:
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER:?DB_USER .env içinde tanımlı olmalı}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD .env içinde tanımlı olmalı}
+      POSTGRES_DB: ${DB_NAME:?DB_NAME .env içinde tanımlı olmalı}
     ports:
       - "${DB_DOCKER_PORT:-5433}:5432"
     volumes:
@@ -30,17 +30,18 @@ services:
     container_name: selcuk_backend
     restart: always
     environment:
-      PORT: ${PORT}
-      DB_HOST: ${DB_HOST}
-      DB_PORT: ${DB_PORT}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
-      DB_NAME: ${DB_NAME}
-      NODE_ENV: ${NODE_ENV}
-      JWT_SECRET: ${JWT_SECRET}
-      UNIVERSITY_API_BASE_URL: ${UNIVERSITY_API_BASE_URL:-https://tf.selcuk.edu.tr/testapi}
+      PORT: ${PORT:-3000}
+      DB_HOST: ${DB_HOST:?DB_HOST .env içinde tanımlı olmalı}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_USER: ${DB_USER:?DB_USER .env içinde tanımlı olmalı}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD .env içinde tanımlı olmalı}
+      DB_NAME: ${DB_NAME:?DB_NAME .env içinde tanımlı olmalı}
+      NODE_ENV: ${NODE_ENV:-development}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET .env içinde tanımlı olmalı}
+      UNIVERSITY_API_BASE_URL: ${UNIVERSITY_API_BASE_URL:?UNIVERSITY_API_BASE_URL .env içinde tanımlı olmalı}
+      UNIVERSITY_API_OPENAPI_URL: ${UNIVERSITY_API_OPENAPI_URL:-}
     ports:
-      - "${PORT}:${PORT}"
+      - "${PORT:-3000}:${PORT:-3000}"
     depends_on:
       db:
         condition: service_healthy
@@ -55,9 +56,9 @@ services:
     container_name: selcuk_frontend
     restart: always
     environment:
-      - VITE_API_BASE_URL=${VITE_API_BASE_URL}
+      - VITE_API_BASE_URL=${VITE_API_BASE_URL:?VITE_API_BASE_URL .env içinde tanımlı olmalı}
     ports:
-      - "${FRONTEND_PORT}:5173"
+      - "${FRONTEND_PORT:-5173}:5173"
     depends_on:
       - backend
     networks:

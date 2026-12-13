@@ -75,6 +75,14 @@ describe('UniversityApiClient', () => {
           ogrenci_sayisi: 8,
           ogrenciler: []
         })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          bolumler: [
+            { birimkod: '033001', bolum: 'Bilgisayar Mühendisliği', baskan_eposta: 'oekinci@selcuk.edu.tr' }
+          ]
+        })
       });
     const client = new UniversityApiClient('https://tf.selcuk.edu.tr/testapi');
 
@@ -82,6 +90,8 @@ describe('UniversityApiClient', () => {
       .resolves.toMatchObject({
         username: 'ekaraca@selcuk.edu.tr',
         rol: 'DANISMAN',
+        is_department_head: false,
+        is_advisor: true,
         referans_id: 'ekaraca@selcuk.edu.tr',
         ad_soyad: 'Doç. Dr. Ecrin Karaca'
       });
@@ -90,6 +100,45 @@ describe('UniversityApiClient', () => {
       'https://tf.selcuk.edu.tr/testapi/danisman/ekaraca%40selcuk.edu.tr',
       expect.anything()
     );
+  });
+
+  it('assigns BOLUM_BASKANI role when the advisor matches a department head in /ayarlar', async () => {
+    jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eposta: 'oekinci@selcuk.edu.tr',
+          dogrulandi: true
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          unvan_ad_soyad: 'Prof. Dr. Onur Ekinci',
+          eposta: 'oekinci@selcuk.edu.tr',
+          ogrenci_sayisi: 4,
+          ogrenciler: []
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          bolumler: [
+            { birimkod: '033001', bolum: 'Bilgisayar Mühendisliği', baskan_eposta: 'oekinci@selcuk.edu.tr' }
+          ]
+        })
+      });
+    const client = new UniversityApiClient('https://tf.selcuk.edu.tr/testapi');
+
+    await expect(client.login('oekinci@selcuk.edu.tr', 'Kestane73-'))
+      .resolves.toMatchObject({
+        username: 'oekinci@selcuk.edu.tr',
+        rol: 'BOLUM_BASKANI',
+        is_department_head: true,
+        is_advisor: true,
+        baskan_birimkod: '033001',
+        baskan_bolum: 'Bilgisayar Mühendisliği'
+      });
   });
 
   it('rejects credentials that the API does not verify', async () => {
