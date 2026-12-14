@@ -13,7 +13,7 @@ const JWT_SECRET = config.jwtSecret;
 const universityApi = new UniversityApiClient(config.universityApiBaseUrl);
 const studentFormFields = [
   'tc_kimlik_no', 'ogretim_turu', 'cep_tel', 'eposta', 'foto',
-  'dogum_yeri', 'dogum_tarihi', 'onceki_mezun_okul', 'aile_ili',
+  'dogum_ulke', 'dogum_yeri', 'dogum_tarihi', 'onceki_mezun_okul', 'aile_ulke', 'aile_ili',
   'aile_adres', 'aile_telefon',
   'kan_grubu', 'ikamet_turu', 'ikamet_diger_aciklama', 'adres',
   'engel_durumu', 'engel_belgesi_var_mi', 'engel_orani', 'engel_aciklama', 'kronik_hastalik_durumu',

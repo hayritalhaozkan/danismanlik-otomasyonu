@@ -20,6 +20,7 @@ import DepartmentHeadDashboard, { AdvisorScholarshipRankingView } from './AdminD
 import AdvisorNotesPanel from './AdvisorNotesPanel.jsx';
 import { AdvisorOfficeHoursPanel } from './OfficeHoursPanel.jsx';
 import { AdvisorDocumentsPanel, StudentAdvisorHub } from './StudentAdvisorHub.jsx';
+import CountryCityFields from './CountryCityFields.jsx';
 import {
   DEFAULT_SCHOLARSHIP_CRITERIA,
   STANDARD_SCHOLARSHIP_INSTITUTIONS,
@@ -3913,17 +3914,15 @@ function StudentPortal({ onAcademicUnitChange }) {
               )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <label className="block text-sm font-semibold text-[#333333]">
-                  Ailenizin Yaşadığı İl
-                  <input
-                    type="text"
-                    name="aile_ili"
-                    value={formData?.aile_ili || ''}
-                    onChange={handleChange}
-                    placeholder="Örn. Ankara"
-                    className="mt-1 w-full rounded border border-slate-300 bg-[#F8F9FA] px-3.5 py-2.5 text-sm font-normal text-[#333333] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#003366]"
-                  />
-                </label>
+                <CountryCityFields
+                  countryLabel="Ailenizin Yaşadığı Ülke"
+                  cityLabel="Ailenizin Yaşadığı Şehir / İl"
+                  countryName="aile_ulke"
+                  cityName="aile_ili"
+                  countryValue={formData?.aile_ulke}
+                  cityValue={formData?.aile_ili}
+                  onFieldChange={handleChange}
+                />
 
                 <label className="block text-sm font-semibold text-[#333333]">
                   Ailenizin Telefon Numarası <span className="text-xs font-normal text-slate-500">(Başında 0 olmadan)</span>
@@ -3953,8 +3952,17 @@ function StudentPortal({ onAcademicUnitChange }) {
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <CountryCityFields
+                  countryLabel="Doğum Ülkesi"
+                  cityLabel="Doğum Yeri (Şehir)"
+                  countryName="dogum_ulke"
+                  cityName="dogum_yeri"
+                  countryValue={formData?.dogum_ulke}
+                  cityValue={formData?.dogum_yeri}
+                  onFieldChange={handleChange}
+                />
+
                 {[
-                  { name: 'dogum_yeri', label: 'Doğum Yeri', type: 'text', placeholder: 'Örn. Ankara' },
                   { name: 'dogum_tarihi', label: 'Doğum Tarihi', type: 'date', min: '1940-01-01', max: new Date().toISOString().slice(0, 10) },
                   { name: 'onceki_mezun_okul', label: 'Önceki Mezun Olduğu Okul', type: 'text' }
                 ].map((field) => (
