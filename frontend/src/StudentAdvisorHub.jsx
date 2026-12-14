@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { FileText } from 'lucide-react';
 import SelectField from './SelectField.jsx';
 import { OFFICE_HOUR_DAY_LABELS } from './officeHoursExport.js';
 
@@ -543,7 +544,7 @@ export function AdvisorDocumentsPanel({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
           <h2 className="text-base font-bold text-[#003366] sm:text-lg">
@@ -586,13 +587,17 @@ export function AdvisorDocumentsPanel({
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-xs text-slate-500">Belgeler yükleniyor...</div>
+        <div className="flex flex-1 items-center justify-center py-12 text-xs text-slate-500">Belgeler yükleniyor...</div>
       ) : visibleDocuments.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-10 text-center text-xs text-slate-500">
-          Seçili kriterlerde gönderilmiş öğrenci belgesi bulunamadı.
+        <div className="flex min-h-[220px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
+            <FileText className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <p className="mt-3 text-sm font-semibold text-slate-700">Gönderilmiş belge bulunamadı</p>
+          <p className="mt-1 text-xs text-slate-500">Farklı bir öğrenci seçebilir veya daha sonra yeniden kontrol edebilirsiniz.</p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200">
           <table className="w-full min-w-[720px] text-left text-xs">
             <thead className="bg-slate-50 text-slate-600">
               <tr>

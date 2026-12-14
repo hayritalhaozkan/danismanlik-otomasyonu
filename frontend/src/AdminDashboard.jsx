@@ -1,4 +1,13 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  Award,
+  CalendarClock,
+  ChevronLeft,
+  ChevronRight,
+  Menu,
+  UsersRound,
+  X
+} from 'lucide-react';
 import {
   DEFAULT_SCHOLARSHIP_CRITERIA,
   calculateScholarshipScore,
@@ -294,7 +303,7 @@ export function AdvisorScholarshipRankingView({
   }, [students, criteria, onlyPriority, minScore]);
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
           <h2 className="text-base font-bold text-[#003366] sm:text-lg">
@@ -342,13 +351,15 @@ export function AdvisorScholarshipRankingView({
       </div>
 
       {subTab === 'criteria' ? (
-        <ScholarshipCriteriaPanel
-          criteria={criteria}
-          editable={false}
-          meta={meta}
-        />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <ScholarshipCriteriaPanel
+            criteria={criteria}
+            editable={false}
+            meta={meta}
+          />
+        </div>
       ) : (
-        <div className="space-y-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <label className="inline-flex items-center gap-2 font-medium text-slate-700">
@@ -387,7 +398,16 @@ export function AdvisorScholarshipRankingView({
             )}
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
+          {rankedStudents.length === 0 ? (
+            <div className="flex min-h-[220px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
+                <Award className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <p className="mt-3 text-sm font-semibold text-slate-700">Gösterilecek öğrenci yok</p>
+              <p className="mt-1 text-xs text-slate-500">Filtreleri değiştirdiğinizde burs sıralaması burada görüntülenir.</p>
+            </div>
+          ) : (
+          <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200">
             <table className="w-full min-w-[760px] text-left text-xs">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
@@ -451,16 +471,10 @@ export function AdvisorScholarshipRankingView({
                     </td>
                   </tr>
                 ))}
-                {rankedStudents.length === 0 && (
-                  <tr>
-                    <td colSpan="11" className="px-4 py-8 text-center text-slate-500">
-                      Bu kriterlere uyan öğrenci bulunamadı.
-                    </td>
-                  </tr>
-                )}
               </tbody>
             </table>
           </div>
+          )}
         </div>
       )}
     </div>
@@ -480,11 +494,15 @@ export default function DepartmentHeadDashboard({
   onCriteriaUpdated
 }) {
   const [activeTab, setActiveTab] = useState('advisors');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [advisors, setAdvisors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedAdvisorKey, setSelectedAdvisorKey] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [studentPage, setStudentPage] = useState(1);
+  const studentTableRef = useRef(null);
   const [savingCriteria, setSavingCriteria] = useState(false);
   const [criteriaSaveMsg, setCriteriaSaveMsg] = useState('');
   const [criteriaError, setCriteriaError] = useState('');
@@ -561,16 +579,114 @@ export default function DepartmentHeadDashboard({
     );
   }, [selectedAdvisor, searchTerm, criteria]);
 
+  const studentsPerPage = 20;
+  const studentPageCount = Math.max(1, Math.ceil(visibleStudents.length / studentsPerPage));
+  const currentStudentPage = Math.min(studentPage, studentPageCount);
+  const paginatedStudents = visibleStudents.slice(
+    (currentStudentPage - 1) * studentsPerPage,
+    currentStudentPage * studentsPerPage
+  );
+  const firstStudentIndex = visibleStudents.length === 0
+    ? 0
+    : (currentStudentPage - 1) * studentsPerPage + 1;
+  const lastStudentIndex = Math.min(currentStudentPage * studentsPerPage, visibleStudents.length);
+
+  useEffect(() => {
+    setStudentPage(1);
+  }, [visibleStudents]);
+
+  const changeStudentPage = (nextPage) => {
+    setStudentPage(nextPage);
+    studentTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const totalStudentsCount = useMemo(
     () => advisors.reduce((sum, adv) => sum + (adv.ogrenciler?.length || 0), 0),
     [advisors]
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1480px] space-y-4 px-4 py-4 sm:px-6 sm:py-5 lg:px-8">
+    <div className="flex w-full flex-1 items-stretch">
+      {isMobileSidebarOpen && (
+        <button
+          type="button"
+          aria-label="Menüyü kapat"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          className="fixed inset-0 top-[76px] z-20 bg-slate-950/35 backdrop-blur-[1px] lg:hidden"
+        />
+      )}
+      <aside
+        id="department-head-sidebar"
+        className={`fixed left-0 top-[76px] z-30 flex h-[calc(100dvh-76px)] w-[min(84vw,280px)] flex-col overflow-hidden border-r border-slate-200 bg-white shadow-xl transition-[transform,width] duration-200 ease-out lg:relative lg:left-auto lg:top-auto lg:z-auto lg:h-auto lg:min-h-[calc(100dvh-120px)] lg:shrink-0 lg:overflow-visible lg:shadow-none ${
+          isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        } ${isSidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[240px]'}`}
+      >
+        <div className="flex h-full flex-col overflow-y-auto p-3 lg:sticky lg:top-[76px] lg:h-[calc(100dvh-120px)]">
+        <div className={`flex justify-end ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}>
+          <button
+            type="button"
+            onClick={() => setIsMobileSidebarOpen(false)}
+            aria-label="Menüyü kapat"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#003366] lg:hidden"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
+            aria-label={isSidebarCollapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
+            aria-expanded={!isSidebarCollapsed}
+            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#003366] lg:flex"
+          >
+            {isSidebarCollapsed
+              ? <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              : <ChevronLeft className="h-4 w-4" aria-hidden="true" />}
+          </button>
+        </div>
+
+        <nav aria-label="Bölüm başkanı paneli" className="mt-2 flex flex-col gap-1.5 pb-1">
+          {[
+            { id: 'advisors', label: 'Danışmanlar & Öğrenciler', Icon: UsersRound },
+            { id: 'criteria', label: 'Burs Puanlama Kriterleri', Icon: Award },
+            { id: 'office_hours', label: 'Görüşme Saatleri', Icon: CalendarClock }
+          ].map(({ id, label, Icon }) => {
+            const isActive = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                title={isSidebarCollapsed ? label : undefined}
+                onClick={() => {
+                  setActiveTab(id);
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`group flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C] focus-visible:ring-offset-2 ${
+                  isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''
+                } ${
+                  isActive
+                    ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                    : 'border-transparent bg-white text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-[#003366]'
+                }`}
+              >
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                  isActive ? 'bg-white text-[#003366]' : 'bg-slate-100 text-slate-500 group-hover:bg-white group-hover:text-[#003366]'
+                }`}>
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className={`min-w-0 flex-1 truncate ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+        </div>
+      </aside>
+
+      <div className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <div className="mx-auto flex w-full max-w-[1480px] flex-1 flex-col space-y-4">
       {/* Üst Başlık Kartı */}
       <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#003366] bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start justify-between gap-3">
           <div>
             <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#003366]">
               Bölüm Başkanı Paneli{departmentName ? ` · ${departmentName}` : ''}
@@ -582,44 +698,21 @@ export default function DepartmentHeadDashboard({
               {advisors.length} danışman · {totalStudentsCount} öğrenci
             </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab('advisors')}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${activeTab === 'advisors'
-                ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
-                : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
-                }`}
-            >
-              <span>Danışmanlar & Öğrenciler</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('criteria')}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${activeTab === 'criteria'
-                ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
-                : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
-                }`}
-            >
-              <span>Burs Puanlama Kriterleri</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('office_hours')}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${activeTab === 'office_hours'
-                ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
-                : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
-                }`}
-            >
-              <span>Görüşme Saatleri</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsMobileSidebarOpen(true)}
+            aria-expanded={isMobileSidebarOpen}
+            aria-controls="department-head-sidebar"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#003366] shadow-sm transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C] lg:hidden"
+          >
+            <Menu className="h-4 w-4" aria-hidden="true" />
+            Menü
+          </button>
         </div>
       </section>
 
       {activeTab === 'office_hours' ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="flex-1 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <DepartmentHeadOfficeHoursPanel
             token={token}
             apiBaseUrl={apiBaseUrl}
@@ -627,7 +720,7 @@ export default function DepartmentHeadDashboard({
           />
         </section>
       ) : activeTab === 'criteria' ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="flex-1 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <ScholarshipCriteriaPanel
             criteria={criteria}
             editable
@@ -656,13 +749,13 @@ export default function DepartmentHeadDashboard({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Sol: Danışman Listesi */}
           <aside className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:col-span-4">
             <h2 className="mb-2 border-b border-slate-100 px-2 pb-2 text-xs font-bold uppercase tracking-wide text-[#003366]">
               Danışmanlar ({advisors.length})
             </h2>
-            <div className="max-h-[65vh] space-y-1 overflow-y-auto">
+            <div className="space-y-1">
               {advisors.map((adv) => {
                 const key = getAdvisorKey(adv);
                 const active = key === getAdvisorKey(selectedAdvisor);
@@ -693,7 +786,7 @@ export default function DepartmentHeadDashboard({
           </aside>
 
           {/* Sağ: Seçili Danışmanın Öğrencileri */}
-          <section className="rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-8">
+          <section ref={studentTableRef} className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-8">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-4">
               <div>
                 <h2 className="text-sm font-bold text-[#003366]">
@@ -713,7 +806,7 @@ export default function DepartmentHeadDashboard({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[680px] text-left text-xs">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
                     <th className="px-4 py-2.5">Öğrenci</th>
@@ -723,7 +816,7 @@ export default function DepartmentHeadDashboard({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {visibleStudents.map((std) => {
+                  {paginatedStudents.map((std) => {
                     const score = calculateScholarshipScore(std, criteria);
                     return (
                       <tr key={std.ogrenci_no} className="hover:bg-slate-50/70">
@@ -764,9 +857,43 @@ export default function DepartmentHeadDashboard({
                 </tbody>
               </table>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-xs text-slate-500">
+              <span>
+                {visibleStudents.length === 0
+                  ? `0 / ${selectedAdvisor?.ogrenciler?.length || 0} öğrenci gösteriliyor`
+                  : `${firstStudentIndex}–${lastStudentIndex} / ${visibleStudents.length} öğrenci gösteriliyor`}
+              </span>
+              {studentPageCount > 1 && (
+                <nav aria-label="Danışman öğrencileri sayfaları" className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Önceki öğrenci sayfası"
+                    onClick={() => changeStudentPage(Math.max(1, currentStudentPage - 1))}
+                    disabled={currentStudentPage === 1}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Önceki
+                  </button>
+                  <span className="whitespace-nowrap font-medium text-slate-600">
+                    Sayfa {currentStudentPage} / {studentPageCount}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Sonraki öğrenci sayfası"
+                    onClick={() => changeStudentPage(Math.min(studentPageCount, currentStudentPage + 1))}
+                    disabled={currentStudentPage === studentPageCount}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Sonraki
+                  </button>
+                </nav>
+              )}
+            </div>
           </section>
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }

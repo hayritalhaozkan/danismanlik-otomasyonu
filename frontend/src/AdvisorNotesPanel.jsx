@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { MessageSquareText } from 'lucide-react';
 import SelectField from './SelectField.jsx';
 import { createNotesCsv, createNotesWorkbook } from './studentNotesExport.js';
 
@@ -207,7 +208,7 @@ export default function AdvisorNotesPanel({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
           <h2 className="text-base font-bold text-[#003366] sm:text-lg">
@@ -239,11 +240,11 @@ export default function AdvisorNotesPanel({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12 lg:grid-rows-1">
         {/* Sol: Not Ekleme / Toplu Öğrenci Seçimi */}
         <form
           onSubmit={handleSave}
-          className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 lg:col-span-5"
+          className="flex min-h-0 flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 lg:col-span-5 lg:overflow-y-auto"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-[#003366]">
@@ -285,7 +286,9 @@ export default function AdvisorNotesPanel({
               </div>
 
               <div className="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 bg-white">
-                {filteredTargetStudents.map((std) => {
+                {filteredTargetStudents.length === 0 ? (
+                  <p className="px-3 py-4 text-center text-xs text-slate-500">Eşleşen öğrenci bulunamadı.</p>
+                ) : filteredTargetStudents.map((std) => {
                   const checked = targetStudentNos.includes(std.ogrenci_no);
                   return (
                     <label
@@ -370,7 +373,7 @@ export default function AdvisorNotesPanel({
         </form>
 
         {/* Sağ: Tüm Notlar Listesi & Filtre */}
-        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 lg:col-span-7">
+        <div className="flex min-h-[320px] min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 lg:min-h-0 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div className="flex flex-wrap items-center gap-2">
               <SelectField
@@ -420,13 +423,17 @@ export default function AdvisorNotesPanel({
           </div>
 
           {loading ? (
-            <div className="py-12 text-center text-xs text-slate-500">Notlar yükleniyor...</div>
+            <div className="flex flex-1 items-center justify-center py-12 text-xs text-slate-500">Notlar yükleniyor...</div>
           ) : visibleNotes.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-500">
-              Seçili kriterlerde kayıtlı danışman notu bulunamadı.
+            <div className="flex flex-1 flex-col items-center justify-center py-12 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
+                <MessageSquareText className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <p className="mt-3 text-sm font-semibold text-slate-700">Görüntülenecek danışman notu yok</p>
+              <p className="mt-1 text-xs text-slate-500">Farklı bir öğrenci veya not türü seçebilirsiniz.</p>
             </div>
           ) : (
-            <div className="max-h-[60vh] space-y-2.5 overflow-y-auto pr-1">
+            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
               {visibleNotes.map((note) => {
                 const student = studentsByNo.get(note.ogrenci_no);
                 return (

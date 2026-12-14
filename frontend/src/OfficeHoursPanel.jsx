@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { CalendarClock } from 'lucide-react';
 import SelectField from './SelectField.jsx';
 import {
   OFFICE_HOUR_DAYS,
@@ -154,7 +155,7 @@ export function AdvisorOfficeHoursPanel({
   };
 
   return (
-    <form onSubmit={handleSave} className="space-y-4">
+    <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
           <h2 className="text-base font-bold text-[#003366] sm:text-lg">
@@ -206,15 +207,21 @@ export function AdvisorOfficeHoursPanel({
       )}
 
       {loading ? (
-        <div className="py-12 text-center text-xs text-slate-500">Görüşme saatleri yükleniyor...</div>
+        <div className="flex flex-1 items-center justify-center py-12 text-xs text-slate-500">Görüşme saatleri yükleniyor...</div>
       ) : (
-        <div className="space-y-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
           {slots.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center text-xs text-slate-500">
-              Henüz kayıtlı görüşme saatiniz yok. Aşağıdaki <strong>“+ Görüşme Saati Ekle”</strong> butonu ile yeni saat dilimi tanımlayabilirsiniz.
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
+                <CalendarClock className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <p className="mt-3 text-sm font-semibold text-slate-700">Henüz görüşme saati eklenmedi</p>
+              <p className="mt-1 max-w-sm text-xs text-slate-500">
+                Yeni bir saat dilimi ekleyerek öğrencilerinizle görüşme zamanlarınızı paylaşabilirsiniz.
+              </p>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-1">
               {slots.map((slot, idx) => (
                 <div
                   key={`slot-${idx}`}
@@ -287,7 +294,7 @@ export function AdvisorOfficeHoursPanel({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
             <button
               type="button"
               onClick={addSlot}
@@ -496,7 +503,7 @@ export function DepartmentHeadOfficeHoursPanel({
             placeholder="Danışman ara..."
             className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-[#003366]"
           />
-          <div className="max-h-[58vh] space-y-1 overflow-y-auto">
+          <div className="space-y-1">
             {filteredAdvisors.map((adv) => {
               const active = adv.eposta === selectedAdvisor?.eposta;
               const count = (adv.saatler || []).length;

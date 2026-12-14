@@ -33,6 +33,18 @@ import {
   parseCurrencyAmount,
   validateCurrencyFields
 } from './currencyFormat.js';
+import {
+  Award,
+  CalendarClock,
+  ChevronLeft,
+  ChevronRight,
+  FileUp,
+  Mail,
+  Menu,
+  StickyNote,
+  UsersRound,
+  X
+} from 'lucide-react';
 
 import { API_BASE_URL } from './config.js';
 
@@ -555,25 +567,29 @@ function LoginPage() {
 }
 
 // ==============================================================================
-// 2. DANIŞMAN PORTALI (ADVISOR DASHBOARD - YATAY DÜZEN, SOL SİDEBARSIZ)
+// 2. DANIŞMAN PORTALI
 // ==============================================================================
 function AdvisorDashboard({
   onAcademicUnitChange,
   scholarshipCriteria = DEFAULT_SCHOLARSHIP_CRITERIA,
   criteriaMeta = null
 }) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [advisorData, setAdvisorData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [advisorView, setAdvisorView] = useState('students');
   const [notesInitialSelected, setNotesInitialSelected] = useState([]);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   // Filtreler
   const [searchTerm, setSearchTerm] = useState('');
   const [classFilter, setClassFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [advancedFilters, setAdvancedFilters] = useState(EMPTY_ADVANCED_FILTERS);
+  const [studentPage, setStudentPage] = useState(1);
+  const studentListSectionRef = useRef(null);
   const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
   const [advancedFilterTab, setAdvancedFilterTab] = useState('academic');
   const [customFiltersOpen, setCustomFiltersOpen] = useState(false);
@@ -982,6 +998,22 @@ function AdvisorDashboard({
     return filterStudentsByCustomCriteria(advancedFilteredStudents, customFilterCriteria);
   }, [advisorData, searchTerm, classFilter, statusFilter, advancedFilters, scholarshipCriteria, customFilterCriteria]);
 
+  const studentsPerPage = 20;
+  const studentPageCount = Math.max(1, Math.ceil(filteredStudents.length / studentsPerPage));
+  const currentStudentPage = Math.min(studentPage, studentPageCount);
+  const paginatedStudents = filteredStudents.slice(
+    (currentStudentPage - 1) * studentsPerPage,
+    currentStudentPage * studentsPerPage
+  );
+  const firstStudentIndex = filteredStudents.length === 0
+    ? 0
+    : (currentStudentPage - 1) * studentsPerPage + 1;
+  const lastStudentIndex = Math.min(currentStudentPage * studentsPerPage, filteredStudents.length);
+
+  useEffect(() => {
+    setStudentPage(1);
+  }, [filteredStudents]);
+
   const allVisibleStudentsSelected =
     filteredStudents.length > 0 &&
     filteredStudents.every((student) => selectedStudentNos.includes(student.ogrenci_no));
@@ -1017,6 +1049,11 @@ function AdvisorDashboard({
     });
   };
 
+  const changeStudentPage = (nextPage) => {
+    setStudentPage(nextPage);
+    studentListSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-24 space-y-4">
@@ -1045,7 +1082,9 @@ function AdvisorDashboard({
   }
 
   return (
-    <div className={`student-portal-container mx-auto w-full max-w-[1480px] px-4 sm:px-6 lg:px-8 ${selectedStudent ? 'py-3 space-y-3' : 'py-4 sm:py-5 space-y-4'}`}>
+    <div className={`student-portal-container w-full ${selectedStudent
+      ? 'mx-auto h-full min-h-0 max-w-[1480px] flex-1 overflow-y-auto px-4 py-3 space-y-3 sm:px-6 lg:px-8'
+      : 'h-full min-h-0 max-w-none flex-1 overflow-hidden py-0 space-y-0'}`}>
       {selectedStudent && !drawerLoading && (
         <StudentPrintDocument formData={selectedStudent} />
       )}
@@ -1107,110 +1146,112 @@ function AdvisorDashboard({
         </article>
       )}
       {!selectedStudent && (
-        <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-5">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-center gap-3 sm:gap-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FFF7D6] text-sm font-bold text-[#6B5300] sm:h-12 sm:w-12">
-                {advisorData?.ad_soyad
-                  ?.trim()
-                  .split(/\s+/)
-                  .slice(0, 2)
-                  .map((part) => part.charAt(0))
-                  .join('')
-                  .toLocaleUpperCase('tr-TR') || 'D'}
-              </div>
-              <div className="min-w-0">
-                <span className="inline-flex rounded-full bg-[#FFF7D6] px-2.5 py-0.5 text-[11px] font-semibold text-[#6B5300]">
-                  Akademik Danışman
-                </span>
-                <h1 className="mt-0.5 text-lg font-bold text-slate-900 sm:text-xl">Öğrenci Danışmanlık Paneli</h1>
-                <p className="text-xs text-slate-500">
-                  {advisorData?.danisman_sicil
-                    ? `Sicil No: ${advisorData.danisman_sicil}`
-                    : (advisorData?.eposta || '')}
-                </p>
-              </div>
+        <>
+          {isMobileSidebarOpen && (
+            <button
+              type="button"
+              aria-label="Menüyü kapat"
+              onClick={() => setIsMobileSidebarOpen(false)}
+              className="fixed inset-0 top-[76px] z-20 bg-slate-950/35 backdrop-blur-[1px] lg:hidden"
+            />
+          )}
+          <div className="advisor-dashboard-shell flex h-full min-h-0 min-w-0 items-stretch overflow-hidden">
+          <aside id="advisor-dashboard-sidebar" className={`fixed left-0 top-[76px] z-30 flex h-[calc(100dvh-76px)] w-[min(84vw,280px)] flex-col overflow-y-auto border-r border-slate-200 bg-white p-3 shadow-xl transition-[transform,width] duration-200 ease-out lg:static lg:h-full lg:shrink-0 lg:shadow-none ${
+            isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          } ${isSidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[240px]'}`}>
+            <div className={`flex justify-end ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}>
+              <button
+                type="button"
+                onClick={() => setIsMobileSidebarOpen(false)}
+                aria-label="Menüyü kapat"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#003366] lg:hidden"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
+                aria-label={isSidebarCollapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
+                aria-expanded={!isSidebarCollapsed}
+                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#003366] lg:flex"
+              >
+                {isSidebarCollapsed
+                  ? <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  : <ChevronLeft className="h-4 w-4" aria-hidden="true" />}
+              </button>
             </div>
 
-            <nav aria-label="Danışman Paneli Sekmeleri" className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => setAdvisorView('students')}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${advisorView === 'students'
-                  ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
-                  : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
-                  }`}
-              >
-                <Icons.Users className="h-4 w-4 text-[#003366]" />
-                <span>Öğrenciler</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setAdvisorView('office_hours')}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${advisorView === 'office_hours'
-                  ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
-                  : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
-                  }`}
-              >
-                <Icons.Users className="h-4 w-4 text-[#003366]" />
-                <span>Görüşme Saatleri</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setAdvisorView('documents')}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${advisorView === 'documents'
-                  ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
-                  : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
-                  }`}
-              >
-                <Icons.FileText className="h-4 w-4 text-[#003366]" />
-                <span>Gelen Belgeler</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setAdvisorView('email_templates')}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${advisorView === 'email_templates'
-                  ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
-                  : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
-                  }`}
-              >
-                <Icons.Mail className="h-4 w-4 text-[#003366]" />
-                <span>E-posta Şablonları</span>
-                <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] text-slate-500">
-                  {zimbraTemplates.length}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setNotesInitialSelected(selectedStudentNos);
-                  setAdvisorView('notes');
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${advisorView === 'notes'
-                  ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
-                  : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
-                  }`}
-              >
-                <Icons.FileText className="h-4 w-4 text-[#003366]" />
-                <span>Danışman Notları</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setAdvisorView('scholarship')}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${advisorView === 'scholarship'
-                  ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
-                  : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]'
-                  }`}
-              >
-                <Icons.FileText className="h-4 w-4 text-[#B08A00]" />
-                <span>Burs Puan Sıralaması</span>
-              </button>
+            <nav aria-label="Danışman paneli" className="mt-2 flex flex-col gap-1.5 pb-1">
+              {[
+                { id: 'students', label: 'Öğrenciler', Icon: UsersRound },
+                { id: 'office_hours', label: 'Görüşme Saatleri', Icon: CalendarClock },
+                { id: 'documents', label: 'Gelen Belgeler', Icon: FileUp },
+                { id: 'email_templates', label: 'E-posta Şablonları', Icon: Mail, count: zimbraTemplates.length },
+                { id: 'notes', label: 'Danışman Notları', Icon: StickyNote },
+                { id: 'scholarship', label: 'Burs Puan Sıralaması', Icon: Award }
+              ].map(({ id, label, Icon, count }) => {
+                const isActive = advisorView === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-current={isActive ? 'page' : undefined}
+                    title={isSidebarCollapsed ? label : undefined}
+                    onClick={() => {
+                      if (id === 'notes') setNotesInitialSelected(selectedStudentNos);
+                      setAdvisorView(id);
+                      setIsMobileSidebarOpen(false);
+                    }}
+                    className={`group flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C] focus-visible:ring-offset-2 ${
+                      isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''
+                    } ${
+                      isActive
+                        ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                        : 'border-transparent bg-white text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-[#003366]'
+                    }`}
+                  >
+                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      isActive ? 'bg-white text-[#003366]' : 'bg-slate-100 text-slate-500 group-hover:bg-white group-hover:text-[#003366]'
+                    }`}>
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <span className={`min-w-0 flex-1 truncate ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>{label}</span>
+                    {count !== undefined && (
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        isActive ? 'bg-white text-[#003366]' : 'bg-slate-100 text-slate-500'
+                      } ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </nav>
-          </div>
-        </section>
-      )}
+          </aside>
+          <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 sm:p-6 lg:p-8">
+            <div className="mb-4 flex items-center justify-between gap-3 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setIsMobileSidebarOpen(true)}
+                aria-expanded={isMobileSidebarOpen}
+                aria-controls="advisor-dashboard-sidebar"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#003366] shadow-sm transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C]"
+              >
+                <Menu className="h-4 w-4" aria-hidden="true" />
+                Menü
+              </button>
+              <span className="truncate text-xs font-semibold text-slate-500">
+                {advisorView === 'students' ? 'Öğrenciler'
+                  : advisorView === 'office_hours' ? 'Görüşme Saatleri'
+                    : advisorView === 'documents' ? 'Gelen Belgeler'
+                      : advisorView === 'email_templates' ? 'E-posta Şablonları'
+                        : advisorView === 'notes' ? 'Danışman Notları'
+                          : 'Burs Puan Sıralaması'}
+              </span>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-5">
       {!selectedStudent && advisorView === 'scholarship' && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <AdvisorScholarshipRankingView
             students={advisorData?.ogrenciler || []}
             criteria={scholarshipCriteria}
@@ -1224,7 +1265,7 @@ function AdvisorDashboard({
         </section>
       )}
       {!selectedStudent && advisorView === 'email_templates' && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-[#003366]">E-posta Şablonları</h2>
@@ -1242,11 +1283,15 @@ function AdvisorDashboard({
           </div>
 
           {zimbraTemplates.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
-              Henüz kayıtlı şablon yok. “Yeni şablon” ile oluşturabilirsiniz.
-            </p>
+            <div className="flex min-h-[220px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
+                <Mail className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <p className="mt-3 text-sm font-semibold text-slate-700">Henüz e-posta şablonu yok</p>
+              <p className="mt-1 max-w-sm text-xs text-slate-500">Yeni şablon oluşturarak öğrencilere göndereceğiniz mesajları kaydedin.</p>
+            </div>
           ) : (
-            <div className="space-y-3">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">
               {zimbraTemplates.map((template) => (
                 <div key={template.id} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 lg:grid-cols-[minmax(180px,0.25fr)_minmax(220px,0.35fr)_1fr_auto]">
                   <div>
@@ -1288,7 +1333,7 @@ function AdvisorDashboard({
         </section>
       )}
       {!selectedStudent && advisorView === 'notes' && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <AdvisorNotesPanel
             token={token}
             apiBaseUrl={API_BASE_URL}
@@ -1302,7 +1347,7 @@ function AdvisorDashboard({
         </section>
       )}
       {!selectedStudent && advisorView === 'documents' && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <AdvisorDocumentsPanel
             token={token}
             apiBaseUrl={API_BASE_URL}
@@ -1315,7 +1360,7 @@ function AdvisorDashboard({
         </section>
       )}
       {!selectedStudent && advisorView === 'office_hours' && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <AdvisorOfficeHoursPanel
             token={token}
             apiBaseUrl={API_BASE_URL}
@@ -1371,8 +1416,8 @@ function AdvisorDashboard({
         </div>
       </div>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="space-y-4 border-b border-slate-100 p-4 sm:p-6">
+      <section ref={studentListSectionRef} className="flex flex-1 flex-col rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="shrink-0 space-y-4 border-b border-slate-100 p-4 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-slate-900 sm:text-xl">Öğrenciler</h2>
@@ -2228,7 +2273,7 @@ function AdvisorDashboard({
 
         {filteredStudents.length > 0 ? (
           <>
-            <div className="hidden overflow-x-auto lg:block">
+            <div className="hidden shrink-0 overflow-x-auto lg:block">
               <table className="w-full min-w-[700px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
                   <tr>
@@ -2240,7 +2285,7 @@ function AdvisorDashboard({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredStudents.map((std) => {
+                  {paginatedStudents.map((std) => {
                     const hasSpecial =
                       (std.engel_durumu && std.engel_durumu !== 'YOK') ||
                       (std.kronik_hastalik_durumu && std.kronik_hastalik_durumu !== 'YOK');
@@ -2305,8 +2350,8 @@ function AdvisorDashboard({
               </table>
             </div>
 
-            <div className="divide-y divide-slate-100 lg:hidden">
-              {filteredStudents.map((std) => {
+            <div className="shrink-0 divide-y divide-slate-100 lg:hidden">
+              {paginatedStudents.map((std) => {
                 const hasSpecial =
                   (std.engel_durumu && std.engel_durumu !== 'YOK') ||
                   (std.kronik_hastalik_durumu && std.kronik_hastalik_durumu !== 'YOK');
@@ -2360,7 +2405,7 @@ function AdvisorDashboard({
             </div>
           </>
         ) : (
-          <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
+          <div className="flex min-h-[220px] flex-1 flex-col items-center justify-center gap-2 px-4 py-12 text-center">
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FFF7D6] text-[#6B5300]">
               <Icons.Search className="h-5 w-5" />
             </span>
@@ -2378,11 +2423,46 @@ function AdvisorDashboard({
           </div>
         )}
 
-        <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-xs text-slate-500 sm:px-5">
-          {filteredStudents.length} / {advisorData?.ogrenciler?.length || 0} öğrenci gösteriliyor
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-xs text-slate-500 sm:px-5">
+          <span>
+            {filteredStudents.length === 0
+              ? `0 / ${advisorData?.ogrenciler?.length || 0} öğrenci gösteriliyor`
+              : `${firstStudentIndex}–${lastStudentIndex} / ${filteredStudents.length} öğrenci gösteriliyor`}
+          </span>
+          {studentPageCount > 1 && (
+            <nav aria-label="Öğrenci listesi sayfaları" className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="Önceki öğrenci sayfası"
+                onClick={() => changeStudentPage(Math.max(1, currentStudentPage - 1))}
+                disabled={currentStudentPage === 1}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Önceki
+              </button>
+              <span className="whitespace-nowrap font-medium text-slate-600">
+                Sayfa {currentStudentPage} / {studentPageCount}
+              </span>
+              <button
+                type="button"
+                aria-label="Sonraki öğrenci sayfası"
+                onClick={() => changeStudentPage(Math.min(studentPageCount, currentStudentPage + 1))}
+                disabled={currentStudentPage === studentPageCount}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Sonraki
+              </button>
+            </nav>
+          )}
         </div>
       </section>
       </>
+      )}
+
+            </div>
+          </div>
+        </div>
+        </>
       )}
 
       {/* 4. Öğrenci Bilgi Formu (Tek Ekrana Sığan TF-ÖİŞL-13 Düzeni) */}
@@ -3107,6 +3187,8 @@ function StudentPortal({ onAcademicUnitChange }) {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [declarationAccepted, setDeclarationAccepted] = useState(true);
   const [portalView, setPortalView] = useState('advisor');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [kvkkModalOpen, setKvkkModalOpen] = useState(false);
   const [kvkkAccepted, setKvkkAccepted] = useState(false);
   const [kvkkViewOnly, setKvkkViewOnly] = useState(false);
@@ -3513,6 +3595,12 @@ function StudentPortal({ onAcademicUnitChange }) {
     return Math.round((filled / fields.length) * 100);
   }, [formData]);
 
+  const changePortalView = (view) => {
+    setPortalView(view);
+    setIsMobileSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-24 space-y-4">
@@ -3523,47 +3611,100 @@ function StudentPortal({ onAcademicUnitChange }) {
   }
 
   return (
-    <div className="student-portal-container mx-auto w-full max-w-[1480px] px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4">
+    <div className="student-portal-container flex w-full flex-1 items-stretch">
       <StudentPrintDocument formData={formData} />
-      <div className="space-y-5">
-        {/* Öğrenci Portalı Ana Sekmeleri */}
-        <div
-          role="tablist"
-          aria-label="Öğrenci Portalı Sekmeleri"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:px-5"
-        >
-          <div className="flex flex-wrap items-center gap-2">
+      {isMobileSidebarOpen && (
+        <button
+          type="button"
+          aria-label="Menüyü kapat"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          className="fixed inset-0 top-[76px] z-20 bg-slate-950/35 backdrop-blur-[1px] lg:hidden"
+        />
+      )}
+      <aside
+        id="student-portal-sidebar"
+        className={`fixed left-0 top-[76px] z-30 flex h-[calc(100dvh-76px)] w-[min(84vw,280px)] flex-col overflow-hidden border-r border-slate-200 bg-white shadow-xl transition-[transform,width] duration-200 ease-out lg:relative lg:left-auto lg:top-auto lg:z-auto lg:h-auto lg:min-h-[calc(100dvh-120px)] lg:shrink-0 lg:overflow-visible lg:shadow-none ${
+          isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        } ${isSidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[240px]'}`}
+      >
+        <div className="flex h-full flex-col overflow-y-auto p-3 lg:sticky lg:top-[76px] lg:h-[calc(100dvh-120px)]">
+          <div className={`flex justify-end ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}>
             <button
               type="button"
-              role="tab"
-              aria-selected={portalView === 'advisor'}
-              onClick={() => setPortalView('advisor')}
-              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-colors sm:text-sm ${portalView === 'advisor'
-                ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
-                : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-[#F2C94C] hover:bg-[#FFFDF5] hover:text-[#003366]'
-                }`}
+              onClick={() => setIsMobileSidebarOpen(false)}
+              aria-label="Menüyü kapat"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#003366] lg:hidden"
             >
-              <Icons.Users className="h-4 w-4 text-[#003366]" />
-              <span>Danışmanım & Belgeler</span>
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={portalView === 'form'}
-              onClick={() => setPortalView('form')}
-              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-colors sm:text-sm ${portalView === 'form'
-                ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
-                : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-[#F2C94C] hover:bg-[#FFFDF5] hover:text-[#003366]'
-                }`}
+              onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
+              aria-label={isSidebarCollapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
+              aria-expanded={!isSidebarCollapsed}
+              className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#003366] lg:flex"
             >
-              <Icons.FileText className="h-4 w-4 text-[#003366]" />
-              <span>Öğrenci Bilgi Formu</span>
-              <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#31569a]">
-                %{completionPercentage}
-              </span>
+              {isSidebarCollapsed
+                ? <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                : <ChevronLeft className="h-4 w-4" aria-hidden="true" />}
             </button>
           </div>
 
+          <nav aria-label="Öğrenci paneli" className="mt-2 flex flex-col gap-1.5 pb-1">
+            {[
+              { id: 'advisor', label: 'Danışmanım & Belgeler', Icon: Icons.Users },
+              { id: 'form', label: 'Öğrenci Bilgi Formu', Icon: Icons.FileText }
+            ].map(({ id, label, Icon }) => {
+              const isActive = portalView === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  title={isSidebarCollapsed ? label : undefined}
+                  onClick={() => changePortalView(id)}
+                  className={`group flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C] focus-visible:ring-offset-2 ${
+                    isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''
+                  } ${
+                    isActive
+                      ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366] shadow-sm'
+                      : 'border-transparent bg-white text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-[#003366]'
+                  }`}
+                >
+                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                    isActive ? 'bg-white text-[#003366]' : 'bg-slate-100 text-slate-500 group-hover:bg-white group-hover:text-[#003366]'
+                  }`}>
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <span className={`min-w-0 flex-1 truncate ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>{label}</span>
+                  {id === 'form' && (
+                    <span className={`rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-[#31569a] ${
+                      isSidebarCollapsed ? 'lg:hidden' : ''
+                    }`}>
+                      %{completionPercentage}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      </aside>
+
+      <div className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <div className="mx-auto w-full max-w-[1480px] space-y-4 sm:space-y-5">
+      <div className="space-y-5">
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:px-5">
+          <div>
+            <h1 className="text-base font-bold text-[#003366] sm:text-lg">
+              {portalView === 'advisor' ? 'Danışmanım & Belgeler' : 'Öğrenci Bilgi Formu'}
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {portalView === 'advisor'
+                ? 'Danışman bilgilerinizi ve belgelerinizi görüntüleyin.'
+                : 'Öğrenci bilgilerinizi görüntüleyip güncelleyebilirsiniz.'}
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-lg bg-slate-50 px-3 py-1.5 font-medium text-slate-600">
               No: <strong className="font-semibold text-slate-800">{formData?.ogrenci_no}</strong>
@@ -3572,8 +3713,18 @@ function StudentPortal({ onAcademicUnitChange }) {
               <strong className="font-semibold text-slate-800">{formData?.sinif}. Sınıf</strong>
               <span className="ml-1">· {formData?.ogrenim_durumu}</span>
             </span>
+            <button
+              type="button"
+              onClick={() => setIsMobileSidebarOpen(true)}
+              aria-expanded={isMobileSidebarOpen}
+              aria-controls="student-portal-sidebar"
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 font-semibold text-[#003366] shadow-sm transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C] lg:hidden"
+            >
+              <Menu className="h-4 w-4" aria-hidden="true" />
+              Menü
+            </button>
           </div>
-        </div>
+        </section>
 
         {portalView === 'advisor' ? (
           <StudentAdvisorHub
@@ -4997,6 +5148,8 @@ function StudentPortal({ onAcademicUnitChange }) {
           </div>
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -5087,7 +5240,11 @@ export default function App() {
 
   return (
     <AuthContext.Provider value={authValue}>
-      <div className={`${user ? 'min-h-screen' : 'login-shell'} bg-[#F8F9FA] text-[#333333] flex flex-col font-sans`}>
+      <div className={`${user
+        ? isAdvisorAccount && !showingDepartmentHeadView
+          ? 'h-[100dvh] overflow-hidden'
+          : 'min-h-screen'
+        : 'login-shell'} bg-[#F8F9FA] text-[#333333] flex flex-col font-sans`}>
         {/* Üst Navbar: Arka plan #003366, yazılar ve linkler white, Kesinlikle Sol Sidebar Yok! */}
         {user && (
           <header className="sticky top-0 z-40 border-b-4 border-[#F2C94C] bg-[#003366] text-white shadow-sm">
@@ -5188,8 +5345,12 @@ export default function App() {
           </header>
         )}
 
-        {/* Ana İçerik Alanı (Sol sidebar yok - Tam genişlik / Ortalı max-w-7xl) */}
-        <main className="flex-1">
+        {/* Ana İçerik Alanı */}
+        <main className={isAdvisorAccount && !showingDepartmentHeadView
+          ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
+          : showingDepartmentHeadView
+            ? 'flex flex-1 flex-col'
+            : 'flex min-h-0 flex-1 flex-col'}>
           {!user ? (
             <LoginPage />
           ) : showingDepartmentHeadView ? (
@@ -5217,21 +5378,21 @@ export default function App() {
 
         {/* Alt Bilgi Alanı (Footer) */}
         {user && (
-          <footer className="bg-white border-t border-slate-200 py-6 mt-auto">
-            <div className="mx-auto w-full max-w-[1480px] px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-sm text-[#666666] leading-relaxed gap-3">
-              <div className="flex items-center space-x-2">
+          <footer className="mt-auto h-11 shrink-0 border-t border-slate-200 bg-white">
+            <div className="mx-auto flex h-full w-full max-w-[1480px] items-center justify-between gap-2 px-4 text-xs leading-relaxed text-[#666666] sm:px-6 lg:px-8">
+              <div className="flex min-w-0 items-center space-x-2">
                 <img
                   src={selcukLogo}
                   alt="Selçuk Üniversitesi"
-                  className="h-8 w-8 flex-shrink-0 object-contain"
+                  className="h-6 w-6 flex-shrink-0 object-contain"
                 />
                 <span className="font-semibold text-[#003366]">Selçuk Üniversitesi</span>
-                <span>—</span>
-                <span>
+                <span className="hidden sm:inline">—</span>
+                <span className="hidden min-w-0 truncate sm:inline">
                   {academicUnitLabel || 'Fakülte ve bölüm bilgisi yükleniyor...'}
                 </span>
               </div>
-              <div className="text-xs text-slate-500">
+              <div className="hidden shrink-0 text-[10px] text-slate-500 sm:block">
                 &copy; {new Date().getFullYear()} Öğrenci Danışmanlık ve Bilgi Portalı. Tüm Hakları Saklıdır.
               </div>
             </div>
