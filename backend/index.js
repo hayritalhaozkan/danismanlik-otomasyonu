@@ -14,6 +14,7 @@ const advisorsRoutes = require('./routes/advisors.routes');
 const scholarshipRoutes = require('./routes/scholarship.routes');
 const officeHoursRoutes = require('./routes/officeHours.routes');
 const documentsRoutes = require('./routes/documents.routes');
+const archiveRoutes = require('./routes/archive.routes');
 const studentsRoutes = require('./routes/students.routes');
 
 const app = express();
@@ -57,6 +58,7 @@ app.use(advisorsRoutes);
 app.use(scholarshipRoutes);
 app.use(officeHoursRoutes);
 app.use(documentsRoutes);
+app.use(archiveRoutes);
 app.use(studentsRoutes);
 
 // Error handlers

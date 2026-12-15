@@ -140,8 +140,23 @@ async function getStudentWithForm(studentNo) {
 
 async function getAdvisorWithStudentForms(advisorId) {
   const advisor = await universityApi.getAdvisorWithStudents(advisorId);
-  const studentNos = advisor.ogrenciler.map((student) => student.ogrenci_no);
-  if (studentNos.length === 0) return advisor;
+  let manuallyArchivedNos = new Set();
+  try {
+    const { syncAdvisorStudentsSnapshot } = require('./archiveService');
+    const syncResult = await syncAdvisorStudentsSnapshot(advisor);
+    manuallyArchivedNos = syncResult.manuallyArchivedNos || new Set();
+  } catch (syncError) {
+    console.error('[Arşiv Senkronizasyon Hatası]:', syncError.message);
+  }
+
+  const activeStudents = (advisor.ogrenciler || []).filter(
+    (student) => !manuallyArchivedNos.has(student.ogrenci_no)
+  );
+  const studentNos = activeStudents.map((student) => student.ogrenci_no);
+  if (studentNos.length === 0) {
+    advisor.ogrenciler = [];
+    return advisor;
+  }
 
   const formsResult = await pool.query(
     'SELECT ogrenci_no, form_data FROM ogrenci_formlari WHERE ogrenci_no = ANY($1::varchar[])',
@@ -150,7 +165,7 @@ async function getAdvisorWithStudentForms(advisorId) {
   const formsByStudentId = new Map(
     formsResult.rows.map((row) => [row.ogrenci_no, row.form_data || {}])
   );
-  advisor.ogrenciler = advisor.ogrenciler.map((student) => {
+  advisor.ogrenciler = activeStudents.map((student) => {
     const formData = formsByStudentId.get(student.ogrenci_no) || {};
     return { ...student, ...editableFormData(formData) };
   });

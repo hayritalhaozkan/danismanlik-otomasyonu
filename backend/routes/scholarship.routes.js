@@ -3,6 +3,7 @@ const { pool } = require('../db/pool');
 const { universityApi } = require('../services/universityClient');
 const { authenticateToken, isAdvisorUser, isDepartmentHead } = require('../middleware/auth');
 const { editableFormData } = require('../services/studentFormService');
+const { syncAdvisorStudentsSnapshot } = require('../services/archiveService');
 
 const router = express.Router();
 
@@ -82,7 +83,27 @@ async function handleGetDepartmentAdvisors(req, res, next) {
     const advisors = req.user.baskan_birimkod
       ? await universityApi.getDepartmentAdvisorsWithStudents(req.user.baskan_birimkod)
       : await universityApi.getAllAdvisorsWithStudents();
-    const allStudentNos = advisors.flatMap((adv) => (adv.ogrenciler || []).map((s) => s.ogrenci_no));
+
+    const manuallyArchivedNos = new Set();
+    await Promise.all(
+      advisors.map(async (adv) => {
+        try {
+          const syncRes = await syncAdvisorStudentsSnapshot(adv);
+          for (const no of syncRes.manuallyArchivedNos || []) {
+            manuallyArchivedNos.add(no);
+          }
+        } catch (syncError) {
+          console.error('[Bölüm Arşiv Senkronizasyon Hatası]:', syncError.message);
+        }
+      })
+    );
+
+    const activeAdvisors = advisors.map((adv) => ({
+      ...adv,
+      ogrenciler: (adv.ogrenciler || []).filter((s) => !manuallyArchivedNos.has(s.ogrenci_no))
+    }));
+
+    const allStudentNos = activeAdvisors.flatMap((adv) => adv.ogrenciler.map((s) => s.ogrenci_no));
     let formsByNo = new Map();
     if (allStudentNos.length > 0) {
       const formsResult = await pool.query(
@@ -91,9 +112,9 @@ async function handleGetDepartmentAdvisors(req, res, next) {
       );
       formsByNo = new Map(formsResult.rows.map((row) => [row.ogrenci_no, row.form_data || {}]));
     }
-    const mergedAdvisors = advisors.map((adv) => ({
+    const mergedAdvisors = activeAdvisors.map((adv) => ({
       ...adv,
-      ogrenciler: (adv.ogrenciler || []).map((student) => ({
+      ogrenciler: adv.ogrenciler.map((student) => ({
         ...student,
         ...editableFormData(formsByNo.get(student.ogrenci_no) || {})
       }))

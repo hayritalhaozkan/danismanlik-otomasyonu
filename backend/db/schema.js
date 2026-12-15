@@ -117,6 +117,35 @@ async function ensureDatabaseTables() {
       ON ogrenci_belgeleri(ogrenci_no, olusturulma_tarihi DESC);
     CREATE INDEX IF NOT EXISTS idx_ogrenci_belgeleri_duyuru
       ON ogrenci_belgeleri(duyuru_id, ogrenci_no);
+
+    CREATE TABLE IF NOT EXISTS ogrenci_kayitlari (
+      ogrenci_no VARCHAR(32) PRIMARY KEY,
+      ad_soyad VARCHAR(180) NOT NULL DEFAULT '',
+      fakulte VARCHAR(180) NOT NULL DEFAULT '',
+      bolum VARCHAR(180) NOT NULL DEFAULT '',
+      birimkod VARCHAR(64) NOT NULL DEFAULT '',
+      sinif SMALLINT,
+      gano NUMERIC(4,2),
+      ogrenim_durumu VARCHAR(80) NOT NULL DEFAULT '',
+      danisman_eposta VARCHAR(150) NOT NULL DEFAULT '',
+      danisman_ad_soyad VARCHAR(180) NOT NULL DEFAULT '',
+      obs_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+      arsivli BOOLEAN NOT NULL DEFAULT FALSE,
+      arsiv_kaynagi VARCHAR(20),
+      arsiv_nedeni VARCHAR(255) NOT NULL DEFAULT '',
+      arsivleyen_eposta VARCHAR(150),
+      arsivleyen_ad_soyad VARCHAR(180),
+      arsivlenme_tarihi TIMESTAMP WITH TIME ZONE,
+      arsivden_cikma_tarihi TIMESTAMP WITH TIME ZONE,
+      son_gorulme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_ogrenci_kayitlari_arsivli
+      ON ogrenci_kayitlari(arsivli, arsivlenme_tarihi DESC);
+    CREATE INDEX IF NOT EXISTS idx_ogrenci_kayitlari_danisman
+      ON ogrenci_kayitlari(danisman_eposta, arsivli);
+    CREATE INDEX IF NOT EXISTS idx_ogrenci_kayitlari_bolum
+      ON ogrenci_kayitlari(bolum, arsivli);
   `);
 
   const legacyTablesResult = await pool.query(`

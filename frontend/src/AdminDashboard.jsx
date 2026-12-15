@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
+  Archive,
   Award,
   CalendarClock,
   ChevronLeft,
@@ -21,6 +22,7 @@ import {
   parseCurrencyAmount
 } from './currencyFormat.js';
 import { DepartmentHeadOfficeHoursPanel } from './OfficeHoursPanel.jsx';
+import DepartmentArchivePanel from './components/DepartmentArchivePanel.jsx';
 
 export function ScholarshipCriteriaPanel({
   criteria,
@@ -635,7 +637,8 @@ export default function DepartmentHeadDashboard({
           {[
             { id: 'advisors', label: 'Danışmanlar & Öğrenciler', Icon: UsersRound },
             { id: 'criteria', label: 'Burs Puanlama Kriterleri', Icon: Award },
-            { id: 'office_hours', label: 'Görüşme Saatleri', Icon: CalendarClock }
+            { id: 'office_hours', label: 'Görüşme Saatleri', Icon: CalendarClock },
+            { id: 'archive', label: 'Öğrenci Arşivi', Icon: Archive }
           ].map(({ id, label, Icon }) => {
             const isActive = activeTab === id;
             return (
@@ -698,7 +701,17 @@ export default function DepartmentHeadDashboard({
         </div>
       </section>
 
-      {activeTab === 'office_hours' ? (
+      {activeTab === 'archive' ? (
+        <section className="flex-1 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <DepartmentArchivePanel
+            token={token}
+            apiBaseUrl={apiBaseUrl}
+            departmentName={departmentName}
+            criteria={criteria}
+            onStudentRestored={fetchAdvisors}
+          />
+        </section>
+      ) : activeTab === 'office_hours' ? (
         <section className="flex-1 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <DepartmentHeadOfficeHoursPanel
             token={token}
