@@ -8,6 +8,16 @@ const { authenticateToken } = require('../middleware/auth');
 const router = express.Router();
 const JWT_SECRET = config.jwtSecret;
 
+router.get('/', (req, res) => {
+  res.status(200).json({
+    success: true,
+    service: 'selcuk-danismanlik-backend',
+    status: 'UP',
+    docs: '/api-docs/',
+    health: '/health'
+  });
+});
+
 router.get('/health', async (req, res) => {
   try {
     const dbResult = await pool.query('SELECT NOW() AS db_time');

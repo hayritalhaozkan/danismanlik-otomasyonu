@@ -1,13 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import SelectField from '../SelectField.jsx';
 import { StudentAdvisorHub } from '../StudentAdvisorHub.jsx';
 import { useToast } from '../ToastContext.jsx';
+import { formatDateTime24 } from '../Time24Inputs.jsx';
 import CountryCityFields from '../CountryCityFields.jsx';
 import { STANDARD_SCHOLARSHIP_INSTITUTIONS } from '../scholarshipScoring.js';
 import {
+  formatCurrencyDisplay,
   formatCurrencyInput,
   parseCurrencyAmount
 } from '../currencyFormat.js';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Menu,
+  X
+} from 'lucide-react';
 import { API_BASE_URL } from '../config.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Icons } from './Icons.jsx';

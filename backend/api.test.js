@@ -18,6 +18,13 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
   });
 
   describe('1. Healthcheck', () => {
+    it('kök dizin GET / servis bilgisini 200 ile dönmelidir', async () => {
+      const response = await request(app).get('/');
+      expect(response.status).toBe(200);
+      expect(response.body.success).toBe(true);
+      expect(response.body.docs).toBe('/api-docs/');
+    });
+
     it('servis ve DB durumunu UP olarak dönmelidir', async () => {
       const response = await request(app).get('/health');
       expect([200, 503]).toContain(response.status);

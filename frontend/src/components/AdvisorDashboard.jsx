@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   EMPTY_ADVANCED_FILTERS,
   filterStudentsByAdvancedForm,
@@ -26,7 +26,11 @@ import {
   DEFAULT_SCHOLARSHIP_CRITERIA,
   calculateScholarshipScore
 } from '../scholarshipScoring.js';
-import { formatCurrencyDisplay } from '../currencyFormat.js';
+import {
+  formatCurrencyDisplay,
+  formatCurrencyInput,
+  parseCurrencyAmount
+} from '../currencyFormat.js';
 import {
   Award,
   CalendarClock,
@@ -41,7 +45,7 @@ import {
 } from 'lucide-react';
 import { API_BASE_URL } from '../config.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Icons } from './Icons.jsx';
+import { Icons, selcukLogo } from './Icons.jsx';
 import StudentPrintDocument from './StudentPrintDocument.jsx';
 import {
   customTextOperators,
