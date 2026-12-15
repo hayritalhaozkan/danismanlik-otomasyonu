@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { CalendarClock } from 'lucide-react';
 import SelectField from './SelectField.jsx';
+import { Time24Input } from './Time24Inputs.jsx';
+import { useToast } from './ToastContext.jsx';
 import {
   OFFICE_HOUR_DAYS,
   OFFICE_HOUR_DAY_LABELS,
@@ -35,12 +37,10 @@ export function AdvisorOfficeHoursPanel({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+  const toast = useToast();
 
   const fetchOfficeHours = async () => {
     setLoading(true);
-    setError('');
     try {
       const res = await fetch(`${apiBaseUrl}/advisors/me/office-hours`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -51,7 +51,7 @@ export function AdvisorOfficeHoursPanel({
       }
       setSlots(data.data || []);
     } catch (err) {
-      setError(err.message);
+      toast.showError(err.message);
     } finally {
       setLoading(false);
     }
@@ -62,7 +62,6 @@ export function AdvisorOfficeHoursPanel({
   }, []);
 
   const addSlot = () => {
-    setError('');
     setSlots((prev) => [
       ...prev,
       {
@@ -75,23 +74,19 @@ export function AdvisorOfficeHoursPanel({
   };
 
   const updateSlot = (index, field, value) => {
-    setError('');
     setSlots((prev) => prev.map((item, idx) => (idx === index ? { ...item, [field]: value } : item)));
   };
 
   const removeSlot = (index) => {
-    setError('');
     setSlots((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const handleSave = async (e) => {
     e.preventDefault();
-    setError('');
-    setSuccessMsg('');
 
     const validationError = validateOfficeHoursSlots(slots);
     if (validationError) {
-      setError(validationError);
+      toast.showError(validationError);
       return;
     }
 
@@ -110,10 +105,9 @@ export function AdvisorOfficeHoursPanel({
         throw new Error(data.error || 'Görüşme saatleri kaydedilemedi.');
       }
       setSlots(data.data || []);
-      setSuccessMsg('Görüşme saatleriniz başarıyla kaydedildi.');
-      setTimeout(() => setSuccessMsg(''), 4000);
+      toast.showSuccess('Görüşme saatleriniz başarıyla kaydedildi.');
     } catch (err) {
-      setError(err.message);
+      toast.showError(err.message);
     } finally {
       setSaving(false);
     }
@@ -128,7 +122,6 @@ export function AdvisorOfficeHoursPanel({
   ), [slots, advisorName, advisorEmail]);
 
   const handlePrint = () => {
-    setError('');
     try {
       printOfficeHoursReport({
         title: 'Danışman Görüşme Saatleri',
@@ -137,18 +130,17 @@ export function AdvisorOfficeHoursPanel({
         includeAdvisorColumn: false
       });
     } catch (err) {
-      setError(err.message);
+      toast.showError(err.message);
     }
   };
 
   const handleExportExcel = async () => {
     setExporting(true);
-    setError('');
     try {
       const buffer = await createOfficeHoursWorkbook(exportRows, 'Görüşme Saatlerim');
       downloadBlob(buffer, `danisman-gorusme-saatleri-${new Date().toISOString().slice(0, 10)}.xlsx`);
     } catch (err) {
-      setError(err.message || 'Excel çıktısı oluşturulamadı.');
+      toast.showError(err.message || 'Excel çıktısı oluşturulamadı.');
     } finally {
       setExporting(false);
     }
@@ -195,17 +187,6 @@ export function AdvisorOfficeHoursPanel({
         </div>
       </div>
 
-      {successMsg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
-          {successMsg}
-        </div>
-      )}
-      {error && (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
-          {error}
-        </div>
-      )}
-
       {loading ? (
         <div className="flex flex-1 items-center justify-center py-12 text-xs text-slate-500">Görüşme saatleri yükleniyor...</div>
       ) : (
@@ -242,25 +223,21 @@ export function AdvisorOfficeHoursPanel({
 
                   <div className="grid grid-cols-2 gap-2 sm:col-span-4">
                     <div>
-                      <label className="mb-1 block text-[11px] font-semibold text-slate-600">Başlangıç</label>
-                      <input
-                        type="time"
-                        required
-                        value={slot.baslangic_saati || ''}
-                        onChange={(e) => updateSlot(idx, 'baslangic_saati', e.target.value)}
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-600">Başlangıç (24s)</label>
+                      <Time24Input
+                        value={slot.baslangic_saati || '10:00'}
+                        onChange={(val) => updateSlot(idx, 'baslangic_saati', val)}
                         disabled={saving}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-[#003366]"
+                        ariaLabel="Başlangıç saati"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-semibold text-slate-600">Bitiş</label>
-                      <input
-                        type="time"
-                        required
-                        value={slot.bitis_saati || ''}
-                        onChange={(e) => updateSlot(idx, 'bitis_saati', e.target.value)}
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-600">Bitiş (24s)</label>
+                      <Time24Input
+                        value={slot.bitis_saati || '12:00'}
+                        onChange={(val) => updateSlot(idx, 'bitis_saati', val)}
                         disabled={saving}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-[#003366]"
+                        ariaLabel="Bitiş saati"
                       />
                     </div>
                   </div>

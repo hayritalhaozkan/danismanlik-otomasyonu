@@ -8,6 +8,8 @@ import {
   UsersRound,
   X
 } from 'lucide-react';
+import { formatDateTime24 } from './Time24Inputs.jsx';
+import { useToast } from './ToastContext.jsx';
 import {
   DEFAULT_SCHOLARSHIP_CRITERIA,
   calculateScholarshipScore,
@@ -110,7 +112,7 @@ export function ScholarshipCriteriaPanel({
           </p>
           {meta?.guncelleyen_ad_soyad && (
             <p className="mt-1 text-[11px] text-slate-500">
-              Son güncelleme: {meta.guncelleyen_ad_soyad} · {new Date(meta.guncellenme_tarihi).toLocaleString('tr-TR')}
+              Son güncelleme: {meta.guncelleyen_ad_soyad} · {formatDateTime24(meta.guncellenme_tarihi)}
             </p>
           )}
         </div>
@@ -124,17 +126,6 @@ export function ScholarshipCriteriaPanel({
           </button>
         )}
       </div>
-
-      {saveMessage && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
-          {saveMessage}
-        </div>
-      )}
-      {errorMessage && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
-          {errorMessage}
-        </div>
-      )}
 
       {/* Temel Parametre: Net Asgari Ücret & Öncelikli Grup */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -504,8 +495,7 @@ export default function DepartmentHeadDashboard({
   const [studentPage, setStudentPage] = useState(1);
   const studentTableRef = useRef(null);
   const [savingCriteria, setSavingCriteria] = useState(false);
-  const [criteriaSaveMsg, setCriteriaSaveMsg] = useState('');
-  const [criteriaError, setCriteriaError] = useState('');
+  const toast = useToast();
 
   const fetchAdvisors = async () => {
     setLoading(true);
@@ -535,8 +525,6 @@ export default function DepartmentHeadDashboard({
 
   const handleSaveCriteria = async (newCriteria) => {
     setSavingCriteria(true);
-    setCriteriaSaveMsg('');
-    setCriteriaError('');
     try {
       const res = await fetch(`${apiBaseUrl}/department-head/scholarship-criteria`, {
         method: 'PUT',
@@ -551,10 +539,9 @@ export default function DepartmentHeadDashboard({
         throw new Error(data.error || 'Burs kriterleri kaydedilemedi.');
       }
       onCriteriaUpdated?.(data.data, data.meta);
-      setCriteriaSaveMsg('Burs değerlendirme kriterleri başarıyla güncellendi.');
-      setTimeout(() => setCriteriaSaveMsg(''), 4000);
+      toast.showSuccess('Burs değerlendirme kriterleri başarıyla güncellendi.');
     } catch (err) {
-      setCriteriaError(err.message);
+      toast.showError(err.message);
     } finally {
       setSavingCriteria(false);
     }
@@ -725,8 +712,6 @@ export default function DepartmentHeadDashboard({
             criteria={criteria}
             editable
             saving={savingCriteria}
-            saveMessage={criteriaSaveMsg}
-            errorMessage={criteriaError}
             meta={criteriaMeta}
             onSave={handleSaveCriteria}
             onReset={handleSaveCriteria}

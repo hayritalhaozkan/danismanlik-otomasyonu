@@ -6,6 +6,7 @@ const swaggerUi = require('swagger-ui-express');
 const { Pool } = require('pg');
 const openapiSpec = require('./openapi.json');
 const { UniversityApiClient } = require('./universityApi');
+const { buildZipBuffer, sanitizeZipEntryName } = require('./zipBuilder');
 
 const app = express();
 const PORT = config.port;
@@ -139,8 +140,35 @@ async function ensureDatabaseTables() {
     CREATE INDEX IF NOT EXISTS idx_danisman_gorusme_saatleri_eposta
       ON danisman_gorusme_saatleri(danisman_eposta, gun, baslangic_saati);
 
+    CREATE TABLE IF NOT EXISTS belge_duyurulari (
+      id SERIAL PRIMARY KEY,
+      danisman_eposta VARCHAR(150) NOT NULL,
+      danisman_ad_soyad VARCHAR(150) NOT NULL,
+      baslik VARCHAR(180) NOT NULL,
+      aciklama TEXT NOT NULL DEFAULT '',
+      izinli_dosya_turleri JSONB NOT NULL DEFAULT '["PDF","IMAGE","WORD"]'::jsonb,
+      baslangic_tarihi TIMESTAMP WITH TIME ZONE NOT NULL,
+      bitis_tarihi TIMESTAMP WITH TIME ZONE NOT NULL,
+      silindi_mi BOOLEAN NOT NULL DEFAULT FALSE,
+      silinme_tarihi TIMESTAMP WITH TIME ZONE,
+      silen_eposta VARCHAR(150),
+      olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    ALTER TABLE belge_duyurulari
+      ADD COLUMN IF NOT EXISTS izinli_dosya_turleri JSONB NOT NULL DEFAULT '["PDF","IMAGE","WORD"]'::jsonb;
+    ALTER TABLE belge_duyurulari
+      ADD COLUMN IF NOT EXISTS silindi_mi BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE belge_duyurulari
+      ADD COLUMN IF NOT EXISTS silinme_tarihi TIMESTAMP WITH TIME ZONE;
+    ALTER TABLE belge_duyurulari
+      ADD COLUMN IF NOT EXISTS silen_eposta VARCHAR(150);
+    CREATE INDEX IF NOT EXISTS idx_belge_duyurulari_danisman
+      ON belge_duyurulari(danisman_eposta, baslangic_tarihi DESC, id DESC);
+
     CREATE TABLE IF NOT EXISTS ogrenci_belgeleri (
       id SERIAL PRIMARY KEY,
+      duyuru_id INTEGER REFERENCES belge_duyurulari(id) ON DELETE CASCADE,
       ogrenci_no VARCHAR(32) NOT NULL,
       ogrenci_ad_soyad VARCHAR(150) NOT NULL,
       danisman_eposta VARCHAR(150) NOT NULL,
@@ -156,6 +184,8 @@ async function ensureDatabaseTables() {
       olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     ALTER TABLE ogrenci_belgeleri
+      ADD COLUMN IF NOT EXISTS duyuru_id INTEGER REFERENCES belge_duyurulari(id) ON DELETE CASCADE;
+    ALTER TABLE ogrenci_belgeleri
       ADD COLUMN IF NOT EXISTS silindi_mi BOOLEAN NOT NULL DEFAULT FALSE;
     ALTER TABLE ogrenci_belgeleri
       ADD COLUMN IF NOT EXISTS silinme_tarihi TIMESTAMP WITH TIME ZONE;
@@ -165,6 +195,8 @@ async function ensureDatabaseTables() {
       ON ogrenci_belgeleri(danisman_eposta, olusturulma_tarihi DESC);
     CREATE INDEX IF NOT EXISTS idx_ogrenci_belgeleri_ogrenci
       ON ogrenci_belgeleri(ogrenci_no, olusturulma_tarihi DESC);
+    CREATE INDEX IF NOT EXISTS idx_ogrenci_belgeleri_duyuru
+      ON ogrenci_belgeleri(duyuru_id, ogrenci_no);
   `);
 
   const legacyTablesResult = await pool.query(`
@@ -1055,15 +1087,85 @@ const ALLOWED_DOCUMENT_TYPES = new Set([
   'DILEKCE',
   'DIGER'
 ]);
-const ALLOWED_DOCUMENT_MIME_TYPES = new Set([
-  'application/pdf',
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-]);
+const DOCUMENT_FILE_TYPE_GROUPS = {
+  PDF: {
+    label: 'PDF',
+    extensions: ['.pdf'],
+    mimeTypes: ['application/pdf']
+  },
+  WORD: {
+    label: 'Word (DOC/DOCX)',
+    extensions: ['.doc', '.docx'],
+    mimeTypes: [
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    ]
+  },
+  EXCEL: {
+    label: 'Excel (XLS/XLSX)',
+    extensions: ['.xls', '.xlsx'],
+    mimeTypes: [
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    ]
+  },
+  IMAGE: {
+    label: 'Görsel (JPG/PNG/WEBP)',
+    extensions: ['.jpg', '.jpeg', '.png', '.webp'],
+    mimeTypes: ['image/jpeg', 'image/png', 'image/webp']
+  },
+  ZIP: {
+    label: 'ZIP Arşivi',
+    extensions: ['.zip'],
+    mimeTypes: ['application/zip', 'application/x-zip-compressed']
+  }
+};
+const DEFAULT_ALLOWED_FILE_TYPE_KEYS = ['PDF', 'IMAGE', 'WORD'];
+const ALLOWED_DOCUMENT_MIME_TYPES = new Set(
+  Object.values(DOCUMENT_FILE_TYPE_GROUPS).flatMap((group) => group.mimeTypes)
+);
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function normalizeAllowedFileTypes(rawValue) {
+  if (rawValue === undefined || rawValue === null) {
+    return [...DEFAULT_ALLOWED_FILE_TYPE_KEYS];
+  }
+  const list = Array.isArray(rawValue) ? rawValue : [];
+  const cleaned = [...new Set(
+    list
+      .map((item) => (typeof item === 'string' ? item.trim().toUpperCase() : ''))
+      .filter((key) => Object.hasOwn(DOCUMENT_FILE_TYPE_GROUPS, key))
+  )];
+  return cleaned;
+}
+
+function getFileExtension(filename) {
+  const cleaned = String(filename || '').trim().toLowerCase();
+  const dotIdx = cleaned.lastIndexOf('.');
+  return dotIdx > 0 ? cleaned.slice(dotIdx) : '';
+}
+
+function resolveAllowedMimeForUpload(dosyaAdi, mimeType, allowedFileTypeKeys) {
+  const keys = normalizeAllowedFileTypes(allowedFileTypeKeys);
+  const effectiveKeys = keys.length > 0 ? keys : DEFAULT_ALLOWED_FILE_TYPE_KEYS;
+  const ext = getFileExtension(dosyaAdi);
+
+  for (const key of effectiveKeys) {
+    const group = DOCUMENT_FILE_TYPE_GROUPS[key];
+    if (mimeType && group.mimeTypes.includes(mimeType)) {
+      return { allowed: true, resolvedMime: mimeType };
+    }
+    if ((!mimeType || mimeType === 'application/octet-stream') && ext && group.extensions.includes(ext)) {
+      return { allowed: true, resolvedMime: group.mimeTypes[0] };
+    }
+  }
+
+  const labels = effectiveKeys.map((key) => DOCUMENT_FILE_TYPE_GROUPS[key].label).join(', ');
+  return {
+    allowed: false,
+    error: `Bu duyuru için yalnızca şu dosya türleri yüklenebilir: ${labels}.`
+  };
+}
 
 function parseDocumentId(value) {
   const docId = Number(value);
@@ -1075,12 +1177,580 @@ function parseDocumentId(value) {
   return docId;
 }
 
+function parseAnnouncementId(value) {
+  const annId = Number(value);
+  if (!Number.isSafeInteger(annId) || annId < 1) {
+    const error = new Error('Belge duyurusu numarası geçersiz.');
+    error.statusCode = 400;
+    throw error;
+  }
+  return annId;
+}
+
+function parseDocumentAnnouncementInput(body) {
+  const baslik = typeof body?.baslik === 'string' ? body.baslik.trim() : '';
+  const aciklama = typeof body?.aciklama === 'string' ? body.aciklama.trim().slice(0, 2000) : '';
+  const baslangicRaw = typeof body?.baslangic_tarihi === 'string' ? body.baslangic_tarihi.trim() : '';
+  const bitisRaw = typeof body?.bitis_tarihi === 'string' ? body.bitis_tarihi.trim() : '';
+  const izinliDosyaTurleri = normalizeAllowedFileTypes(body?.izinli_dosya_turleri);
+
+  if (!baslik || baslik.length > 180) {
+    const error = new Error('Duyuru başlığı 1-180 karakter arasında olmalıdır.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (izinliDosyaTurleri.length === 0) {
+    const error = new Error('En az bir izinli dosya türü seçilmelidir.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const baslangic = new Date(baslangicRaw);
+  const bitis = new Date(bitisRaw);
+  if (!baslangicRaw || Number.isNaN(baslangic.getTime())) {
+    const error = new Error('Geçerli bir başlangıç tarihi ve saati giriniz.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (!bitisRaw || Number.isNaN(bitis.getTime())) {
+    const error = new Error('Geçerli bir bitiş tarihi ve saati giriniz.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (bitis.getTime() <= baslangic.getTime()) {
+    const error = new Error('Bitiş tarihi, başlangıç tarihinden sonra olmalıdır.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return {
+    baslik,
+    aciklama,
+    izinli_dosya_turleri: izinliDosyaTurleri,
+    baslangic_tarihi: baslangic.toISOString(),
+    bitis_tarihi: bitis.toISOString()
+  };
+}
+
+function getAnnouncementWindowState(announcement, now = new Date()) {
+  const startMs = new Date(announcement.baslangic_tarihi).getTime();
+  const endMs = new Date(announcement.bitis_tarihi).getTime();
+  const nowMs = now.getTime();
+  if (nowMs < startMs) return 'UPCOMING';
+  if (nowMs > endMs) return 'EXPIRED';
+  return 'ACTIVE';
+}
+
+function parseDocumentUploadPayload(body, allowedFileTypeKeys = null) {
+  const belgeTuru = typeof body?.belge_turu === 'string'
+    ? body.belge_turu.trim().toUpperCase()
+    : 'DIGER';
+  const aciklama = typeof body?.aciklama === 'string'
+    ? body.aciklama.trim().slice(0, 255)
+    : '';
+  const dosyaAdi = typeof body?.dosya_adi === 'string'
+    ? body.dosya_adi.trim().slice(0, 255)
+    : '';
+  const rawMimeType = typeof body?.mime_type === 'string'
+    ? body.mime_type.trim().toLowerCase()
+    : '';
+  const rawBase64 = typeof body?.dosya_base64 === 'string'
+    ? body.dosya_base64.trim()
+    : '';
+
+  if (!ALLOWED_DOCUMENT_TYPES.has(belgeTuru)) {
+    const error = new Error('Geçersiz belge türü seçildi.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (!dosyaAdi) {
+    const error = new Error('Dosya adı zorunludur.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  let mimeType = rawMimeType;
+  if (allowedFileTypeKeys !== null) {
+    const check = resolveAllowedMimeForUpload(dosyaAdi, rawMimeType, allowedFileTypeKeys);
+    if (!check.allowed) {
+      const error = new Error(check.error);
+      error.statusCode = 400;
+      throw error;
+    }
+    mimeType = check.resolvedMime;
+  } else if (!ALLOWED_DOCUMENT_MIME_TYPES.has(rawMimeType)) {
+    const error = new Error('Desteklenmeyen dosya türü. Yalnızca PDF, JPG, PNG, WEBP, Word, Excel veya ZIP yüklenebilir.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (!rawBase64) {
+    const error = new Error('Dosya içeriği boş olamaz.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const base64Payload = rawBase64.includes(',') ? rawBase64.split(',').pop() : rawBase64;
+  const fileBuffer = Buffer.from(base64Payload, 'base64');
+  if (!fileBuffer.length) {
+    const error = new Error('Dosya içeriği okunamadı.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (fileBuffer.length > MAX_DOCUMENT_BYTES) {
+    const error = new Error('Dosya boyutu en fazla 5 MB olabilir.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return { belgeTuru, aciklama, dosyaAdi, mimeType, fileBuffer };
+}
+
 function sanitizeDownloadFilename(name) {
   const cleaned = String(name || 'belge')
     .replace(/[\r\n"\\]/g, '')
     .trim();
   return cleaned || 'belge';
 }
+
+// --- Danışman: Belge Duyurusu Yönetimi ---
+app.get('/api/v1/advisors/me/document-announcements', authenticateToken, async (req, res, next) => {
+  if (!isAdvisorUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Belge duyurularına yalnızca Akademik Danışmanlar erişebilir.'
+    });
+  }
+
+  try {
+    const advisorEmail = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
+    const result = await pool.query(
+      `SELECT d.id, d.danisman_eposta, d.danisman_ad_soyad, d.baslik, d.aciklama,
+              d.izinli_dosya_turleri,
+              d.baslangic_tarihi, d.bitis_tarihi, d.olusturulma_tarihi, d.guncellenme_tarihi,
+              COALESCE(COUNT(b.id) FILTER (WHERE b.silindi_mi = FALSE), 0)::int AS yukleyen_sayisi
+       FROM belge_duyurulari d
+       LEFT JOIN ogrenci_belgeleri b ON b.duyuru_id = d.id AND b.silindi_mi = FALSE
+       WHERE d.danisman_eposta = $1 AND d.silindi_mi = FALSE
+       GROUP BY d.id
+       ORDER BY d.olusturulma_tarihi DESC, d.id DESC`,
+      [advisorEmail]
+    );
+    return res.status(200).json({ success: true, data: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post('/api/v1/advisors/me/document-announcements', authenticateToken, async (req, res, next) => {
+  if (!isAdvisorUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Belge duyurusunu yalnızca Akademik Danışmanlar oluşturabilir.'
+    });
+  }
+
+  try {
+    const { baslik, aciklama, izinli_dosya_turleri, baslangic_tarihi, bitis_tarihi } = parseDocumentAnnouncementInput(req.body);
+    const advisorEmail = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
+    const advisorName = req.user.ad_soyad || advisorEmail;
+
+    const result = await pool.query(
+      `INSERT INTO belge_duyurulari (
+         danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri, baslangic_tarihi, bitis_tarihi
+       )
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
+       RETURNING id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri,
+                 baslangic_tarihi, bitis_tarihi, olusturulma_tarihi, guncellenme_tarihi`,
+      [advisorEmail, advisorName, baslik, aciklama, JSON.stringify(izinli_dosya_turleri), baslangic_tarihi, bitis_tarihi]
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: 'Belge yükleme duyurusu oluşturuldu.',
+      data: { ...result.rows[0], yukleyen_sayisi: 0 }
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put('/api/v1/advisors/me/document-announcements/:announcementId', authenticateToken, async (req, res, next) => {
+  if (!isAdvisorUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Belge duyurusunu yalnızca Akademik Danışmanlar güncelleyebilir.'
+    });
+  }
+
+  try {
+    const annId = parseAnnouncementId(req.params.announcementId);
+    const { baslik, aciklama, izinli_dosya_turleri, baslangic_tarihi, bitis_tarihi } = parseDocumentAnnouncementInput(req.body);
+    const advisorEmail = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
+
+    const result = await pool.query(
+      `UPDATE belge_duyurulari
+       SET baslik = $1,
+           aciklama = $2,
+           izinli_dosya_turleri = $3::jsonb,
+           baslangic_tarihi = $4,
+           bitis_tarihi = $5,
+           guncellenme_tarihi = CURRENT_TIMESTAMP
+       WHERE id = $6 AND danisman_eposta = $7 AND silindi_mi = FALSE
+       RETURNING id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri,
+                 baslangic_tarihi, bitis_tarihi, olusturulma_tarihi, guncellenme_tarihi`,
+      [baslik, aciklama, JSON.stringify(izinli_dosya_turleri), baslangic_tarihi, bitis_tarihi, annId, advisorEmail]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'Belge duyurusu bulunamadı.' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Belge yükleme duyurusu güncellendi.',
+      data: result.rows[0]
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.delete('/api/v1/advisors/me/document-announcements/:announcementId', authenticateToken, async (req, res, next) => {
+  if (!isAdvisorUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Belge duyurusunu yalnızca Akademik Danışmanlar silebilir.'
+    });
+  }
+
+  try {
+    const annId = parseAnnouncementId(req.params.announcementId);
+    const advisorEmail = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `UPDATE belge_duyurulari
+         SET silindi_mi = TRUE,
+             silinme_tarihi = CURRENT_TIMESTAMP,
+             silen_eposta = $2
+         WHERE id = $1 AND danisman_eposta = $2 AND silindi_mi = FALSE
+         RETURNING id`,
+        [annId, advisorEmail]
+      );
+
+      if (result.rowCount === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ success: false, error: 'Belge duyurusu bulunamadı.' });
+      }
+
+      await client.query(
+        `UPDATE ogrenci_belgeleri
+         SET silindi_mi = TRUE,
+             silinme_tarihi = CURRENT_TIMESTAMP,
+             silen_eposta = $2
+         WHERE duyuru_id = $1 AND silindi_mi = FALSE`,
+        [annId, advisorEmail]
+      );
+
+      await client.query('COMMIT');
+      return res.status(200).json({ success: true, message: 'Belge duyurusu silindi.' });
+    } catch (txError) {
+      await client.query('ROLLBACK');
+      throw txError;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get('/api/v1/advisors/me/document-announcements/:announcementId/documents', authenticateToken, async (req, res, next) => {
+  if (!isAdvisorUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Öğrenci belgelerine yalnızca Akademik Danışmanlar erişebilir.'
+    });
+  }
+
+  try {
+    const annId = parseAnnouncementId(req.params.announcementId);
+    const advisorEmail = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
+
+    const annRes = await pool.query(
+      `SELECT id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri,
+              baslangic_tarihi, bitis_tarihi, olusturulma_tarihi, guncellenme_tarihi
+       FROM belge_duyurulari
+       WHERE id = $1 AND danisman_eposta = $2 AND silindi_mi = FALSE`,
+      [annId, advisorEmail]
+    );
+    if (annRes.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'Belge duyurusu bulunamadı.' });
+    }
+
+    const docsRes = await pool.query(
+      `SELECT id, duyuru_id, ogrenci_no, ogrenci_ad_soyad, danisman_eposta, belge_turu, aciklama,
+              dosya_adi, mime_type, dosya_boyutu, olusturulma_tarihi
+       FROM ogrenci_belgeleri
+       WHERE duyuru_id = $1 AND silindi_mi = FALSE
+       ORDER BY olusturulma_tarihi DESC, id DESC`,
+      [annId]
+    );
+
+    return res.status(200).json({
+      success: true,
+      announcement: annRes.rows[0],
+      data: docsRes.rows
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post('/api/v1/advisors/me/document-announcements/:announcementId/download-zip', authenticateToken, async (req, res, next) => {
+  if (!isAdvisorUser(req.user)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Toplu belge indirme işlemine yalnızca Akademik Danışmanlar erişebilir.'
+    });
+  }
+
+  try {
+    const annId = parseAnnouncementId(req.params.announcementId);
+    const advisorEmail = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
+
+    const annRes = await pool.query(
+      `SELECT id, baslik
+       FROM belge_duyurulari
+       WHERE id = $1 AND danisman_eposta = $2 AND silindi_mi = FALSE`,
+      [annId, advisorEmail]
+    );
+    if (annRes.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'Belge duyurusu bulunamadı.' });
+    }
+
+    const rawIds = req.body?.document_ids;
+    let selectedIds = null;
+    if (Array.isArray(rawIds) && rawIds.length > 0) {
+      selectedIds = [...new Set(rawIds.map((val) => Number(val)).filter((n) => Number.isSafeInteger(n) && n > 0))];
+      if (selectedIds.length === 0) {
+        return res.status(400).json({ success: false, error: 'Geçerli bir belge seçimi yapınız.' });
+      }
+    }
+
+    const docsRes = selectedIds
+      ? await pool.query(
+          `SELECT id, ogrenci_no, ogrenci_ad_soyad, dosya_adi, dosya_icerik, olusturulma_tarihi
+           FROM ogrenci_belgeleri
+           WHERE duyuru_id = $1 AND id = ANY($2::int[]) AND silindi_mi = FALSE
+           ORDER BY ogrenci_no ASC, id ASC`,
+          [annId, selectedIds]
+        )
+      : await pool.query(
+          `SELECT id, ogrenci_no, ogrenci_ad_soyad, dosya_adi, dosya_icerik, olusturulma_tarihi
+           FROM ogrenci_belgeleri
+           WHERE duyuru_id = $1 AND silindi_mi = FALSE
+           ORDER BY ogrenci_no ASC, id ASC`,
+          [annId]
+        );
+
+    if (docsRes.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'İndirilecek belge bulunamadı.' });
+    }
+
+    const entries = docsRes.rows.map((doc) => ({
+      name: `${doc.ogrenci_no}_${doc.ogrenci_ad_soyad}_${doc.dosya_adi}`,
+      content: doc.dosya_icerik,
+      date: doc.olusturulma_tarihi ? new Date(doc.olusturulma_tarihi) : new Date()
+    }));
+
+    const zipBuffer = buildZipBuffer(entries);
+    const baseZipName = sanitizeZipEntryName(annRes.rows[0].baslik, `belge-duyurusu-${annId}`);
+    const zipFilename = `${baseZipName}.zip`;
+
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(zipFilename)}`);
+    res.setHeader('Content-Length', String(zipBuffer.length));
+    return res.send(zipBuffer);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// --- Öğrenci: Belge Duyurularını Görüntüleme ve Duyuruya Belge Yükleme ---
+app.get('/api/v1/students/me/document-announcements', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'OGRENCI') {
+    return res.status(403).json({
+      success: false,
+      error: 'Bu uç noktaya yalnızca Öğrenciler erişebilir.'
+    });
+  }
+
+  const studentNo = req.user.ogrenci_no || req.user.referans_id;
+  try {
+    const student = await universityApi.getStudentByNumber(studentNo);
+    const advisorEmail = String(student.danisman_eposta || '').trim().toLocaleLowerCase('en-US');
+    if (!advisorEmail) {
+      return res.status(200).json({ success: true, data: [] });
+    }
+
+    const result = await pool.query(
+      `SELECT d.id, d.danisman_eposta, d.danisman_ad_soyad, d.baslik, d.aciklama,
+              d.izinli_dosya_turleri,
+              d.baslangic_tarihi, d.bitis_tarihi, d.olusturulma_tarihi, d.guncellenme_tarihi,
+              b.id AS belge_id, b.dosya_adi AS belge_dosya_adi, b.mime_type AS belge_mime_type,
+              b.dosya_boyutu AS belge_dosya_boyutu, b.aciklama AS belge_aciklama,
+              b.olusturulma_tarihi AS belge_olusturulma_tarihi
+       FROM belge_duyurulari d
+       LEFT JOIN LATERAL (
+         SELECT id, dosya_adi, mime_type, dosya_boyutu, aciklama, olusturulma_tarihi
+         FROM ogrenci_belgeleri
+         WHERE duyuru_id = d.id AND ogrenci_no = $2 AND silindi_mi = FALSE
+         ORDER BY olusturulma_tarihi DESC, id DESC
+         LIMIT 1
+       ) b ON TRUE
+       WHERE d.danisman_eposta = $1 AND d.silindi_mi = FALSE
+       ORDER BY d.bitis_tarihi DESC, d.id DESC`,
+      [advisorEmail, studentNo]
+    );
+
+    const data = result.rows.map((row) => ({
+      id: row.id,
+      danisman_eposta: row.danisman_eposta,
+      danisman_ad_soyad: row.danisman_ad_soyad,
+      baslik: row.baslik,
+      aciklama: row.aciklama,
+      izinli_dosya_turleri: normalizeAllowedFileTypes(row.izinli_dosya_turleri),
+      baslangic_tarihi: row.baslangic_tarihi,
+      bitis_tarihi: row.bitis_tarihi,
+      olusturulma_tarihi: row.olusturulma_tarihi,
+      guncellenme_tarihi: row.guncellenme_tarihi,
+      belge: row.belge_id
+        ? {
+            id: row.belge_id,
+            duyuru_id: row.id,
+            dosya_adi: row.belge_dosya_adi,
+            mime_type: row.belge_mime_type,
+            dosya_boyutu: row.belge_dosya_boyutu,
+            aciklama: row.belge_aciklama,
+            olusturulma_tarihi: row.belge_olusturulma_tarihi
+          }
+        : null
+    }));
+
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post('/api/v1/students/me/document-announcements/:announcementId/documents', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'OGRENCI') {
+    return res.status(403).json({
+      success: false,
+      error: 'Yalnızca öğrenciler belge yükleyebilir.'
+    });
+  }
+
+  try {
+    const annId = parseAnnouncementId(req.params.announcementId);
+    const studentNo = req.user.ogrenci_no || req.user.referans_id;
+    const student = await universityApi.getStudentByNumber(studentNo);
+    const advisorEmail = String(student.danisman_eposta || '').trim().toLocaleLowerCase('en-US');
+
+    if (!advisorEmail) {
+      return res.status(400).json({
+        success: false,
+        error: 'Kayıtlı akademik danışman bilginiz bulunamadığı için belge gönderilemedi.'
+      });
+    }
+
+    const annRes = await pool.query(
+      `SELECT id, danisman_eposta, izinli_dosya_turleri, baslangic_tarihi, bitis_tarihi
+       FROM belge_duyurulari
+       WHERE id = $1 AND danisman_eposta = $2 AND silindi_mi = FALSE`,
+      [annId, advisorEmail]
+    );
+    if (annRes.rowCount === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Belge yükleme duyurusu bulunamadı.'
+      });
+    }
+
+    const announcement = annRes.rows[0];
+    const windowState = getAnnouncementWindowState(announcement);
+    if (windowState === 'UPCOMING') {
+      return res.status(400).json({
+        success: false,
+        error: 'Bu belge duyurusunun yükleme süresi henüz başlamadı.'
+      });
+    }
+    if (windowState === 'EXPIRED') {
+      return res.status(400).json({
+        success: false,
+        error: 'Bu belge duyurusunun yükleme süresi doldu.'
+      });
+    }
+
+    const { belgeTuru, aciklama, dosyaAdi, mimeType, fileBuffer } = parseDocumentUploadPayload(
+      req.body,
+      announcement.izinli_dosya_turleri
+    );
+
+    const deleter = req.user.eposta || req.user.username || studentNo;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE ogrenci_belgeleri
+         SET silindi_mi = TRUE,
+             silinme_tarihi = CURRENT_TIMESTAMP,
+             silen_eposta = $3
+         WHERE duyuru_id = $1 AND ogrenci_no = $2 AND silindi_mi = FALSE`,
+        [annId, studentNo, deleter]
+      );
+
+      const insertRes = await client.query(
+        `INSERT INTO ogrenci_belgeleri (
+           duyuru_id, ogrenci_no, ogrenci_ad_soyad, danisman_eposta, belge_turu, aciklama,
+           dosya_adi, mime_type, dosya_boyutu, dosya_icerik
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING id, duyuru_id, ogrenci_no, ogrenci_ad_soyad, danisman_eposta, belge_turu, aciklama,
+                   dosya_adi, mime_type, dosya_boyutu, olusturulma_tarihi`,
+        [
+          annId,
+          studentNo,
+          student.ad_soyad || req.user.ad_soyad || studentNo,
+          advisorEmail,
+          belgeTuru,
+          aciklama,
+          dosyaAdi,
+          mimeType,
+          fileBuffer.length,
+          fileBuffer
+        ]
+      );
+
+      await client.query('COMMIT');
+      return res.status(201).json({
+        success: true,
+        message: 'Belgeniz duyuruya başarıyla yüklendi.',
+        data: insertRes.rows[0]
+      });
+    } catch (txError) {
+      await client.query('ROLLBACK');
+      throw txError;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    return next(error);
+  }
+});
 
 app.get('/api/v1/students/me/documents', authenticateToken, async (req, res, next) => {
   if (req.user.rol !== 'OGRENCI') {
@@ -1243,7 +1913,35 @@ app.delete('/api/v1/students/me/documents/:docId', authenticateToken, async (req
     const docId = parseDocumentId(req.params.docId);
     const studentNo = req.user.ogrenci_no || req.user.referans_id;
     const deleter = req.user.eposta || req.user.username || studentNo;
-    const result = await pool.query(
+
+    const existingRes = await pool.query(
+      `SELECT b.id, b.duyuru_id, d.baslangic_tarihi, d.bitis_tarihi, d.silindi_mi AS duyuru_silindi_mi
+       FROM ogrenci_belgeleri b
+       LEFT JOIN belge_duyurulari d ON d.id = b.duyuru_id
+       WHERE b.id = $1 AND b.ogrenci_no = $2 AND b.silindi_mi = FALSE`,
+      [docId, studentNo]
+    );
+    if (existingRes.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'Belge bulunamadı.' });
+    }
+    const existing = existingRes.rows[0];
+    if (existing.duyuru_id) {
+      if (existing.duyuru_silindi_mi) {
+        return res.status(400).json({
+          success: false,
+          error: 'Bu belge duyurusu kaldırıldığı için işlem yapılamaz.'
+        });
+      }
+      const windowState = getAnnouncementWindowState(existing);
+      if (windowState !== 'ACTIVE') {
+        return res.status(400).json({
+          success: false,
+          error: 'Bu belge duyurusunun yükleme tarihleri dışında belge silinemez.'
+        });
+      }
+    }
+
+    await pool.query(
       `UPDATE ogrenci_belgeleri
        SET silindi_mi = TRUE,
            silinme_tarihi = CURRENT_TIMESTAMP,
@@ -1252,9 +1950,6 @@ app.delete('/api/v1/students/me/documents/:docId', authenticateToken, async (req
        RETURNING id`,
       [docId, studentNo, deleter]
     );
-    if (result.rowCount === 0) {
-      return res.status(404).json({ success: false, error: 'Belge bulunamadı.' });
-    }
     return res.status(200).json({ success: true, message: 'Belge silindi.' });
   } catch (error) {
     return next(error);

@@ -20,6 +20,8 @@ import DepartmentHeadDashboard, { AdvisorScholarshipRankingView } from './AdminD
 import AdvisorNotesPanel from './AdvisorNotesPanel.jsx';
 import { AdvisorOfficeHoursPanel } from './OfficeHoursPanel.jsx';
 import { AdvisorDocumentsPanel, StudentAdvisorHub } from './StudentAdvisorHub.jsx';
+import { ToastCard, ToastProvider, useToast } from './ToastContext.jsx';
+import { formatDateTime24 } from './Time24Inputs.jsx';
 import CountryCityFields from './CountryCityFields.jsx';
 import {
   DEFAULT_SCHOLARSHIP_CRITERIA,
@@ -352,6 +354,12 @@ function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (!error) return undefined;
+    const timer = window.setTimeout(() => setError(''), 5500);
+    return () => window.clearTimeout(timer);
+  }, [error]);
+
   const handleLoginTypeChange = (type) => {
     setLoginType(type);
     setUsername('');
@@ -417,7 +425,17 @@ function LoginPage() {
       </aside>
 
       <section className="login-main flex min-h-0 items-center justify-center overflow-hidden px-3 py-2 sm:px-6 sm:py-3 lg:px-10 lg:py-6">
-        <div className="w-full max-w-[540px]">
+        <div className="relative w-full max-w-[540px]">
+          {error && (
+            <div className="pointer-events-none absolute bottom-full left-0 right-0 z-20 mb-3 flex justify-center">
+              <ToastCard
+                message={error}
+                type="error"
+                onClose={() => setError('')}
+                className="w-full max-w-full"
+              />
+            </div>
+          )}
           <div className="login-card relative rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-[0_18px_55px_rgba(15,35,70,0.10)] sm:px-7 sm:py-5 lg:py-6">
             <div className="absolute left-0 right-0 top-0 h-1.5 rounded-t-2xl bg-[#f2c14e]"></div>
             <div className="login-card-header mb-4 text-center">
@@ -454,13 +472,6 @@ function LoginPage() {
                 <span>Personel</span>
               </button>
             </div>
-
-            {error && (
-              <div className="mb-5 flex items-center space-x-2 rounded-lg border-l-4 border-red-600 bg-red-50 p-3 text-sm text-red-700">
-                <Icons.AlertCircle className="h-4 w-4 flex-shrink-0 text-red-600" />
-                <span>{error}</span>
-              </div>
-            )}
 
             <form onSubmit={handleSubmit} className="login-form space-y-3">
               <div className="login-floating-field">
@@ -1185,7 +1196,7 @@ function AdvisorDashboard({
               {[
                 { id: 'students', label: 'Öğrenciler', Icon: UsersRound },
                 { id: 'office_hours', label: 'Görüşme Saatleri', Icon: CalendarClock },
-                { id: 'documents', label: 'Gelen Belgeler', Icon: FileUp },
+                { id: 'documents', label: 'Belge Duyuruları', Icon: FileUp },
                 { id: 'email_templates', label: 'E-posta Şablonları', Icon: Mail, count: zimbraTemplates.length },
                 { id: 'notes', label: 'Danışman Notları', Icon: StickyNote },
                 { id: 'scholarship', label: 'Burs Puan Sıralaması', Icon: Award }
@@ -1243,7 +1254,7 @@ function AdvisorDashboard({
               <span className="truncate text-xs font-semibold text-slate-500">
                 {advisorView === 'students' ? 'Öğrenciler'
                   : advisorView === 'office_hours' ? 'Görüşme Saatleri'
-                    : advisorView === 'documents' ? 'Gelen Belgeler'
+                    : advisorView === 'documents' ? 'Belge Duyuruları'
                       : advisorView === 'email_templates' ? 'E-posta Şablonları'
                         : advisorView === 'notes' ? 'Danışman Notları'
                           : 'Burs Puan Sıralaması'}
@@ -2845,7 +2856,8 @@ function AdvisorDashboard({
                               <time className="text-xs text-slate-500" dateTime={note.olusturulma_tarihi}>
                                 {new Date(note.olusturulma_tarihi).toLocaleString('tr-TR', {
                                   dateStyle: 'medium',
-                                  timeStyle: 'short'
+                                  timeStyle: 'short',
+                                  hour12: false
                                 })}
                               </time>
                             </div>
@@ -3180,6 +3192,7 @@ function getAcademicUnitLabel(academicUnit) {
 
 function StudentPortal({ onAcademicUnitChange }) {
   const { token } = useAuth();
+  const toast = useToast();
   const [formData, setFormData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -3528,6 +3541,7 @@ function StudentPortal({ onAcademicUnitChange }) {
         setKvkkAccepted(false);
         setKvkkViewOnly(false);
         setSaveSuccess(true);
+        toast.showSuccess('Bilgi formunuz başarıyla kaydedildi ve danışman sistemine aktarıldı.');
         setTimeout(() => setSaveSuccess(false), 5000);
       } else {
         throw new Error(data.error || 'Form kaydedilemedi.');
@@ -3535,6 +3549,7 @@ function StudentPortal({ onAcademicUnitChange }) {
     } catch (err) {
       setKvkkModalOpen(false);
       setError(err.message);
+      toast.showError(err.message);
     } finally {
       setSaveLoading(false);
     }
@@ -3543,7 +3558,9 @@ function StudentPortal({ onAcademicUnitChange }) {
   const handleSaveForm = async (e) => {
     e.preventDefault();
     if (!declarationAccepted) {
-      setError('Lütfen formun altındaki beyan metnini onaylayınız.');
+      const msg = 'Lütfen formun altındaki beyan metnini onaylayınız.';
+      setError(msg);
+      toast.showError(msg);
       return;
     }
 
@@ -3551,6 +3568,7 @@ function StudentPortal({ onAcademicUnitChange }) {
     if (validationError) {
       setSaveSuccess(false);
       setError(validationError);
+      toast.showError(validationError);
       return;
     }
 
@@ -4955,22 +4973,6 @@ function StudentPortal({ onAcademicUnitChange }) {
             </section>
           )}
 
-          {saveSuccess && (
-            <div className="p-4 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-md text-sm flex items-center space-x-2">
-              <Icons.CheckCircle className="w-5 h-5 flex-shrink-0 text-emerald-600" />
-              <span className="font-semibold">
-                Bilgi formunuz başarıyla kaydedildi ve danışman sistemine aktarıldı.
-              </span>
-            </div>
-          )}
-
-          {error && (
-            <div className="p-4 bg-red-50 border border-red-300 text-red-700 rounded-md text-sm flex items-center space-x-2">
-              <Icons.AlertCircle className="w-5 h-5 flex-shrink-0 text-red-600" />
-              <span>{error}</span>
-            </div>
-          )}
-
           {/* Beyan ve Kaydet Butonu */}
           <div className="border-l-4 border-l-[#F2C94C] bg-[#003366] text-white p-4 sm:p-6 rounded-md shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="space-y-1.5 max-w-xl">
@@ -4991,7 +4993,7 @@ function StudentPortal({ onAcademicUnitChange }) {
                     <Icons.ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                     <span>
                       KVKK onayı alındı
-                      {formData?.kvkk_onay_tarihi ? ` (${new Date(formData.kvkk_onay_tarihi).toLocaleString('tr-TR')})` : ''}
+                      {formData?.kvkk_onay_tarihi ? ` (${formatDateTime24(formData.kvkk_onay_tarihi)})` : ''}
                     </span>
                   </span>
                   <button
@@ -5095,7 +5097,7 @@ function StudentPortal({ onAcademicUnitChange }) {
                     <Icons.ShieldCheck className="h-4 w-4 shrink-0" />
                     <span>
                       Onaylandı
-                      {formData?.kvkk_onay_tarihi ? `: ${new Date(formData.kvkk_onay_tarihi).toLocaleString('tr-TR')}` : ''}
+                      {formData?.kvkk_onay_tarihi ? `: ${formatDateTime24(formData.kvkk_onay_tarihi)}` : ''}
                     </span>
                   </span>
                   <button
@@ -5239,7 +5241,8 @@ export default function App() {
   const authValue = { token, user, login, logout };
 
   return (
-    <AuthContext.Provider value={authValue}>
+    <ToastProvider>
+      <AuthContext.Provider value={authValue}>
       <div className={`${user
         ? isAdvisorAccount && !showingDepartmentHeadView
           ? 'h-[100dvh] overflow-hidden'
@@ -5399,6 +5402,7 @@ export default function App() {
           </footer>
         )}
       </div>
-    </AuthContext.Provider>
+      </AuthContext.Provider>
+    </ToastProvider>
   );
 }

@@ -1,7 +1,20 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { FileText } from 'lucide-react';
-import SelectField from './SelectField.jsx';
+import {
+  FileText,
+  Plus,
+  Download,
+  Archive,
+  Calendar,
+  Pencil,
+  Trash2,
+  Upload,
+  CheckCircle2,
+  Clock,
+  X
+} from 'lucide-react';
 import { OFFICE_HOUR_DAY_LABELS } from './officeHoursExport.js';
+import { DateTime24Input, formatDateTime24 } from './Time24Inputs.jsx';
+import { useToast } from './ToastContext.jsx';
 
 export const DOCUMENT_TYPE_OPTIONS = [
   { value: 'TRANSKRIPT', label: 'Transkript / Not Belgesi' },
@@ -11,18 +24,99 @@ export const DOCUMENT_TYPE_OPTIONS = [
   { value: 'DIGER', label: 'Diğer' }
 ];
 
-const DOCUMENT_TYPE_LABELS = Object.fromEntries(
-  DOCUMENT_TYPE_OPTIONS.map((opt) => [opt.value, opt.label])
+export const FILE_TYPE_GROUP_OPTIONS = [
+  {
+    key: 'PDF',
+    label: 'PDF',
+    shortLabel: 'PDF',
+    extensions: ['.pdf'],
+    mimeTypes: ['application/pdf']
+  },
+  {
+    key: 'WORD',
+    label: 'Word',
+    shortLabel: 'Word',
+    extensions: ['.doc', '.docx'],
+    mimeTypes: [
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    ]
+  },
+  {
+    key: 'EXCEL',
+    label: 'Excel',
+    shortLabel: 'Excel',
+    extensions: ['.xls', '.xlsx'],
+    mimeTypes: [
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    ]
+  },
+  {
+    key: 'IMAGE',
+    label: 'Görsel',
+    shortLabel: 'Görsel',
+    extensions: ['.jpg', '.jpeg', '.png', '.webp'],
+    mimeTypes: ['image/jpeg', 'image/png', 'image/webp']
+  },
+  {
+    key: 'ZIP',
+    label: 'ZIP',
+    shortLabel: 'ZIP',
+    extensions: ['.zip'],
+    mimeTypes: ['application/zip', 'application/x-zip-compressed']
+  }
+];
+
+const ALL_FILE_TYPE_KEYS = FILE_TYPE_GROUP_OPTIONS.map((opt) => opt.key);
+
+const FILE_TYPE_GROUP_BY_KEY = Object.fromEntries(
+  FILE_TYPE_GROUP_OPTIONS.map((opt) => [opt.key, opt])
 );
 
-const ALLOWED_MIME_TYPES = new Set([
-  'application/pdf',
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-]);
+const DEFAULT_ALLOWED_FILE_TYPES = ['PDF', 'IMAGE', 'WORD'];
+
+function getNormalizedAllowedFileTypes(announcement) {
+  const raw = Array.isArray(announcement?.izinli_dosya_turleri)
+    ? announcement.izinli_dosya_turleri
+    : DEFAULT_ALLOWED_FILE_TYPES;
+  const cleaned = [...new Set(
+    raw
+      .map((item) => String(item || '').trim().toUpperCase())
+      .filter((key) => Boolean(FILE_TYPE_GROUP_BY_KEY[key]))
+  )];
+  return cleaned.length > 0 ? cleaned : DEFAULT_ALLOWED_FILE_TYPES;
+}
+
+function getAcceptAttributeForTypes(typeKeys) {
+  return typeKeys
+    .flatMap((key) => {
+      const group = FILE_TYPE_GROUP_BY_KEY[key];
+      return group ? [...group.extensions, ...group.mimeTypes] : [];
+    })
+    .join(',');
+}
+
+function formatAllowedTypesSummary(typeKeys) {
+  return typeKeys
+    .map((key) => FILE_TYPE_GROUP_BY_KEY[key]?.label || key)
+    .join(', ');
+}
+
+function isFileMatchingAllowedTypes(file, typeKeys) {
+  const mime = String(file?.type || '').trim().toLowerCase();
+  const name = String(file?.name || '').trim().toLowerCase();
+  const dotIdx = name.lastIndexOf('.');
+  const ext = dotIdx > 0 ? name.slice(dotIdx) : '';
+
+  for (const key of typeKeys) {
+    const group = FILE_TYPE_GROUP_BY_KEY[key];
+    if (!group) continue;
+    if (mime && group.mimeTypes.includes(mime)) return true;
+    if ((!mime || mime === 'application/octet-stream') && ext && group.extensions.includes(ext)) return true;
+  }
+  return false;
+}
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 
@@ -31,6 +125,56 @@ function formatFileSize(bytes) {
   if (num < 1024) return `${num} B`;
   if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} KB`;
   return `${(num / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatDateTimeTR(value) {
+  return formatDateTime24(value);
+}
+
+function toDateTimeLocalInput(value) {
+  const date = value ? new Date(value) : new Date();
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function getDefaultAnnouncementRange() {
+  const now = new Date();
+  now.setSeconds(0, 0);
+  const end = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  end.setHours(23, 59, 0, 0);
+  return {
+    baslangic_tarihi: toDateTimeLocalInput(now),
+    bitis_tarihi: toDateTimeLocalInput(end)
+  };
+}
+
+export function getAnnouncementStatus(announcement, now = new Date()) {
+  const startMs = new Date(announcement?.baslangic_tarihi).getTime();
+  const endMs = new Date(announcement?.bitis_tarihi).getTime();
+  const nowMs = now.getTime();
+  if (Number.isFinite(startMs) && nowMs < startMs) {
+    return {
+      code: 'UPCOMING',
+      label: 'Planlandı',
+      studentLabel: 'Yakında Açılacak',
+      badgeClass: 'border-[#F2C94C]/70 bg-[#FFF7D6] text-[#6B5300]'
+    };
+  }
+  if (Number.isFinite(endMs) && nowMs > endMs) {
+    return {
+      code: 'EXPIRED',
+      label: 'Süresi Doldu',
+      studentLabel: 'Süresi Doldu',
+      badgeClass: 'border-slate-200 bg-slate-100 text-slate-600'
+    };
+  }
+  return {
+    code: 'ACTIVE',
+    label: 'Aktif',
+    studentLabel: 'Yüklemeye Açık',
+    badgeClass: 'border-emerald-200 bg-emerald-50 text-emerald-700'
+  };
 }
 
 function getInitials(name) {
@@ -43,9 +187,15 @@ function getInitials(name) {
     .toLocaleUpperCase('tr-TR') || 'D';
 }
 
-async function fetchDocumentBlob({ apiBaseUrl, endpointPath, token }) {
+async function fetchDocumentBlob({ apiBaseUrl, endpointPath, token, method = 'GET', body = null }) {
+  const headers = { Authorization: `Bearer ${token}` };
+  if (body !== null) {
+    headers['Content-Type'] = 'application/json';
+  }
   const res = await fetch(`${apiBaseUrl}${endpointPath}`, {
-    headers: { Authorization: `Bearer ${token}` }
+    method,
+    headers,
+    body: body !== null ? JSON.stringify(body) : undefined
   });
   if (!res.ok) {
     let errorMsg = 'Belge indirilemedi.';
@@ -57,64 +207,80 @@ async function fetchDocumentBlob({ apiBaseUrl, endpointPath, token }) {
     }
     throw new Error(errorMsg);
   }
-  return res.blob();
+  return {
+    blob: await res.blob(),
+    contentDisposition: res.headers.get('Content-Disposition') || ''
+  };
 }
 
-export function StudentAdvisorHub({
-  token,
-  apiBaseUrl,
-  studentData,
-  officeHours = [],
-  officeHoursLoading = false
-}) {
-  const [documents, setDocuments] = useState([]);
-  const [docsLoading, setDocsLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+function triggerBlobDownload(blob, filename) {
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename || 'belge';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
+}
 
-  const [description, setDescription] = useState('');
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Dosya okunamadı.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function StudentAnnouncementCard({
+  announcement,
+  apiBaseUrl,
+  token,
+  onUpdated,
+  onSuccess,
+  onError
+}) {
+  const status = getAnnouncementStatus(announcement);
+  const isActive = status.code === 'ACTIVE';
+  const doc = announcement.belge || null;
+  const allowedTypeKeys = useMemo(
+    () => getNormalizedAllowedFileTypes(announcement),
+    [announcement]
+  );
+  const acceptAttr = useMemo(
+    () => getAcceptAttributeForTypes(allowedTypeKeys),
+    [allowedTypeKeys]
+  );
+  const allowedTypesLabel = useMemo(
+    () => formatAllowedTypesSummary(allowedTypeKeys),
+    [allowedTypeKeys]
+  );
+
+  const [isReplacing, setIsReplacing] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
+  const [description, setDescription] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const fileInputRef = useRef(null);
 
-  const fetchMyDocuments = async () => {
-    setDocsLoading(true);
-    setError('');
-    try {
-      const res = await fetch(`${apiBaseUrl}/students/me/documents`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Belgeler yüklenemedi.');
-      }
-      setDocuments(data.data || []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setDocsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchMyDocuments();
-  }, []);
+  const showUploadForm = isActive && (!doc || isReplacing);
 
   const handleFileChange = (e) => {
-    setError('');
+    onError('');
     const file = e.target.files?.[0] || null;
     if (!file) {
       setSelectedFile(null);
       return;
     }
-    if (!ALLOWED_MIME_TYPES.has(file.type)) {
-      setError('Yalnızca PDF, JPG, PNG, WEBP veya Word (DOC/DOCX) dosyaları yüklenebilir.');
+    if (!isFileMatchingAllowedTypes(file, allowedTypeKeys)) {
+      onError(`Bu duyuru için yalnızca şu dosya türleri yüklenebilir: ${allowedTypesLabel}.`);
       setSelectedFile(null);
       e.target.value = '';
       return;
     }
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      setError('Dosya boyutu en fazla 5 MB olabilir.');
+      onError('Dosya boyutu en fazla 5 MB olabilir.');
       setSelectedFile(null);
       e.target.value = '';
       return;
@@ -125,82 +291,76 @@ export function StudentAdvisorHub({
   const handleUpload = async (e) => {
     e.preventDefault();
     if (!selectedFile) {
-      setError('Lütfen göndermek istediğiniz belge dosyasını seçiniz.');
+      onError('Lütfen yüklemek istediğiniz belge dosyasını seçiniz.');
       return;
     }
 
-    setUploading(true);
-    setError('');
-    setSuccessMsg('');
-
+    setSubmitting(true);
+    onError('');
     try {
-      const base64Content = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('Dosya okunamadı.'));
-        reader.readAsDataURL(selectedFile);
-      });
-
-      const res = await fetch(`${apiBaseUrl}/students/me/documents`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          aciklama: description.trim(),
-          dosya_adi: selectedFile.name,
-          mime_type: selectedFile.type,
-          dosya_base64: base64Content
-        })
-      });
+      const base64Content = await readFileAsDataUrl(selectedFile);
+      const res = await fetch(
+        `${apiBaseUrl}/students/me/document-announcements/${announcement.id}/documents`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            aciklama: description.trim(),
+            dosya_adi: selectedFile.name,
+            mime_type: selectedFile.type,
+            dosya_base64: base64Content
+          })
+        }
+      );
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Belge gönderilemedi.');
+        throw new Error(data.error || 'Belge yüklenemedi.');
       }
 
-      setDocuments((prev) => [data.data, ...prev]);
-      setDescription('');
+      onUpdated(announcement.id, data.data);
       setSelectedFile(null);
+      setDescription('');
+      setIsReplacing(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
-      setSuccessMsg('Belgeniz akademik danışmanınıza başarıyla gönderildi.');
-      setTimeout(() => setSuccessMsg(''), 4500);
+      onSuccess(`"${announcement.baslik}" duyurusu için belgeniz başarıyla yüklendi.`);
     } catch (err) {
-      setError(err.message);
+      onError(err.message);
     } finally {
-      setUploading(false);
+      setSubmitting(false);
     }
   };
 
-  const handleOpenOrDownload = async (doc, inline = false) => {
-    setError('');
+  const handleOpenOrDownload = async (inline = false) => {
+    if (!doc) return;
+    onError('');
     try {
-      const blob = await fetchDocumentBlob({
+      const { blob } = await fetchDocumentBlob({
         apiBaseUrl,
         endpointPath: `/students/me/documents/${doc.id}/download${inline ? '?inline=1' : ''}`,
         token
       });
-      const url = window.URL.createObjectURL(blob);
       if (inline) {
+        const url = window.URL.createObjectURL(blob);
         window.open(url, '_blank', 'noopener,noreferrer');
         window.setTimeout(() => window.URL.revokeObjectURL(url), 60000);
       } else {
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = doc.dosya_adi || 'belge';
-        document.body.append(link);
-        link.click();
-        link.remove();
-        window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
+        triggerBlobDownload(blob, doc.dosya_adi || 'belge');
       }
     } catch (err) {
-      setError(err.message);
+      onError(err.message);
     }
   };
 
-  const handleDelete = async (doc) => {
-    if (!window.confirm(`"${doc.dosya_adi}" belgesini silmek istiyor musunuz?`)) return;
-    setError('');
+  const handleDelete = async () => {
+    if (!doc) return;
+    if (!window.confirm(`"${doc.dosya_adi}" belgesini silmek istiyor musunuz? Duyuru süresi içinde yeniden yükleme yapabilirsiniz.`)) {
+      return;
+    }
+    setDeleting(true);
+    onError('');
     try {
       const res = await fetch(`${apiBaseUrl}/students/me/documents/${doc.id}`, {
         method: 'DELETE',
@@ -210,14 +370,241 @@ export function StudentAdvisorHub({
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Belge silinemedi.');
       }
-      setDocuments((prev) => prev.filter((item) => item.id !== doc.id));
+      onUpdated(announcement.id, null);
+      setIsReplacing(false);
+      onSuccess(`"${doc.dosya_adi}" belgesi silindi.`);
     } catch (err) {
-      setError(err.message);
+      onError(err.message);
+    } finally {
+      setDeleting(false);
     }
+  };
+
+  return (
+    <article
+      className={`rounded-xl border bg-white p-4 shadow-sm ${
+        isActive ? 'border-slate-200 border-l-4 border-l-[#003366]' : 'border-slate-200'
+      }`}
+    >
+      {/* Üst Satır: Başlık + Durum Rozetleri */}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-bold text-[#003366] sm:text-base">{announcement.baslik}</h3>
+          {announcement.aciklama && (
+            <p className="mt-1 whitespace-pre-line text-xs text-slate-600">{announcement.aciklama}</p>
+          )}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${status.badgeClass}`}>
+            {status.studentLabel}
+          </span>
+          {doc ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#003366]">
+              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+              Yüklendi
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500">
+              <Clock className="h-3 w-3" aria-hidden="true" />
+              Bekliyor
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Simetrik 3 Sütunlu Bilgi Şeridi */}
+      <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-slate-100 bg-slate-50/80 px-3 py-2 text-xs sm:grid-cols-3">
+        <div>
+          <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Başlangıç</span>
+          <span className="font-semibold text-slate-700">{formatDateTimeTR(announcement.baslangic_tarihi)}</span>
+        </div>
+        <div>
+          <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Bitiş</span>
+          <span className="font-semibold text-slate-700">{formatDateTimeTR(announcement.bitis_tarihi)}</span>
+        </div>
+        <div>
+          <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Dosya Türü</span>
+          <span className="font-semibold text-[#003366]">
+            {allowedTypeKeys.length === ALL_FILE_TYPE_KEYS.length ? 'Tümü' : allowedTypesLabel}
+          </span>
+        </div>
+      </div>
+
+      {/* Yüklenmiş Belge Satırı */}
+      {doc && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#003366]">
+              <FileText className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-semibold text-slate-900">{doc.dosya_adi}</div>
+              <div className="text-[11px] text-slate-500">
+                {formatFileSize(doc.dosya_boyutu)} · {formatDateTimeTR(doc.olusturulma_tarihi)}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {(doc.mime_type === 'application/pdf' || doc.mime_type?.startsWith('image/')) && (
+              <button
+                type="button"
+                onClick={() => handleOpenOrDownload(true)}
+                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
+              >
+                Görüntüle
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleOpenOrDownload(false)}
+              className="h-8 rounded-lg border border-[#003366] bg-white px-2.5 text-[11px] font-semibold text-[#003366] hover:bg-blue-50"
+            >
+              İndir
+            </button>
+            {isActive && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsReplacing((prev) => !prev);
+                    setSelectedFile(null);
+                  }}
+                  className="h-8 rounded-lg border border-[#F2C94C] bg-[#FFF7D6] px-2.5 text-[11px] font-semibold text-[#003366] hover:bg-[#FFF1B8]"
+                >
+                  {isReplacing ? 'Vazgeç' : 'Değiştir'}
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleDelete}
+                  className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                >
+                  {deleting ? 'Siliniyor...' : 'Sil'}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Aktif Tarih Aralığında Tek Satır Simetrik Yükleme Alanı */}
+      {showUploadForm && (
+        <form
+          onSubmit={handleUpload}
+          className="mt-3 flex flex-col gap-2.5 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 p-3 sm:flex-row sm:items-center"
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={acceptAttr}
+            onChange={handleFileChange}
+            disabled={submitting}
+            className="block w-full min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-[#003366] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[#002244]"
+          />
+          <div className="flex shrink-0 items-center justify-end gap-2">
+            {isReplacing && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsReplacing(false);
+                  setSelectedFile(null);
+                }}
+                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                İptal
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={submitting || !selectedFile}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#003366] px-4 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#002244] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              {submitting ? 'Yükleniyor...' : 'Yükle'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Tarih Aralığı Dışı Kısa Bilgi */}
+      {!isActive && status.code === 'UPCOMING' && (
+        <div className="mt-3 rounded-lg border border-[#F2C94C]/60 bg-[#FFFDF5] px-3 py-2 text-[11px] font-medium text-[#6B5300]">
+          Açılış: {formatDateTimeTR(announcement.baslangic_tarihi)}
+        </div>
+      )}
+      {!isActive && status.code === 'EXPIRED' && !doc && (
+        <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-500">
+          Yükleme süresi sona erdi.
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function StudentAdvisorHub({
+  token,
+  apiBaseUrl,
+  studentData,
+  officeHours = [],
+  officeHoursLoading = false
+}) {
+  const [announcements, setAnnouncements] = useState([]);
+  const [announcementsLoading, setAnnouncementsLoading] = useState(true);
+  const toast = useToast();
+
+  const fetchAnnouncements = async () => {
+    setAnnouncementsLoading(true);
+    try {
+      const res = await fetch(`${apiBaseUrl}/students/me/document-announcements`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Belge duyuruları yüklenemedi.');
+      }
+      setAnnouncements(data.data || []);
+    } catch (err) {
+      toast.showError(err.message);
+    } finally {
+      setAnnouncementsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAnnouncements();
+  }, []);
+
+  const sortedAnnouncements = useMemo(() => {
+    const order = { ACTIVE: 0, UPCOMING: 1, EXPIRED: 2 };
+    return [...announcements].sort((a, b) => {
+      const sa = getAnnouncementStatus(a).code;
+      const sb = getAnnouncementStatus(b).code;
+      if (order[sa] !== order[sb]) return order[sa] - order[sb];
+      return new Date(b.bitis_tarihi).getTime() - new Date(a.bitis_tarihi).getTime();
+    });
+  }, [announcements]);
+
+  const handleAnnouncementDocumentUpdated = (announcementId, newDoc) => {
+    setAnnouncements((prev) =>
+      prev.map((ann) => (ann.id === announcementId ? { ...ann, belge: newDoc } : ann))
+    );
+  };
+
+  const showSuccess = (msg) => {
+    if (msg) toast.showSuccess(msg);
+  };
+
+  const showError = (msg) => {
+    if (msg) toast.showError(msg);
   };
 
   const advisorName = studentData?.danisman || 'Atanmış danışman bilgisi yok';
   const advisorEmail = studentData?.danisman_eposta || '';
+  const activeCount = useMemo(
+    () => announcements.filter((a) => getAnnouncementStatus(a).code === 'ACTIVE').length,
+    [announcements]
+  );
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -320,139 +707,46 @@ export function StudentAdvisorHub({
         </section>
       </div>
 
-      {/* Alt Bölüm: Danışmana Belge Gönderme & Gönderilen Belgeler */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 space-y-4">
-        <div className="border-b-2 border-[#F2C94C] pb-2">
+      {/* Alt Bölüm: Belge Yükleme Duyuruları */}
+      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#F2C94C] pb-2.5">
           <h2 className="text-base font-bold text-[#003366] sm:text-lg">
-            Danışmana Belge Gönderme
+            Belge Yükleme Duyuruları
           </h2>
-          <p className="text-xs text-slate-500">
-            Yüklediğiniz belgeler doğrudan akademik danışmanınız ({advisorName}) ile paylaşılır.
-          </p>
+          {announcements.length > 0 && (
+            <span className="rounded-full bg-[#FFF7D6] px-2.5 py-0.5 text-[11px] font-bold text-[#6B5300]">
+              {activeCount} aktif · {announcements.length} toplam
+            </span>
+          )}
         </div>
 
-        {successMsg && (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
-            {successMsg}
+        {announcementsLoading ? (
+          <div className="py-10 text-center text-xs text-slate-500">Belge duyuruları yükleniyor...</div>
+        ) : sortedAnnouncements.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-10 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
+              <FileText className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <p className="mt-3 text-sm font-semibold text-slate-700">Henüz belge yükleme duyurusu bulunmuyor</p>
+            <p className="mt-1 max-w-md text-xs text-slate-500">
+              Danışmanınız yeni bir belge yükleme duyurusu açtığında burada görünecektir.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {sortedAnnouncements.map((ann) => (
+              <StudentAnnouncementCard
+                key={ann.id}
+                announcement={ann}
+                apiBaseUrl={apiBaseUrl}
+                token={token}
+                onUpdated={handleAnnouncementDocumentUpdated}
+                onSuccess={showSuccess}
+                onError={showError}
+              />
+            ))}
           </div>
         )}
-        {error && (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
-            {error}
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* Sol: Belge Yükleme Formu */}
-          <form
-            onSubmit={handleUpload}
-            className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 lg:col-span-5"
-          >
-            <h3 className="text-sm font-bold text-[#003366]">Yeni Belge Yükle</h3>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">Açıklama (Opsiyonel)</label>
-              <input
-                type="text"
-                maxLength={255}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                disabled={uploading}
-                placeholder="Örn: 2026 Bahar dönemi transkript / sağlık raporu"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-[#003366]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Dosya Seçin <span className="font-normal text-slate-500">(PDF, JPG, PNG, DOC/DOCX · Maks. 5 MB)</span>
-              </label>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,application/pdf,image/jpeg,image/png,image/webp,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                onChange={handleFileChange}
-                disabled={uploading}
-                className="block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-[#003366] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[#002244]"
-              />
-              {selectedFile && (
-                <p className="mt-1 text-[11px] font-medium text-slate-600">
-                  Seçili dosya: {selectedFile.name} ({formatFileSize(selectedFile.size)})
-                </p>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              disabled={uploading || !selectedFile || !advisorEmail}
-              className="w-full rounded-lg bg-[#003366] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#002244] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {uploading ? 'Gönderiliyor...' : 'Belgeyi Danışmana Gönder'}
-            </button>
-          </form>
-
-          {/* Sağ: Gönderilen Belgeler Listesi */}
-          <div className="space-y-3 lg:col-span-7">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#003366]">
-                Gönderdiğiniz Belgeler ({documents.length})
-              </h3>
-            </div>
-
-            {docsLoading ? (
-              <div className="py-10 text-center text-xs text-slate-500">Belgeler yükleniyor...</div>
-            ) : documents.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-10 text-center text-xs text-slate-500">
-                Henüz danışmanınıza gönderdiğiniz bir belge bulunmuyor.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {documents.map((doc) => (
-                  <article
-                    key={doc.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-3 text-xs"
-                  >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="truncate font-bold text-slate-900">{doc.dosya_adi}</div>
-                      {doc.aciklama && (
-                        <p className="text-slate-600">{doc.aciklama}</p>
-                      )}
-                      <div className="text-[11px] text-slate-500">
-                        {formatFileSize(doc.dosya_boyutu)} · {doc.olusturulma_tarihi ? new Date(doc.olusturulma_tarihi).toLocaleString('tr-TR') : ''}
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {(doc.mime_type === 'application/pdf' || doc.mime_type?.startsWith('image/')) && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenOrDownload(doc, true)}
-                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
-                        >
-                          Görüntüle
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleOpenOrDownload(doc, false)}
-                        className="rounded-lg border border-[#003366] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#003366] hover:bg-blue-50"
-                      >
-                        İndir
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(doc)}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-                      >
-                        Sil
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
       </section>
     </div>
   );
@@ -465,67 +759,316 @@ export function AdvisorDocumentsPanel({
   onClose,
   onOpenStudent
 }) {
-  const [documents, setDocuments] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [studentFilter, setStudentFilter] = useState('ALL');
+  const [announcements, setAnnouncements] = useState([]);
+  const [announcementsLoading, setAnnouncementsLoading] = useState(true);
+  const [selectedAnnouncementId, setSelectedAnnouncementId] = useState(null);
 
-  const fetchDocuments = async () => {
-    setLoading(true);
+  const [announcementDocs, setAnnouncementDocs] = useState([]);
+  const [docsLoading, setDocsLoading] = useState(false);
+  const [selectedDocIds, setSelectedDocIds] = useState([]);
+  const [submissionFilter, setSubmissionFilter] = useState('UPLOADED'); // 'UPLOADED' | 'MISSING' | 'ALL'
+  const [searchQuery, setSearchQuery] = useState('');
+  const [zipDownloading, setZipDownloading] = useState(false);
+
+  const toast = useToast();
+
+  // Modal state (Create / Edit Announcement)
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingAnnouncement, setEditingAnnouncement] = useState(null);
+  const [formTitle, setFormTitle] = useState('');
+  const [formDescription, setFormDescription] = useState('');
+  const [formStart, setFormStart] = useState('');
+  const [formEnd, setFormEnd] = useState('');
+  const [formAllowedTypes, setFormAllowedTypes] = useState(DEFAULT_ALLOWED_FILE_TYPES);
+  const [formSaving, setFormSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  const showSuccess = (msg) => {
+    if (msg) toast.showSuccess(msg);
+  };
+
+  const setError = (msg) => {
+    if (msg) toast.showError(msg);
+  };
+
+  const fetchAnnouncements = async (preferredId = null) => {
+    setAnnouncementsLoading(true);
     setError('');
     try {
-      const res = await fetch(`${apiBaseUrl}/advisors/me/documents`, {
+      const res = await fetch(`${apiBaseUrl}/advisors/me/document-announcements`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Öğrenci belgeleri alınamadı.');
+        throw new Error(data.error || 'Belge duyuruları alınamadı.');
       }
-      setDocuments(data.data || []);
+      const list = data.data || [];
+      setAnnouncements(list);
+      setSelectedAnnouncementId((current) => {
+        if (preferredId && list.some((a) => a.id === preferredId)) return preferredId;
+        if (current && list.some((a) => a.id === current)) return current;
+        return list[0]?.id ?? null;
+      });
     } catch (err) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      setAnnouncementsLoading(false);
+    }
+  };
+
+  const fetchAnnouncementDocuments = async (announcementId) => {
+    if (!announcementId) {
+      setAnnouncementDocs([]);
+      setSelectedDocIds([]);
+      return;
+    }
+    setDocsLoading(true);
+    setError('');
+    try {
+      const res = await fetch(
+        `${apiBaseUrl}/advisors/me/document-announcements/${announcementId}/documents`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Duyuru belgeleri alınamadı.');
+      }
+      setAnnouncementDocs(data.data || []);
+      setSelectedDocIds([]);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDocsLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchDocuments();
+    fetchAnnouncements();
   }, []);
 
-  const visibleDocuments = useMemo(() => (
-    documents.filter((doc) => (
-      studentFilter === 'ALL' || doc.ogrenci_no === studentFilter
-    ))
-  ), [documents, studentFilter]);
+  useEffect(() => {
+    if (selectedAnnouncementId) {
+      fetchAnnouncementDocuments(selectedAnnouncementId);
+    } else {
+      setAnnouncementDocs([]);
+      setSelectedDocIds([]);
+    }
+  }, [selectedAnnouncementId]);
+
+  const selectedAnnouncement = useMemo(
+    () => announcements.find((a) => a.id === selectedAnnouncementId) || null,
+    [announcements, selectedAnnouncementId]
+  );
+
+  const docsByStudentNo = useMemo(() => {
+    const map = new Map();
+    for (const doc of announcementDocs) {
+      if (!map.has(doc.ogrenci_no)) {
+        map.set(doc.ogrenci_no, doc);
+      }
+    }
+    return map;
+  }, [announcementDocs]);
+
+  const missingStudents = useMemo(
+    () => students.filter((std) => !docsByStudentNo.has(std.ogrenci_no)),
+    [students, docsByStudentNo]
+  );
+
+  const combinedRows = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase('tr-TR');
+    const uploadedRows = announcementDocs.map((doc) => ({
+      key: `doc-${doc.id}`,
+      ogrenci_no: doc.ogrenci_no,
+      ogrenci_ad_soyad: doc.ogrenci_ad_soyad,
+      doc
+    }));
+    const missingRows = missingStudents.map((std) => ({
+      key: `missing-${std.ogrenci_no}`,
+      ogrenci_no: std.ogrenci_no,
+      ogrenci_ad_soyad: std.ad_soyad,
+      doc: null
+    }));
+
+    let rows = uploadedRows;
+    if (submissionFilter === 'MISSING') {
+      rows = missingRows;
+    } else if (submissionFilter === 'ALL') {
+      rows = [...uploadedRows, ...missingRows];
+    }
+
+    if (!query) return rows;
+    return rows.filter((row) =>
+      String(row.ogrenci_ad_soyad || '').toLocaleLowerCase('tr-TR').includes(query) ||
+      String(row.ogrenci_no || '').toLocaleLowerCase('tr-TR').includes(query) ||
+      String(row.doc?.dosya_adi || '').toLocaleLowerCase('tr-TR').includes(query)
+    );
+  }, [announcementDocs, missingStudents, submissionFilter, searchQuery]);
+
+  const visibleSelectableDocIds = useMemo(
+    () => combinedRows.filter((row) => row.doc).map((row) => row.doc.id),
+    [combinedRows]
+  );
+
+  const allVisibleSelected = visibleSelectableDocIds.length > 0 &&
+    visibleSelectableDocIds.every((id) => selectedDocIds.includes(id));
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      setSelectedDocIds((prev) => prev.filter((id) => !visibleSelectableDocIds.includes(id)));
+    } else {
+      setSelectedDocIds((prev) => [...new Set([...prev, ...visibleSelectableDocIds])]);
+    }
+  };
+
+  const toggleSelectDoc = (docId) => {
+    setSelectedDocIds((prev) =>
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
+    );
+  };
+
+  const openCreateModal = () => {
+    const defaults = getDefaultAnnouncementRange();
+    setEditingAnnouncement(null);
+    setFormTitle('');
+    setFormDescription('');
+    setFormStart(defaults.baslangic_tarihi);
+    setFormEnd(defaults.bitis_tarihi);
+    setFormAllowedTypes([...DEFAULT_ALLOWED_FILE_TYPES]);
+    setFormError('');
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (announcement) => {
+    setEditingAnnouncement(announcement);
+    setFormTitle(announcement.baslik || '');
+    setFormDescription(announcement.aciklama || '');
+    setFormStart(toDateTimeLocalInput(announcement.baslangic_tarihi));
+    setFormEnd(toDateTimeLocalInput(announcement.bitis_tarihi));
+    setFormAllowedTypes(getNormalizedAllowedFileTypes(announcement));
+    setFormError('');
+    setIsModalOpen(true);
+  };
+
+  const toggleFormAllowedType = (typeKey) => {
+    setFormAllowedTypes((prev) =>
+      prev.includes(typeKey) ? prev.filter((item) => item !== typeKey) : [...prev, typeKey]
+    );
+  };
+
+  const allFileTypesSelected = ALL_FILE_TYPE_KEYS.every((k) => formAllowedTypes.includes(k));
+
+  const toggleAllFileTypes = () => {
+    setFormAllowedTypes(allFileTypesSelected ? [] : [...ALL_FILE_TYPE_KEYS]);
+  };
+
+  const handleSaveAnnouncement = async (e) => {
+    e.preventDefault();
+    setFormError('');
+    const title = formTitle.trim();
+    if (!title) {
+      setFormError('Duyuru başlığı zorunludur.');
+      return;
+    }
+    if (formAllowedTypes.length === 0) {
+      setFormError('En az bir izinli dosya türü seçmelisiniz.');
+      return;
+    }
+    if (!formStart || !formEnd) {
+      setFormError('Başlangıç ve bitiş tarihlerini eksiksiz giriniz.');
+      return;
+    }
+    const startDate = new Date(formStart);
+    const endDate = new Date(formEnd);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+      setFormError('Geçerli bir tarih ve saat seçiniz.');
+      return;
+    }
+    if (endDate.getTime() <= startDate.getTime()) {
+      setFormError('Bitiş tarihi, başlangıç tarihinden sonra olmalıdır.');
+      return;
+    }
+
+    setFormSaving(true);
+    try {
+      const isEdit = Boolean(editingAnnouncement);
+      const url = isEdit
+        ? `${apiBaseUrl}/advisors/me/document-announcements/${editingAnnouncement.id}`
+        : `${apiBaseUrl}/advisors/me/document-announcements`;
+      const res = await fetch(url, {
+        method: isEdit ? 'PUT' : 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          baslik: title,
+          aciklama: formDescription.trim(),
+          izinli_dosya_turleri: formAllowedTypes,
+          baslangic_tarihi: startDate.toISOString(),
+          bitis_tarihi: endDate.toISOString()
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Duyuru kaydedilemedi.');
+      }
+
+      setIsModalOpen(false);
+      await fetchAnnouncements(data.data?.id);
+      showSuccess(isEdit ? 'Belge duyurusu güncellendi.' : 'Yeni belge duyurusu oluşturuldu.');
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setFormSaving(false);
+    }
+  };
+
+  const handleDeleteAnnouncement = async (announcement) => {
+    if (!window.confirm(`"${announcement.baslik}" duyurusunu ve bağlı belgeleri silmek istiyor musunuz?`)) {
+      return;
+    }
+    setError('');
+    try {
+      const res = await fetch(
+        `${apiBaseUrl}/advisors/me/document-announcements/${announcement.id}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Duyuru silinemedi.');
+      }
+      await fetchAnnouncements();
+      showSuccess('Belge duyurusu silindi.');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   const handleOpenOrDownload = async (doc, inline = false) => {
     setError('');
     try {
-      const blob = await fetchDocumentBlob({
+      const { blob } = await fetchDocumentBlob({
         apiBaseUrl,
         endpointPath: `/advisors/me/documents/${doc.id}/download${inline ? '?inline=1' : ''}`,
         token
       });
-      const url = window.URL.createObjectURL(blob);
       if (inline) {
+        const url = window.URL.createObjectURL(blob);
         window.open(url, '_blank', 'noopener,noreferrer');
         window.setTimeout(() => window.URL.revokeObjectURL(url), 60000);
       } else {
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = doc.dosya_adi || 'belge';
-        document.body.append(link);
-        link.click();
-        link.remove();
-        window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
+        triggerBlobDownload(blob, doc.dosya_adi || 'belge');
       }
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const handleDelete = async (doc) => {
+  const handleDeleteDoc = async (doc) => {
     if (!window.confirm(`"${doc.dosya_adi}" belgesini silmek istiyor musunuz?`)) return;
     setError('');
     try {
@@ -537,131 +1080,572 @@ export function AdvisorDocumentsPanel({
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Belge silinemedi.');
       }
-      setDocuments((prev) => prev.filter((item) => item.id !== doc.id));
+      setAnnouncementDocs((prev) => prev.filter((item) => item.id !== doc.id));
+      setSelectedDocIds((prev) => prev.filter((id) => id !== doc.id));
+      setAnnouncements((prev) =>
+        prev.map((a) =>
+          a.id === selectedAnnouncementId
+            ? { ...a, yukleyen_sayisi: Math.max(0, (a.yukleyen_sayisi || 1) - 1) }
+            : a
+        )
+      );
+      showSuccess('Belge silindi.');
     } catch (err) {
       setError(err.message);
     }
   };
 
+  const handleDownloadZip = async (onlySelected = false) => {
+    if (!selectedAnnouncement) return;
+    if (onlySelected && selectedDocIds.length === 0) return;
+
+    setZipDownloading(true);
+    setError('');
+    try {
+      const { blob } = await fetchDocumentBlob({
+        apiBaseUrl,
+        endpointPath: `/advisors/me/document-announcements/${selectedAnnouncement.id}/download-zip`,
+        token,
+        method: 'POST',
+        body: onlySelected ? { document_ids: selectedDocIds } : {}
+      });
+      const safeTitle = String(selectedAnnouncement.baslik || 'belgeler')
+        .replace(/[\\/:*?"<>|]+/g, '_')
+        .trim();
+      const suffix = onlySelected ? `-secilenler-${selectedDocIds.length}` : '-tumu';
+      triggerBlobDownload(blob, `${safeTitle}${suffix}.zip`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setZipDownloading(false);
+    }
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
+      {/* Üst Başlık Satırı */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-        <div>
+        <div className="flex items-center gap-2.5">
           <h2 className="text-base font-bold text-[#003366] sm:text-lg">
-            Öğrencilerden Gelen Belgeler
+            Belge Duyuruları
           </h2>
-          <p className="text-xs text-slate-600">
-            Danışmanlığınızdaki öğrencilerin sistem üzerinden gönderdiği belgeleri görüntüleyebilir ve indirebilirsiniz.
-          </p>
+          {announcements.length > 0 && (
+            <span className="rounded-full bg-[#FFF7D6] px-2.5 py-0.5 text-[11px] font-bold text-[#6B5300]">
+              {announcements.length}
+            </span>
+          )}
         </div>
-        {onClose && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
+            onClick={openCreateModal}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#003366] px-3.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#002244]"
           >
-            ← Panele Dön
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Yeni Duyuru
           </button>
-        )}
-      </div>
-
-      {error && (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
-          {error}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
+            >
+              ← Panele Dön
+            </button>
+          )}
         </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <SelectField
-          value={studentFilter}
-          onChange={(e) => setStudentFilter(e.target.value)}
-          className="min-w-[200px]"
-        >
-          <option value="ALL">Tüm Öğrenciler ({documents.length})</option>
-          {students.map((std) => (
-            <option key={std.ogrenci_no} value={std.ogrenci_no}>
-              {std.ad_soyad} ({std.ogrenci_no})
-            </option>
-          ))}
-        </SelectField>
       </div>
 
-      {loading ? (
-        <div className="flex flex-1 items-center justify-center py-12 text-xs text-slate-500">Belgeler yükleniyor...</div>
-      ) : visibleDocuments.length === 0 ? (
-        <div className="flex min-h-[220px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center">
+      {announcementsLoading ? (
+        <div className="flex flex-1 items-center justify-center py-12 text-xs text-slate-500">
+          Belge duyuruları yükleniyor...
+        </div>
+      ) : announcements.length === 0 ? (
+        <div className="flex min-h-[260px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-10 text-center">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
             <FileText className="h-6 w-6" aria-hidden="true" />
           </span>
-          <p className="mt-3 text-sm font-semibold text-slate-700">Gönderilmiş belge bulunamadı</p>
-          <p className="mt-1 text-xs text-slate-500">Farklı bir öğrenci seçebilir veya daha sonra yeniden kontrol edebilirsiniz.</p>
+          <p className="mt-3 text-sm font-semibold text-slate-700">Henüz belge yükleme duyurusu oluşturmadınız</p>
+          <p className="mt-1 max-w-md text-xs text-slate-500">
+            Öğrencilerinizin belirli tarih aralığında belge yükleyebilmesi için yeni bir belge duyurusu açın.
+          </p>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#003366] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#002244]"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            İlk Belge Duyurusunu Oluştur
+          </button>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200">
-          <table className="w-full min-w-[720px] text-left text-xs">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2.5">Öğrenci</th>
-                <th className="px-4 py-2.5">Belge</th>
-                <th className="px-4 py-2.5">Tarih / Boyut</th>
-                <th className="px-4 py-2.5 text-right">İşlemler</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 bg-white">
-              {visibleDocuments.map((doc) => (
-                <tr key={doc.id} className="hover:bg-[#FFFCF1]">
-                  <td className="px-4 py-2.5">
-                    <div className="font-semibold text-slate-900">{doc.ogrenci_ad_soyad}</div>
-                    <div className="text-[11px] text-slate-500">{doc.ogrenci_no}</div>
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <div className="font-semibold text-[#003366]">{doc.dosya_adi}</div>
-                    {doc.aciklama && <div className="text-[11px] text-slate-500">{doc.aciklama}</div>}
-                  </td>
-                  <td className="px-4 py-2.5 text-slate-600">
-                    <div>{doc.olusturulma_tarihi ? new Date(doc.olusturulma_tarihi).toLocaleString('tr-TR') : '—'}</div>
-                    <div className="text-[11px] text-slate-400">{formatFileSize(doc.dosya_boyutu)}</div>
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      {(doc.mime_type === 'application/pdf' || doc.mime_type?.startsWith('image/')) && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenOrDownload(doc, true)}
-                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
+          {/* Sol Sütun: Duyuru Listesi */}
+          <aside className="flex min-h-0 flex-col lg:col-span-4">
+            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
+              {announcements.map((ann) => {
+                const status = getAnnouncementStatus(ann);
+                const isSelected = ann.id === selectedAnnouncementId;
+                return (
+                  <button
+                    key={ann.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedAnnouncementId(ann.id);
+                      setSubmissionFilter('UPLOADED');
+                      setSearchQuery('');
+                    }}
+                    className={`w-full rounded-xl border p-3.5 text-left transition-all ${
+                      isSelected
+                        ? 'border-[#F2C94C] bg-[#FFFDF5] shadow-sm ring-1 ring-[#F2C94C]/40'
+                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="line-clamp-2 text-xs font-bold text-[#003366]">
+                        {ann.baslik}
+                      </span>
+                      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${status.badgeClass}`}>
+                        {status.label}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                      <span>{formatDateTimeTR(ann.bitis_tarihi)}</span>
+                      <span className="font-bold text-[#003366]">
+                        {ann.yukleyen_sayisi || 0}
+                        {students.length > 0 ? ` / ${students.length}` : ''}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+
+          {/* Sağ Sütun: Seçili Duyuru Detayı ve Yükleyenler */}
+          <div className="flex min-h-0 flex-col gap-3 lg:col-span-8">
+            {selectedAnnouncement && (
+              <>
+                {/* Duyuru Özet Kartı */}
+                <div className="rounded-xl border border-l-4 border-slate-200 border-l-[#003366] bg-white p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-bold text-[#003366] sm:text-base">
+                          {selectedAnnouncement.baslik}
+                        </h3>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                            getAnnouncementStatus(selectedAnnouncement).badgeClass
+                          }`}
                         >
-                          Görüntüle
-                        </button>
+                          {getAnnouncementStatus(selectedAnnouncement).label}
+                        </span>
+                      </div>
+                      {selectedAnnouncement.aciklama && (
+                        <p className="mt-1 whitespace-pre-line text-xs text-slate-600">
+                          {selectedAnnouncement.aciklama}
+                        </p>
                       )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => handleOpenOrDownload(doc, false)}
-                        className="rounded-lg border border-[#003366] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#003366] hover:bg-blue-50"
+                        onClick={() => openEditModal(selectedAnnouncement)}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
                       >
-                        İndir
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        Düzenle
                       </button>
-                      {onOpenStudent && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenStudent(doc.ogrenci_no)}
-                          className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-                        >
-                          Form
-                        </button>
-                      )}
                       <button
                         type="button"
-                        onClick={() => handleDelete(doc)}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                        onClick={() => handleDeleteAnnouncement(selectedAnnouncement)}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
                       >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Sil
                       </button>
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </div>
+
+                  {/* Simetrik 3 Sütunlu Bilgi Şeridi */}
+                  <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-slate-100 bg-slate-50/80 px-3 py-2 text-xs sm:grid-cols-3">
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Başlangıç</span>
+                      <span className="font-semibold text-slate-700">{formatDateTimeTR(selectedAnnouncement.baslangic_tarihi)}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Bitiş</span>
+                      <span className="font-semibold text-slate-700">{formatDateTimeTR(selectedAnnouncement.bitis_tarihi)}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Dosya Türü</span>
+                      <span className="font-semibold text-[#003366]">
+                        {(() => {
+                          const keys = getNormalizedAllowedFileTypes(selectedAnnouncement);
+                          return keys.length === ALL_FILE_TYPE_KEYS.length ? 'Tümü' : formatAllowedTypesSummary(keys);
+                        })()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Filtre ve ZIP İndirme Araç Çubuğu */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { id: 'UPLOADED', label: `Yükleyenler (${announcementDocs.length})` },
+                      { id: 'MISSING', label: `Yüklemeyenler (${missingStudents.length})` },
+                      { id: 'ALL', label: `Tümü (${announcementDocs.length + missingStudents.length})` }
+                    ].map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setSubmissionFilter(tab.id)}
+                        className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                          submissionFilter === tab.id
+                            ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366]'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Öğrenci veya dosya ara..."
+                      className="w-44 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-[#003366]"
+                    />
+                    <button
+                      type="button"
+                      disabled={zipDownloading || selectedDocIds.length === 0}
+                      onClick={() => handleDownloadZip(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#003366] bg-white px-3 py-1.5 text-xs font-semibold text-[#003366] transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      Seçilenleri ZIP İndir ({selectedDocIds.length})
+                    </button>
+                    <button
+                      type="button"
+                      disabled={zipDownloading || announcementDocs.length === 0}
+                      onClick={() => handleDownloadZip(false)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#003366] px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#002244] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                      {zipDownloading ? 'Hazırlanıyor...' : `Tümünü ZIP İndir (${announcementDocs.length})`}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Yükleyen / Yüklemeyen Öğrenciler Tablosu */}
+                {docsLoading ? (
+                  <div className="flex flex-1 items-center justify-center py-12 text-xs text-slate-500">
+                    Duyuru belgeleri yükleniyor...
+                  </div>
+                ) : combinedRows.length === 0 ? (
+                  <div className="flex min-h-[200px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF7D6] text-[#8A6A00]">
+                      <FileText className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <p className="mt-2.5 text-sm font-semibold text-slate-700">
+                      {submissionFilter === 'UPLOADED'
+                        ? 'Bu duyuru için henüz belge yükleyen öğrenci yok'
+                        : submissionFilter === 'MISSING'
+                          ? 'Tüm öğrenciler bu duyuruya belge yüklemiş'
+                          : 'Eşleşen kayıt bulunamadı'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200">
+                    <table className="w-full min-w-[680px] text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-600">
+                        <tr>
+                          <th className="w-10 px-3 py-2.5 text-center">
+                            {visibleSelectableDocIds.length > 0 && (
+                              <input
+                                type="checkbox"
+                                checked={allVisibleSelected}
+                                onChange={toggleSelectAllVisible}
+                                aria-label="Tüm yüklenen belgeleri seç"
+                                className="h-3.5 w-3.5 rounded border-slate-300 text-[#003366] focus:ring-[#003366]"
+                              />
+                            )}
+                          </th>
+                          <th className="px-3 py-2.5">Öğrenci</th>
+                          <th className="px-3 py-2.5">Belge</th>
+                          <th className="px-3 py-2.5">Tarih / Boyut</th>
+                          <th className="px-3 py-2.5 text-right">İşlemler</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {combinedRows.map((row) => {
+                          const doc = row.doc;
+                          const isChecked = doc ? selectedDocIds.includes(doc.id) : false;
+                          return (
+                            <tr
+                              key={row.key}
+                              className={isChecked ? 'bg-[#FFFDF5]' : 'hover:bg-[#FFFCF1]'}
+                            >
+                              <td className="px-3 py-2.5 text-center">
+                                {doc ? (
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => toggleSelectDoc(doc.id)}
+                                    aria-label={`${row.ogrenci_ad_soyad} belgesini seç`}
+                                    className="h-3.5 w-3.5 rounded border-slate-300 text-[#003366] focus:ring-[#003366]"
+                                  />
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <div className="font-semibold text-slate-900">{row.ogrenci_ad_soyad}</div>
+                                <div className="text-[11px] text-slate-500">{row.ogrenci_no}</div>
+                              </td>
+                              <td className="px-3 py-2.5">
+                                {doc ? (
+                                  <>
+                                    <div className="font-semibold text-[#003366]">{doc.dosya_adi}</div>
+                                    {doc.aciklama && <div className="text-[11px] text-slate-500">{doc.aciklama}</div>}
+                                  </>
+                                ) : (
+                                  <span className="inline-flex rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                                    Henüz yüklenmedi
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-slate-600">
+                                {doc ? (
+                                  <>
+                                    <div>{formatDateTimeTR(doc.olusturulma_tarihi)}</div>
+                                    <div className="text-[11px] text-slate-400">{formatFileSize(doc.dosya_boyutu)}</div>
+                                  </>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-right">
+                                <div className="inline-flex items-center gap-1.5">
+                                  {doc && (doc.mime_type === 'application/pdf' || doc.mime_type?.startsWith('image/')) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenOrDownload(doc, true)}
+                                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
+                                    >
+                                      Görüntüle
+                                    </button>
+                                  )}
+                                  {doc && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenOrDownload(doc, false)}
+                                      className="rounded-lg border border-[#003366] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#003366] hover:bg-blue-50"
+                                    >
+                                      İndir
+                                    </button>
+                                  )}
+                                  {onOpenStudent && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenStudent(row.ogrenci_no)}
+                                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                                    >
+                                      Form
+                                    </button>
+                                  )}
+                                  {doc && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteDoc(doc)}
+                                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                                    >
+                                      Sil
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Belge Duyurusu Oluştur / Düzenle Modalı */}
+      {isModalOpen && (
+        <div
+          className="advisor-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="doc-announcement-modal-title"
+        >
+          <div className="advisor-modal-panel w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 id="doc-announcement-modal-title" className="text-base font-bold text-[#003366]">
+                {editingAnnouncement ? 'Belge Duyurusunu Düzenle' : 'Yeni Belge Duyurusu'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                aria-label="Kapat"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveAnnouncement} className="mt-4 space-y-4">
+              {formError && (
+                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                  {formError}
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Başlık <span className="text-red-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  maxLength={180}
+                  required
+                  value={formTitle}
+                  onChange={(e) => setFormTitle(e.target.value)}
+                  placeholder="Örn: Staj Başvuru Belgesi"
+                  className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs outline-none focus:border-[#003366]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Açıklama
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={2000}
+                  value={formDescription}
+                  onChange={(e) => setFormDescription(e.target.value)}
+                  placeholder="Kısa not (opsiyonel)"
+                  className="w-full resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-[#003366]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  İzinli Dosya Türleri <span className="text-red-600">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={toggleAllFileTypes}
+                    aria-pressed={allFileTypesSelected}
+                    className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                      allFileTypesSelected
+                        ? 'border-[#003366] bg-[#003366] text-white'
+                        : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span
+                      className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border text-[10px] ${
+                        allFileTypesSelected
+                          ? 'border-white bg-white text-[#003366]'
+                          : 'border-slate-300 bg-white'
+                      }`}
+                    >
+                      {allFileTypesSelected ? '✓' : ''}
+                    </span>
+                    <span className="truncate">Tümünü Seç</span>
+                  </button>
+                  {FILE_TYPE_GROUP_OPTIONS.map((opt) => {
+                    const checked = formAllowedTypes.includes(opt.key);
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => toggleFormAllowedType(opt.key)}
+                        aria-pressed={checked}
+                        className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                          checked
+                            ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366]'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border text-[10px] ${
+                            checked
+                              ? 'border-[#003366] bg-[#003366] text-white'
+                              : 'border-slate-300 bg-white'
+                          }`}
+                        >
+                          {checked ? '✓' : ''}
+                        </span>
+                        <span className="truncate">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Başlangıç <span className="text-red-600">*</span>
+                  </label>
+                  <DateTime24Input
+                    required
+                    value={formStart}
+                    onChange={setFormStart}
+                    ariaLabel="Başlangıç"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Bitiş <span className="text-red-600">*</span>
+                  </label>
+                  <DateTime24Input
+                    required
+                    value={formEnd}
+                    onChange={setFormEnd}
+                    ariaLabel="Bitiş"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  İptal
+                </button>
+                <button
+                  type="submit"
+                  disabled={formSaving}
+                  className="h-9 rounded-lg bg-[#003366] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#002244] disabled:opacity-50"
+                >
+                  {formSaving
+                    ? 'Kaydediliyor...'
+                    : editingAnnouncement
+                      ? 'Kaydet'
+                      : 'Oluştur'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

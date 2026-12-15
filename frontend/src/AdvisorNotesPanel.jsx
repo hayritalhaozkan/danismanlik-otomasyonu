@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { MessageSquareText } from 'lucide-react';
 import SelectField from './SelectField.jsx';
+import { formatDateTime24 } from './Time24Inputs.jsx';
+import { useToast } from './ToastContext.jsx';
 import { createNotesCsv, createNotesWorkbook } from './studentNotesExport.js';
 
 const NOTE_TYPE_LABELS = {
@@ -22,8 +24,7 @@ export default function AdvisorNotesPanel({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [error, setError] = useState(null);
-  const [successMsg, setSuccessMsg] = useState('');
+  const toast = useToast();
 
   // Toplu not için seçili öğrenciler
   const [targetStudentNos, setTargetStudentNos] = useState(() => [...initialSelectedStudentNos]);
@@ -44,7 +45,6 @@ export default function AdvisorNotesPanel({
 
   const fetchAllNotes = async () => {
     setLoading(true);
-    setError(null);
     try {
       const res = await fetch(`${apiBaseUrl}/advisors/me/notes`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -55,7 +55,7 @@ export default function AdvisorNotesPanel({
       }
       setNotes(data.data || []);
     } catch (err) {
-      setError(err.message);
+      toast.showError(err.message);
     } finally {
       setLoading(false);
     }
@@ -86,8 +86,6 @@ export default function AdvisorNotesPanel({
     event.preventDefault();
     if (!noteContent.trim()) return;
     setSaving(true);
-    setError(null);
-    setSuccessMsg('');
 
     try {
       if (editingNote) {
@@ -110,7 +108,7 @@ export default function AdvisorNotesPanel({
         setEditingNote(null);
         setNoteContent('');
         setNoteType('GENEL');
-        setSuccessMsg('Not güncellendi.');
+        toast.showSuccess('Not güncellendi.');
       } else {
         if (targetStudentNos.length === 0) {
           throw new Error('Not eklemek için en az bir öğrenci seçmelisiniz.');
@@ -134,11 +132,10 @@ export default function AdvisorNotesPanel({
         setNotes((current) => [...(data.data || []), ...current]);
         setNoteContent('');
         setNoteType('GENEL');
-        setSuccessMsg(`${targetStudentNos.length} öğrenci için not kaydedildi.`);
+        toast.showSuccess(`${targetStudentNos.length} öğrenci için not kaydedildi.`);
       }
-      setTimeout(() => setSuccessMsg(''), 4000);
     } catch (err) {
-      setError(err.message);
+      toast.showError(err.message);
     } finally {
       setSaving(false);
     }
@@ -147,7 +144,6 @@ export default function AdvisorNotesPanel({
   const handleDelete = async (note) => {
     if (!window.confirm('Bu danışman notunu silmek istiyor musunuz?')) return;
     setSaving(true);
-    setError(null);
     try {
       const res = await fetch(
         `${apiBaseUrl}/advisors/me/students/${encodeURIComponent(note.ogrenci_no)}/notes/${note.id}`,
@@ -161,13 +157,14 @@ export default function AdvisorNotesPanel({
         throw new Error(data.error || 'Danışman notu silinemedi.');
       }
       setNotes((current) => current.filter((n) => n.id !== note.id));
+      toast.showSuccess('Danışman notu silindi.');
       if (editingNote?.id === note.id) {
         setEditingNote(null);
         setNoteContent('');
         setNoteType('GENEL');
       }
     } catch (err) {
-      setError(err.message);
+      toast.showError(err.message);
     } finally {
       setSaving(false);
     }
@@ -183,7 +180,6 @@ export default function AdvisorNotesPanel({
 
   const handleExport = async () => {
     setExporting(true);
-    setError(null);
     try {
       const fileContent = exportFormat === 'csv'
         ? createNotesCsv(visibleNotes, studentsByNo)
@@ -201,7 +197,7 @@ export default function AdvisorNotesPanel({
       link.remove();
       window.setTimeout(() => window.URL.revokeObjectURL(fileUrl), 0);
     } catch (err) {
-      setError(err.message || 'Notlar dışa aktarılamadı.');
+      toast.showError(err.message || 'Notlar dışa aktarılamadı.');
     } finally {
       setExporting(false);
     }
@@ -228,17 +224,6 @@ export default function AdvisorNotesPanel({
           </button>
         )}
       </div>
-
-      {successMsg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
-          {successMsg}
-        </div>
-      )}
-      {error && (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
-          {error}
-        </div>
-      )}
 
       <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12 lg:grid-rows-1">
         {/* Sol: Not Ekleme / Toplu Öğrenci Seçimi */}
@@ -452,7 +437,7 @@ export default function AdvisorNotesPanel({
                         </span>
                       </div>
                       <span className="text-[11px] text-slate-500">
-                        {note.olusturulma_tarihi ? new Date(note.olusturulma_tarihi).toLocaleString('tr-TR') : ''}
+                        {note.olusturulma_tarihi ? formatDateTime24(note.olusturulma_tarihi) : ''}
                       </span>
                     </div>
 

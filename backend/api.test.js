@@ -475,4 +475,201 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
       }
     });
   });
+
+  describe('5. Belge Yükleme Duyuruları ve ZIP İndirme', () => {
+    const advisorWithEmailToken = jwt.sign({
+      rol: 'DANISMAN',
+      sicil_no: '7121',
+      eposta: 'ekaraca@selcuk.edu.tr',
+      ad_soyad: 'Doç. Dr. Ecrin Karaca'
+    }, JWT_SECRET);
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('danışman geçerli tarih aralığıyla belge duyurusu açabilir ve ters tarihi reddeder', async () => {
+      const badRes = await request(app)
+        .post('/api/v1/advisors/me/document-announcements')
+        .set('Authorization', `Bearer ${advisorWithEmailToken}`)
+        .send({
+          baslik: 'Staj Başvuru Belgesi',
+          baslangic_tarihi: '2026-05-10T10:00:00.000Z',
+          bitis_tarihi: '2026-05-09T10:00:00.000Z'
+        });
+      expect(badRes.status).toBe(400);
+
+      const querySpy = jest.spyOn(pool, 'query').mockResolvedValue({
+        rows: [{
+          id: 11,
+          danisman_eposta: 'ekaraca@selcuk.edu.tr',
+          danisman_ad_soyad: 'Doç. Dr. Ecrin Karaca',
+          baslik: 'Staj Başvuru Belgesi',
+          aciklama: 'PDF formatında yükleyiniz.',
+          baslangic_tarihi: '2026-05-01T08:00:00.000Z',
+          bitis_tarihi: '2026-05-15T20:00:00.000Z'
+        }]
+      });
+
+      const okRes = await request(app)
+        .post('/api/v1/advisors/me/document-announcements')
+        .set('Authorization', `Bearer ${advisorWithEmailToken}`)
+        .send({
+          baslik: 'Staj Başvuru Belgesi',
+          aciklama: 'PDF formatında yükleyiniz.',
+          baslangic_tarihi: '2026-05-01T08:00:00.000Z',
+          bitis_tarihi: '2026-05-15T20:00:00.000Z'
+        });
+
+      expect(okRes.status).toBe(201);
+      expect(okRes.body.data.id).toBe(11);
+      expect(okRes.body.data.yukleyen_sayisi).toBe(0);
+      expect(querySpy).toHaveBeenCalled();
+    });
+
+    it('öğrenci süresi dolmuş duyuruya belge yükleyemez ve belge silemez', async () => {
+      jest.spyOn(universityApi, 'getStudentByNumber').mockResolvedValue({
+        ogrenci_no: '202633001',
+        ad_soyad: 'Erkan Yavuz',
+        danisman_eposta: 'ekaraca@selcuk.edu.tr'
+      });
+
+      const pastStart = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+      const pastEnd = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+
+      jest.spyOn(pool, 'query').mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{
+          id: 11,
+          danisman_eposta: 'ekaraca@selcuk.edu.tr',
+          baslangic_tarihi: pastStart,
+          bitis_tarihi: pastEnd
+        }]
+      });
+
+      const uploadRes = await request(app)
+        .post('/api/v1/students/me/document-announcements/11/documents')
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({
+          dosya_adi: 'staj.pdf',
+          mime_type: 'application/pdf',
+          dosya_base64: Buffer.from('%PDF-1.4 test').toString('base64')
+        });
+
+      expect(uploadRes.status).toBe(400);
+      expect(uploadRes.body.error).toContain('süresi doldu');
+
+      jest.spyOn(pool, 'query').mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{
+          id: 55,
+          duyuru_id: 11,
+          baslangic_tarihi: pastStart,
+          bitis_tarihi: pastEnd
+        }]
+      });
+
+      const deleteRes = await request(app)
+        .delete('/api/v1/students/me/documents/55')
+        .set('Authorization', `Bearer ${studentToken}`);
+
+      expect(deleteRes.status).toBe(400);
+      expect(deleteRes.body.error).toContain('tarihleri dışında');
+    });
+
+    it('danışman seçilen veya tüm belgeleri ZIP arşivi olarak indirebilir', async () => {
+      const querySpy = jest.spyOn(pool, 'query')
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [{ id: 11, baslik: 'Staj Belgeleri' }]
+        })
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [{
+            id: 55,
+            ogrenci_no: '202633001',
+            ogrenci_ad_soyad: 'Erkan Yavuz',
+            dosya_adi: 'staj.pdf',
+            dosya_icerik: Buffer.from('%PDF-1.4 icerik'),
+            olusturulma_tarihi: new Date().toISOString()
+          }]
+        });
+
+      const zipRes = await request(app)
+        .post('/api/v1/advisors/me/document-announcements/11/download-zip')
+        .set('Authorization', `Bearer ${advisorWithEmailToken}`)
+        .send({ document_ids: [55] })
+        .responseType('blob');
+
+      expect(zipRes.status).toBe(200);
+      expect(zipRes.headers['content-type']).toContain('application/zip');
+      expect(Buffer.isBuffer(zipRes.body)).toBe(true);
+      expect(zipRes.body.readUInt32LE(0)).toBe(0x04034b50);
+      expect(querySpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('duyuruda izin verilmeyen dosya türünü reddeder ve duyuru silmede soft delete uygular', async () => {
+      const emptyTypesRes = await request(app)
+        .post('/api/v1/advisors/me/document-announcements')
+        .set('Authorization', `Bearer ${advisorWithEmailToken}`)
+        .send({
+          baslik: 'Sadece PDF',
+          izinli_dosya_turleri: [],
+          baslangic_tarihi: '2026-05-01T08:00:00.000Z',
+          bitis_tarihi: '2026-05-15T20:00:00.000Z'
+        });
+      expect(emptyTypesRes.status).toBe(400);
+
+      jest.spyOn(universityApi, 'getStudentByNumber').mockResolvedValue({
+        ogrenci_no: '202633001',
+        ad_soyad: 'Erkan Yavuz',
+        danisman_eposta: 'ekaraca@selcuk.edu.tr'
+      });
+
+      const activeStart = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const activeEnd = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+      jest.spyOn(pool, 'query').mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{
+          id: 12,
+          danisman_eposta: 'ekaraca@selcuk.edu.tr',
+          izinli_dosya_turleri: ['PDF'],
+          baslangic_tarihi: activeStart,
+          bitis_tarihi: activeEnd
+        }]
+      });
+
+      const wrongMimeRes = await request(app)
+        .post('/api/v1/students/me/document-announcements/12/documents')
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({
+          dosya_adi: 'foto.png',
+          mime_type: 'image/png',
+          dosya_base64: Buffer.from('pngdata').toString('base64')
+        });
+
+      expect(wrongMimeRes.status).toBe(400);
+      expect(wrongMimeRes.body.error).toContain('PDF');
+
+      const mockClient = {
+        query: jest.fn()
+          .mockResolvedValueOnce({}) // BEGIN
+          .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 12 }] }) // UPDATE belge_duyurulari
+          .mockResolvedValueOnce({ rowCount: 2 }) // UPDATE ogrenci_belgeleri
+          .mockResolvedValueOnce({}), // COMMIT
+        release: jest.fn()
+      };
+      jest.spyOn(pool, 'connect').mockResolvedValueOnce(mockClient);
+
+      const softDelRes = await request(app)
+        .delete('/api/v1/advisors/me/document-announcements/12')
+        .set('Authorization', `Bearer ${advisorWithEmailToken}`);
+
+      expect(softDelRes.status).toBe(200);
+      expect(mockClient.query.mock.calls[1][0]).toContain('SET silindi_mi = TRUE');
+      expect(mockClient.query.mock.calls[2][0]).toContain('UPDATE ogrenci_belgeleri');
+      expect(mockClient.release).toHaveBeenCalled();
+    });
+  });
 });
