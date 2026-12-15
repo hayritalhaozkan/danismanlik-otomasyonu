@@ -4,6 +4,15 @@ const { universityApi } = require('../services/universityClient');
 const { authenticateToken, isAdvisorUser, isDepartmentHead } = require('../middleware/auth');
 const { editableFormData } = require('../services/studentFormService');
 const { syncAdvisorStudentsSnapshot } = require('../services/archiveService');
+const { logger } = require('../services/logger');
+const {
+  AUDIT_CATEGORIES,
+  AUDIT_LEVELS,
+  AUDIT_STATUSES,
+  recordAuditEvent
+} = require('../services/auditService');
+
+const scholarshipLogger = logger.child({ module: 'scholarship' });
 
 const router = express.Router();
 
@@ -58,6 +67,23 @@ async function handleUpdateScholarshipCriteria(req, res, next) {
        RETURNING kriterler, guncelleyen_ad_soyad, guncellenme_tarihi`,
       [JSON.stringify(kriterler), req.user.ad_soyad || req.user.username]
     );
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.SCHOLARSHIP,
+        eylem: 'SCHOLARSHIP_CRITERIA_UPDATED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'SCHOLARSHIP_CRITERIA',
+        hedef_id: '1',
+        mesaj: 'Burs değerlendirme ve puanlama kriterleri güncellendi.',
+        http_durum: 200,
+        detay: {
+          net_asgari_ucret: kriterler.net_asgari_ucret,
+          oncelikli_ek_puan: kriterler.oncelikli_grup?.ek_puan
+        }
+      },
+      req
+    );
     return res.status(200).json({
       success: true,
       message: 'Burs değerlendirme kriterleri güncellendi.',
@@ -93,7 +119,10 @@ async function handleGetDepartmentAdvisors(req, res, next) {
             manuallyArchivedNos.add(no);
           }
         } catch (syncError) {
-          console.error('[Bölüm Arşiv Senkronizasyon Hatası]:', syncError.message);
+          scholarshipLogger.error('Bölüm arşiv senkronizasyon hatası', {
+            advisorEmail: adv.eposta,
+            error: syncError
+          });
         }
       })
     );

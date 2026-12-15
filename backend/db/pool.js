@@ -1,5 +1,8 @@
 const { Pool } = require('pg');
 const { config } = require('../config');
+const { logger } = require('../services/logger');
+
+const dbLogger = logger.child({ module: 'db' });
 
 const pool = new Pool({
   host: config.db.host,
@@ -13,7 +16,7 @@ const pool = new Pool({
 });
 
 pool.on('error', (err) => {
-  console.error('[DB Hata]: Beklenmeyen veritabanı havuzu hatası:', err.message);
+  dbLogger.error('Beklenmeyen veritabanı havuzu hatası', { error: err });
 });
 
 module.exports = { pool };

@@ -12,6 +12,12 @@ const {
   parseDocumentUploadPayload,
   sanitizeDownloadFilename
 } = require('../services/documentsService');
+const {
+  AUDIT_CATEGORIES,
+  AUDIT_LEVELS,
+  AUDIT_STATUSES,
+  recordAuditEvent
+} = require('../services/auditService');
 
 const router = express.Router();
 
@@ -67,6 +73,26 @@ router.post('/api/v1/advisors/me/document-announcements', authenticateToken, asy
       [advisorEmail, advisorName, baslik, aciklama, JSON.stringify(izinli_dosya_turleri), baslangic_tarihi, bitis_tarihi]
     );
 
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.DOCUMENT,
+        eylem: 'ANNOUNCEMENT_CREATED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'ANNOUNCEMENT',
+        hedef_id: String(result.rows[0].id),
+        mesaj: `Belge duyurusu oluşturuldu: ${baslik}`,
+        http_durum: 201,
+        detay: {
+          baslik,
+          izinli_dosya_turleri,
+          baslangic_tarihi,
+          bitis_tarihi
+        }
+      },
+      req
+    );
+
     return res.status(201).json({
       success: true,
       message: 'Belge yükleme duyurusu oluşturuldu.',
@@ -107,6 +133,24 @@ router.put('/api/v1/advisors/me/document-announcements/:announcementId', authent
     if (result.rowCount === 0) {
       return res.status(404).json({ success: false, error: 'Belge duyurusu bulunamadı.' });
     }
+
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.DOCUMENT,
+        eylem: 'ANNOUNCEMENT_UPDATED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'ANNOUNCEMENT',
+        hedef_id: String(annId),
+        mesaj: `Belge duyurusu (#${annId}) güncellendi: ${baslik}`,
+        http_durum: 200,
+        detay: {
+          baslik,
+          izinli_dosya_turleri
+        }
+      },
+      req
+    );
 
     return res.status(200).json({
       success: true,
@@ -158,6 +202,19 @@ router.delete('/api/v1/advisors/me/document-announcements/:announcementId', auth
       );
 
       await client.query('COMMIT');
+      recordAuditEvent(
+        {
+          seviye: AUDIT_LEVELS.INFO,
+          kategori: AUDIT_CATEGORIES.DOCUMENT,
+          eylem: 'ANNOUNCEMENT_DELETED',
+          durum: AUDIT_STATUSES.BASARILI,
+          hedef_tipi: 'ANNOUNCEMENT',
+          hedef_id: String(annId),
+          mesaj: `Belge duyurusu (#${annId}) silindi.`,
+          http_durum: 200
+        },
+        req
+      );
       return res.status(200).json({ success: true, message: 'Belge duyurusu silindi.' });
     } catch (txError) {
       await client.query('ROLLBACK');
@@ -276,6 +333,23 @@ router.post('/api/v1/advisors/me/document-announcements/:announcementId/download
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(zipFilename)}`);
     res.setHeader('Content-Length', String(zipBuffer.length));
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.DOCUMENT,
+        eylem: 'DOCUMENT_ZIP_DOWNLOADED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'ANNOUNCEMENT',
+        hedef_id: String(annId),
+        mesaj: `Duyuru (#${annId}) belgeleri ZIP olarak indirildi (${entries.length} dosya).`,
+        http_durum: 200,
+        detay: {
+          belge_sayisi: entries.length,
+          zip_boyutu: zipBuffer.length
+        }
+      },
+      req
+    );
     return res.send(zipBuffer);
   } catch (error) {
     return next(error);
@@ -439,6 +513,26 @@ router.post('/api/v1/students/me/document-announcements/:announcementId/document
       );
 
       await client.query('COMMIT');
+      recordAuditEvent(
+        {
+          seviye: AUDIT_LEVELS.INFO,
+          kategori: AUDIT_CATEGORIES.DOCUMENT,
+          eylem: 'DOCUMENT_UPLOADED',
+          durum: AUDIT_STATUSES.BASARILI,
+          hedef_tipi: 'DOCUMENT',
+          hedef_id: String(insertRes.rows[0].id),
+          mesaj: `${studentNo} numaralı öğrenci duyuruya (#${annId}) belge yükledi: ${dosyaAdi}`,
+          http_durum: 201,
+          detay: {
+            duyuru_id: annId,
+            belge_turu: belgeTuru,
+            dosya_adi: dosyaAdi,
+            mime_type: mimeType,
+            dosya_boyutu: fileBuffer.length
+          }
+        },
+        req
+      );
       return res.status(201).json({
         success: true,
         message: 'Belgeniz duyuruya başarıyla yüklendi.',
@@ -522,6 +616,26 @@ router.post('/api/v1/students/me/documents', authenticateToken, async (req, res,
       ]
     );
 
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.DOCUMENT,
+        eylem: 'DOCUMENT_UPLOADED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'DOCUMENT',
+        hedef_id: String(insertRes.rows[0].id),
+        mesaj: `${studentNo} numaralı öğrenci doğrudan belge yükledi: ${dosyaAdi}`,
+        http_durum: 201,
+        detay: {
+          belge_turu: belgeTuru,
+          dosya_adi: dosyaAdi,
+          mime_type: mimeType,
+          dosya_boyutu: fileBuffer.length
+        }
+      },
+      req
+    );
+
     return res.status(201).json({
       success: true,
       message: 'Belge danışmanınıza başarıyla gönderildi.',
@@ -557,6 +671,20 @@ router.get('/api/v1/students/me/documents/:docId/download', authenticateToken, a
     const safeName = sanitizeDownloadFilename(doc.dosya_adi);
     res.setHeader('Content-Type', doc.mime_type);
     res.setHeader('Content-Disposition', `${disposition}; filename*=UTF-8''${encodeURIComponent(safeName)}`);
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.DOCUMENT,
+        eylem: 'DOCUMENT_DOWNLOADED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'DOCUMENT',
+        hedef_id: String(docId),
+        mesaj: `${studentNo} numaralı öğrenci kendi belgesini (#${docId}) indirdi.`,
+        http_durum: 200,
+        detay: { dosya_adi: doc.dosya_adi }
+      },
+      req
+    );
     return res.send(doc.dosya_icerik);
   } catch (error) {
     return next(error);
@@ -611,6 +739,19 @@ router.delete('/api/v1/students/me/documents/:docId', authenticateToken, async (
        WHERE id = $1 AND ogrenci_no = $2 AND silindi_mi = FALSE
        RETURNING id`,
       [docId, studentNo, deleter]
+    );
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.DOCUMENT,
+        eylem: 'DOCUMENT_DELETED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'DOCUMENT',
+        hedef_id: String(docId),
+        mesaj: `${studentNo} numaralı öğrenci belgesini (#${docId}) sildi.`,
+        http_durum: 200
+      },
+      req
     );
     return res.status(200).json({ success: true, message: 'Belge silindi.' });
   } catch (error) {
@@ -677,6 +818,20 @@ router.get('/api/v1/advisors/me/documents/:docId/download', authenticateToken, a
     const safeName = sanitizeDownloadFilename(doc.dosya_adi);
     res.setHeader('Content-Type', doc.mime_type);
     res.setHeader('Content-Disposition', `${disposition}; filename*=UTF-8''${encodeURIComponent(safeName)}`);
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.DOCUMENT,
+        eylem: 'DOCUMENT_DOWNLOADED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'DOCUMENT',
+        hedef_id: String(docId),
+        mesaj: `Danışman öğrenci belgesini (#${docId}) indirdi.`,
+        http_durum: 200,
+        detay: { dosya_adi: doc.dosya_adi }
+      },
+      req
+    );
     return res.send(doc.dosya_icerik);
   } catch (error) {
     return next(error);
@@ -711,6 +866,19 @@ router.delete('/api/v1/advisors/me/documents/:docId', authenticateToken, async (
     if (result.rowCount === 0) {
       return res.status(404).json({ success: false, error: 'Belge bulunamadı veya erişim yetkiniz yok.' });
     }
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.DOCUMENT,
+        eylem: 'DOCUMENT_DELETED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'DOCUMENT',
+        hedef_id: String(docId),
+        mesaj: `Danışman öğrenci belgesini (#${docId}) sildi.`,
+        http_durum: 200
+      },
+      req
+    );
     return res.status(200).json({ success: true, message: 'Belge silindi.' });
   } catch (error) {
     return next(error);

@@ -1,3 +1,7 @@
+const { logger } = require('./services/logger');
+
+const seedLogger = logger.child({ module: 'seed' });
+
 const HANDCRAFTED_STUDENT_FORMS = {
   '202633001': {
     tc_kimlik_no: '14829304712',
@@ -613,7 +617,10 @@ async function seedMissingStudentForms(pool, universityApi, preloadedAdvisors = 
     if (result.rowCount > 0) seededCount += 1;
   }
 
-  console.log(`[DB Seed]: ${allStudents.length} öğrenci kontrol edildi, ${seededCount} boş öğrenci formu demo verilerle dolduruldu.`);
+  seedLogger.info('Öğrenci formları seed edildi', {
+    checkedCount: allStudents.length,
+    seededCount
+  });
   return seededCount;
 }
 
@@ -646,7 +653,7 @@ async function seedMissingOfficeHours(pool, advisors = []) {
     seededAdvisors += 1;
   }
 
-  console.log(`[DB Seed]: ${seededAdvisors} danışman için toplam ${seededSlots} görüşme saati eklendi.`);
+  seedLogger.info('Görüşme saatleri seed edildi', { seededAdvisors, seededSlots });
   return { seededAdvisors, seededSlots };
 }
 
@@ -677,7 +684,7 @@ async function seedMissingAdvisorNotes(pool, advisors = []) {
     }
   }
 
-  console.log(`[DB Seed]: ${insertedCount} örnek danışman notu eklendi.`);
+  seedLogger.info('Danışman notları seed edildi', { insertedCount });
   return insertedCount;
 }
 
@@ -724,7 +731,7 @@ async function seedMissingStudentDocuments(pool, advisors = []) {
     }
   }
 
-  console.log(`[DB Seed]: ${insertedCount} örnek öğrenci belgesi (PDF) eklendi.`);
+  seedLogger.info('Öğrenci belgeleri (PDF) seed edildi', { insertedCount });
   return insertedCount;
 }
 

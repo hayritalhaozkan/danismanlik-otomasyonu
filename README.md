@@ -121,6 +121,9 @@ Veritabanı tabloları `db/init.sql` ile başlatılır ve `backend/index.js` iç
 3. **`burs_kriterleri`**
    - `id` (`INTEGER`, PK, `CHECK (id = 1)`), `kriterler` (`JSONB`), `guncelleyen_ad_soyad`, `guncellenme_tarihi`.
    - Sistem genelindeki aktif burs puanlama kriterlerini tek satırda tutar.
+4. **`sistem_loglari`**
+   - `id` (`BIGSERIAL`, PK), `olusturulma_tarihi`, `seviye` (`INFO` | `WARN` | `ERROR`), `kategori`, `eylem`, `durum` (`BASARILI` | `BASARISIZ` | `ENGELLENDI`), `aktor_id`, `aktor_ad_soyad`, `aktor_rol`, `hedef_tipi`, `hedef_id`, `mesaj`, `istek_id` (`X-Request-Id`), `http_metot`, `http_yol`, `http_durum`, `ip_adresi`, `kullanici_ajani`, `detay` (`JSONB`).
+   - Tüm kritik kullanıcı ve sistem aksiyonlarının KVKK uyumlu denetim izlerini saklar.
 
 ### Otomatik Migrasyon ve Demo Veri Tohumlama
 - **Eski Tablo Migrasyonu**: Veritabanında eski kurumsal tablolar (`ogrenciler`, `danismanlar`, `kullanicilar`, `bolumler`, `fakulteler`) mevcutsa, öğrenci form verileri transaction içinde `ogrenci_formlari` tablosuna aktarılır ve eski tablolar kaldırılır.
@@ -150,6 +153,10 @@ Swagger arayüzü `http://localhost:3000/api-docs/` adresinde hem **Uygulama API
 | `GET` | `/api/v1/scholarship-criteria` | `DANISMAN` / `BOLUM_BASKANI` | Aktif burs puanlama kriterlerini döner |
 | `PUT` | `/api/v1/department-head/scholarship-criteria` | `BOLUM_BASKANI` | Burs puanlama kriterlerini günceller |
 | `GET` | `/api/v1/department-head/advisors` | `BOLUM_BASKANI` | Bölüm Başkanının bölümündeki danışmanları ve öğrencilerini (formlarla) döner |
+| `GET` | `/api/v1/department-head/logs` | `BOLUM_BASKANI` | Sistem ve denetim loglarını filtreli ve sayfalı olarak döner |
+| `GET` | `/api/v1/department-head/logs/summary` | `BOLUM_BASKANI` | Log özet metriklerini ve kategori/seviye dağılımlarını döner |
+| `GET` | `/api/v1/department-head/logs/export` | `BOLUM_BASKANI` | Filtrelenmiş sistem loglarını UTF-8 BOM'lu CSV olarak indirir |
+| `DELETE` | `/api/v1/department-head/logs/purge` | `BOLUM_BASKANI` | Belirtilen günden eski denetim loglarını temizler (en az 7 gün) |
 
 ---
 
@@ -203,6 +210,9 @@ Proje kök dizininde `.env.example` dosyasını `.env` adıyla kopyalayıp doldu
 | `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | ✔ | PostgreSQL bağlantısı (`DB_PORT` varsayılan 5432). |
 | `VITE_API_BASE_URL` | ✔ | Tarayıcının backend'e eriştiği adres (frontend, kökteki `.env`'i okur). |
 | `PORT`, `FRONTEND_PORT`, `DB_DOCKER_PORT`, `NODE_ENV` | – | Port / ortam ayarları. |
+| `LOG_LEVEL`, `LOG_FORMAT`, `LOG_TO_FILE`, `LOG_DIR` | – | Yapısal loglama seviyesi (`debug`/`info`/`warn`/`error`/`silent`), formatı (`pretty`/`json`) ve dosya çıktısı. |
+| `LOG_MAX_SIZE_MB`, `LOG_RETENTION_DAYS` | – | Günlük/boyut bazlı log dosyası rotasyonu (varsayılan 10 MB, 30 gün). |
+| `AUDIT_LOG_ENABLED`, `AUDIT_LOG_RETENTION_DAYS` | – | PostgreSQL `sistem_loglari` denetim kaydı ve saklama süresi (varsayılan 180 gün). |
 
 ```env
 UNIVERSITY_API_BASE_URL=https://tf.selcuk.edu.tr/testapi
@@ -263,6 +273,10 @@ Her katmanın kendi otomatik test paketi bulunmaktadır:
 
 ## 10. Güvenlik ve Mimari Notlar
 
+- **Loglama ve Denetim İzleri (Audit Trail)**:
+  - **Uygulama & HTTP Logları**: `backend/services/logger.js` ve `backend/middleware/requestLogger.js` her HTTP isteğine `X-Request-Id` korelasyon kimliği atar, `AsyncLocalStorage` ile tüm alt modül loglarını aynı isteğe bağlar, ortamına göre `pretty` veya tek satır NDJSON çıktısı üretir ve `backend/logs/` altında günlük/boyut rotasyonlu `app-YYYY-MM-DD.log` ve `error-YYYY-MM-DD.log` dosyalarına yazar.
+  - **KVKK Hassas Veri Maskeleme**: Şifreler, JWT token'lar, T.C. Kimlik Numaraları (`123******01`), telefon numaraları (`******45`), base64 fotoğraf/belge içerikleri ve danışman notu metinleri loglardan ve denetim kayıtlarından otomatik olarak maskelenir/hariç tutulur.
+  - **Veritabanı Denetim Logları**: Kritik kullanıcı/sistem işlemleri `sistem_loglari` tablosuna fail-safe biçimde kaydedilir; yalnızca backend REST API (`/api/v1/department-head/logs*`) ve veritabanı üzerinden sorgulanabilir veya CSV olarak dışa aktarılabilir.
 - **Salt Okunur Akademik Veriler**: Öğrenciler `PUT /api/v1/students/me/form` üzerinden yalnızca beyaz listedeki (`studentFormFields`) form alanlarını güncelleyebilir; GANO, sınıf, bölüm ve danışman gibi kurumsal alanlar üniversite API'sinden salt okunur çekilir.
 - **Danışman Sahiplik Kontrolü**: Tüm danışman notu işlemlerinde, hedef öğrencinin gerçekten oturum açan danışmana bağlı olduğu üniversite API üzerinden doğrulanır.
 - **CSV Injection Koruması**: `studentNotesExport.js` içinde `=`, `+`, `-`, `@` ile başlayan hücre değerleri CSV çıktısında güvenli biçimde kaçışlanır.

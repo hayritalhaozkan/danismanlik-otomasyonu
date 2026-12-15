@@ -118,3 +118,38 @@ CREATE INDEX IF NOT EXISTS idx_ogrenci_kayitlari_bolum
 
 CREATE INDEX IF NOT EXISTS idx_ogrenci_belgeleri_duyuru
     ON ogrenci_belgeleri(duyuru_id, ogrenci_no);
+
+CREATE TABLE IF NOT EXISTS sistem_loglari (
+    id BIGSERIAL PRIMARY KEY,
+    olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    seviye VARCHAR(16) NOT NULL DEFAULT 'INFO',
+    kategori VARCHAR(40) NOT NULL,
+    eylem VARCHAR(80) NOT NULL,
+    durum VARCHAR(20) NOT NULL DEFAULT 'BASARILI',
+    aktor_id VARCHAR(150) NOT NULL DEFAULT '',
+    aktor_ad_soyad VARCHAR(180) NOT NULL DEFAULT '',
+    aktor_rol VARCHAR(32) NOT NULL DEFAULT '',
+    hedef_tipi VARCHAR(40) NOT NULL DEFAULT '',
+    hedef_id VARCHAR(120) NOT NULL DEFAULT '',
+    mesaj VARCHAR(500) NOT NULL DEFAULT '',
+    istek_id VARCHAR(64) NOT NULL DEFAULT '',
+    http_metot VARCHAR(10) NOT NULL DEFAULT '',
+    http_yol VARCHAR(255) NOT NULL DEFAULT '',
+    http_durum SMALLINT,
+    ip_adresi VARCHAR(64) NOT NULL DEFAULT '',
+    kullanici_ajani VARCHAR(255) NOT NULL DEFAULT '',
+    detay JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE INDEX IF NOT EXISTS idx_sistem_loglari_tarih
+    ON sistem_loglari(olusturulma_tarihi DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_sistem_loglari_kategori_tarih
+    ON sistem_loglari(kategori, olusturulma_tarihi DESC);
+CREATE INDEX IF NOT EXISTS idx_sistem_loglari_eylem_tarih
+    ON sistem_loglari(eylem, olusturulma_tarihi DESC);
+CREATE INDEX IF NOT EXISTS idx_sistem_loglari_aktor
+    ON sistem_loglari(aktor_id, olusturulma_tarihi DESC);
+CREATE INDEX IF NOT EXISTS idx_sistem_loglari_hedef
+    ON sistem_loglari(hedef_tipi, hedef_id, olusturulma_tarihi DESC);
+CREATE INDEX IF NOT EXISTS idx_sistem_loglari_seviye
+    ON sistem_loglari(seviye, olusturulma_tarihi DESC);

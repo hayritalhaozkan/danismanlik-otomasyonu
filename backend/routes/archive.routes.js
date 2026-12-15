@@ -7,6 +7,12 @@ const {
   exportArchivedStudentsZipBuffer
 } = require('../services/archiveService');
 const { parseDocumentId, sanitizeDownloadFilename } = require('../services/documentsService');
+const {
+  AUDIT_CATEGORIES,
+  AUDIT_LEVELS,
+  AUDIT_STATUSES,
+  recordAuditEvent
+} = require('../services/auditService');
 
 const router = express.Router();
 
@@ -59,6 +65,20 @@ router.get('/api/v1/department-head/archive/export-zip', authenticateToken, asyn
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
     res.setHeader('Content-Length', String(zipBuffer.length));
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.ARCHIVE,
+        eylem: 'ARCHIVE_ZIP_EXPORTED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'ARCHIVE',
+        hedef_id: filename,
+        mesaj: `Arşiv kayıtları ZIP olarak dışa aktarıldı (${studentCount} öğrenci).`,
+        http_durum: 200,
+        detay: { bolum: bolum || 'ALL', ogrenci_sayisi: studentCount, zip_boyutu: zipBuffer.length }
+      },
+      req
+    );
     return res.send(zipBuffer);
   } catch (error) {
     return next(error);
@@ -70,6 +90,19 @@ router.get('/api/v1/department-head/archive/:studentNo', authenticateToken, asyn
 
   try {
     const detail = await getArchivedStudentDetail(req.params.studentNo);
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.ARCHIVE,
+        eylem: 'ARCHIVE_DETAIL_VIEWED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'STUDENT',
+        hedef_id: req.params.studentNo,
+        mesaj: `Arşivdeki ${req.params.studentNo} numaralı öğrenci kaydı incelendi.`,
+        http_durum: 200
+      },
+      req
+    );
     return res.status(200).json({
       success: true,
       data: detail
@@ -101,6 +134,20 @@ router.get('/api/v1/department-head/archive/:studentNo/documents/:docId/download
     const safeName = sanitizeDownloadFilename(doc.dosya_adi);
     res.setHeader('Content-Type', doc.mime_type);
     res.setHeader('Content-Disposition', `${disposition}; filename*=UTF-8''${encodeURIComponent(safeName)}`);
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.ARCHIVE,
+        eylem: 'ARCHIVE_DOCUMENT_DOWNLOADED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'DOCUMENT',
+        hedef_id: String(docId),
+        mesaj: `Arşivdeki ${studentNo} numaralı öğrencinin belgesi (#${docId}) indirildi.`,
+        http_durum: 200,
+        detay: { ogrenci_no: studentNo, dosya_adi: doc.dosya_adi }
+      },
+      req
+    );
     return res.send(doc.dosya_icerik);
   } catch (error) {
     return next(error);

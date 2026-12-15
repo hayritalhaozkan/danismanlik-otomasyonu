@@ -50,4 +50,33 @@ describe('loadConfig', () => {
       JWT_SECRET: 'x'.repeat(32)
     }).isProduction).toBe(true);
   });
+
+  it('provides environment-aware logging defaults and validates logging options', () => {
+    const devConfig = loadConfig(validEnv);
+    expect(devConfig.logging.level).toBe('debug');
+    expect(devConfig.logging.format).toBe('pretty');
+    expect(devConfig.logging.toFile).toBe(true);
+    expect(devConfig.logging.auditEnabled).toBe(true);
+    expect(devConfig.logging.maxSizeMb).toBe(10);
+    expect(devConfig.logging.retentionDays).toBe(30);
+    expect(devConfig.logging.auditRetentionDays).toBe(180);
+
+    const testConfig = loadConfig({ ...validEnv, NODE_ENV: 'test' });
+    expect(testConfig.logging.level).toBe('silent');
+    expect(testConfig.logging.toFile).toBe(false);
+    expect(testConfig.logging.auditEnabled).toBe(false);
+
+    const prodConfig = loadConfig({
+      ...validEnv,
+      NODE_ENV: 'production',
+      JWT_SECRET: 'x'.repeat(32)
+    });
+    expect(prodConfig.logging.level).toBe('info');
+    expect(prodConfig.logging.format).toBe('json');
+
+    expect(() => loadConfig({ ...validEnv, LOG_LEVEL: 'verbose' })).toThrow(/LOG_LEVEL/);
+    expect(() => loadConfig({ ...validEnv, LOG_FORMAT: 'xml' })).toThrow(/LOG_FORMAT/);
+    expect(() => loadConfig({ ...validEnv, LOG_MAX_SIZE_MB: '0' })).toThrow(/LOG_MAX_SIZE_MB/);
+    expect(() => loadConfig({ ...validEnv, LOG_RETENTION_DAYS: '9999' })).toThrow(/LOG_RETENTION_DAYS/);
+  });
 });

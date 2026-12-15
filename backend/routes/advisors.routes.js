@@ -8,6 +8,12 @@ const {
   parseStudentNoteInput,
   parseNoteId
 } = require('../services/notesService');
+const {
+  AUDIT_CATEGORIES,
+  AUDIT_LEVELS,
+  AUDIT_STATUSES,
+  recordAuditEvent
+} = require('../services/auditService');
 
 const router = express.Router();
 
@@ -107,6 +113,23 @@ router.post('/api/v1/advisors/me/notes/bulk', authenticateToken, async (req, res
                  olusturulma_tarihi, guncellenme_tarihi`,
       [requestedNos, noteType, content, advisorIdentifier, advisor.ad_soyad]
     );
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.ADVISOR_NOTE,
+        eylem: 'NOTE_BULK_CREATED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'STUDENT_BATCH',
+        hedef_id: `${requestedNos.length} öğrenci`,
+        mesaj: `${requestedNos.length} öğrenciye toplu danışman notu (${noteType}) eklendi.`,
+        http_durum: 201,
+        detay: {
+          not_turu: noteType,
+          ogrenci_sayisi: requestedNos.length
+        }
+      },
+      req
+    );
     return res.status(201).json({ success: true, data: insertResult.rows });
   } catch (error) {
     return next(error);
@@ -169,6 +192,24 @@ router.post('/api/v1/advisors/me/students/:studentNo/notes', authenticateToken, 
         advisor.ad_soyad
       ]
     );
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.ADVISOR_NOTE,
+        eylem: 'NOTE_CREATED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'STUDENT',
+        hedef_id: req.params.studentNo,
+        mesaj: `${req.params.studentNo} numaralı öğrenciye ${noteType} türünde danışman notu eklendi.`,
+        http_durum: 201,
+        detay: {
+          not_id: noteResult.rows[0]?.id,
+          not_turu: noteType,
+          ogrenci_no: req.params.studentNo
+        }
+      },
+      req
+    );
     return res.status(201).json({ success: true, data: noteResult.rows[0] });
   } catch (error) {
     return next(error);
@@ -212,6 +253,24 @@ router.patch('/api/v1/advisors/me/students/:studentNo/notes/:noteId', authentica
     if (noteResult.rowCount === 0) {
       return res.status(404).json({ success: false, error: 'Danışman notu bulunamadı.' });
     }
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.ADVISOR_NOTE,
+        eylem: 'NOTE_UPDATED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'STUDENT',
+        hedef_id: req.params.studentNo,
+        mesaj: `${req.params.studentNo} numaralı öğrencinin #${noteId} danışman notu güncellendi.`,
+        http_durum: 200,
+        detay: {
+          not_id: noteId,
+          not_turu: noteType,
+          ogrenci_no: req.params.studentNo
+        }
+      },
+      req
+    );
     return res.status(200).json({ success: true, data: noteResult.rows[0] });
   } catch (error) {
     return next(error);
@@ -236,6 +295,23 @@ router.delete('/api/v1/advisors/me/students/:studentNo/notes/:noteId', authentic
     if (deleteResult.rowCount === 0) {
       return res.status(404).json({ success: false, error: 'Danışman notu bulunamadı.' });
     }
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.ADVISOR_NOTE,
+        eylem: 'NOTE_DELETED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'STUDENT',
+        hedef_id: req.params.studentNo,
+        mesaj: `${req.params.studentNo} numaralı öğrencinin #${noteId} danışman notu silindi.`,
+        http_durum: 200,
+        detay: {
+          not_id: noteId,
+          ogrenci_no: req.params.studentNo
+        }
+      },
+      req
+    );
     return res.status(200).json({ success: true, message: 'Danışman notu silindi.' });
   } catch (error) {
     return next(error);

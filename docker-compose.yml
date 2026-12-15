@@ -40,8 +40,18 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET .env içinde tanımlı olmalı}
       UNIVERSITY_API_BASE_URL: ${UNIVERSITY_API_BASE_URL:?UNIVERSITY_API_BASE_URL .env içinde tanımlı olmalı}
       UNIVERSITY_API_OPENAPI_URL: ${UNIVERSITY_API_OPENAPI_URL:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+      LOG_FORMAT: ${LOG_FORMAT:-}
+      LOG_TO_FILE: ${LOG_TO_FILE:-}
+      LOG_DIR: ${LOG_DIR:-/usr/src/app/logs}
+      LOG_MAX_SIZE_MB: ${LOG_MAX_SIZE_MB:-10}
+      LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-30}
+      AUDIT_LOG_ENABLED: ${AUDIT_LOG_ENABLED:-true}
+      AUDIT_LOG_RETENTION_DAYS: ${AUDIT_LOG_RETENTION_DAYS:-180}
     ports:
       - "${PORT:-3000}:${PORT:-3000}"
+    volumes:
+      - backend_logs:/usr/src/app/logs
     depends_on:
       db:
         condition: service_healthy
@@ -66,6 +76,8 @@ services:
 
 volumes:
   postgres_data:
+    driver: local
+  backend_logs:
     driver: local
 
 networks:

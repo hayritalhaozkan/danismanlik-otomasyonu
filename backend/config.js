@@ -17,6 +17,8 @@ class ConfigError extends Error {
 }
 
 const MIN_PRODUCTION_SECRET_LENGTH = 32;
+const VALID_LOG_LEVELS = new Set(['debug', 'info', 'warn', 'error', 'silent']);
+const VALID_LOG_FORMATS = new Set(['json', 'pretty']);
 
 function readString(env, name) {
   const value = (env[name] || '').trim();
@@ -53,6 +55,33 @@ function readPort(env, name, fallback) {
   return port;
 }
 
+function readBoolean(env, name, fallback) {
+  const raw = (env[name] ?? '').toString().trim().toLowerCase();
+  if (!raw) return fallback;
+  if (['true', '1', 'yes', 'evet'].includes(raw)) return true;
+  if (['false', '0', 'no', 'hayir'].includes(raw)) return false;
+  throw new Error(`${name} geçerli bir boolean (true/false) olmalıdır.`);
+}
+
+function readPositiveIntRange(env, name, fallback, min, max) {
+  const raw = (env[name] ?? '').toString().trim();
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw new Error(`${name} ${min}-${max} arasında bir tam sayı olmalıdır.`);
+  }
+  return parsed;
+}
+
+function readEnum(env, name, validValues, fallback) {
+  const raw = (env[name] ?? '').toString().trim().toLowerCase();
+  if (!raw) return fallback;
+  if (!validValues.has(raw)) {
+    throw new Error(`${name} şu değerlerden biri olmalıdır: ${[...validValues].join(', ')}.`);
+  }
+  return raw;
+}
+
 function loadConfig(env = process.env) {
   const errors = [];
   const collect = (reader) => {
@@ -66,6 +95,7 @@ function loadConfig(env = process.env) {
 
   const nodeEnv = (env.NODE_ENV || 'development').trim();
   const isProduction = nodeEnv === 'production';
+  const isTest = nodeEnv === 'test';
 
   const universityApiBaseUrl = collect(() => readUrl(env, 'UNIVERSITY_API_BASE_URL'));
   const openApiOverride = (env.UNIVERSITY_API_OPENAPI_URL || '').trim();
@@ -95,6 +125,23 @@ function loadConfig(env = process.env) {
 
   const port = collect(() => readPort(env, 'PORT', 3000));
 
+  const logLevelDefault = isTest ? 'silent' : (isProduction ? 'info' : 'debug');
+  const logFormatDefault = isProduction ? 'json' : 'pretty';
+  const rawLogDir = (env.LOG_DIR || '').trim();
+  const logMaxSizeMb = collect(() => readPositiveIntRange(env, 'LOG_MAX_SIZE_MB', 10, 1, 500));
+
+  const logging = {
+    level: collect(() => readEnum(env, 'LOG_LEVEL', VALID_LOG_LEVELS, logLevelDefault)),
+    format: collect(() => readEnum(env, 'LOG_FORMAT', VALID_LOG_FORMATS, logFormatDefault)),
+    toFile: collect(() => readBoolean(env, 'LOG_TO_FILE', !isTest)),
+    dir: rawLogDir ? path.resolve(__dirname, rawLogDir) : path.resolve(__dirname, 'logs'),
+    maxSizeMb: logMaxSizeMb,
+    maxSizeBytes: (logMaxSizeMb || 10) * 1024 * 1024,
+    retentionDays: collect(() => readPositiveIntRange(env, 'LOG_RETENTION_DAYS', 30, 1, 3650)),
+    auditEnabled: collect(() => readBoolean(env, 'AUDIT_LOG_ENABLED', !isTest)),
+    auditRetentionDays: collect(() => readPositiveIntRange(env, 'AUDIT_LOG_RETENTION_DAYS', 180, 1, 3650))
+  };
+
   if (errors.length > 0) {
     throw new ConfigError(
       `Ortam yapılandırması eksik veya hatalı:\n - ${errors.join('\n - ')}\n` +
@@ -109,7 +156,8 @@ function loadConfig(env = process.env) {
     jwtSecret,
     db: Object.freeze(db),
     universityApiBaseUrl,
-    universityApiOpenApiUrl
+    universityApiOpenApiUrl,
+    logging: Object.freeze(logging)
   });
 }
 

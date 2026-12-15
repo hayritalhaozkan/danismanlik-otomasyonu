@@ -1,3 +1,5 @@
+const { logger: rootLogger } = require('./services/logger');
+
 class UniversityApiError extends Error {
   constructor(message, statusCode = 502) {
     super(message);
@@ -27,34 +29,54 @@ function normalizeTeachingType(value) {
 }
 
 class UniversityApiClient {
-  constructor(baseUrl) {
+  constructor(baseUrl, options = {}) {
     if (typeof baseUrl !== 'string' || !baseUrl.trim()) {
       throw new Error('UniversityApiClient için baseUrl zorunludur (UNIVERSITY_API_BASE_URL).');
     }
     this.baseUrl = baseUrl.trim().replace(/\/+$/, '');
+    this.logger = options.logger || rootLogger.child({ module: 'university-api' });
   }
 
   async request(path, options = {}) {
+    const method = options.method || 'GET';
+    const startNs = process.hrtime.bigint();
     let response;
     try {
       response = await fetch(`${this.baseUrl}${path}`, {
-        method: options.method || 'GET',
+        method,
         headers: options.body
           ? { 'Content-Type': 'application/json' }
           : undefined,
         body: options.body ? JSON.stringify(options.body) : undefined
       });
     } catch (error) {
+      const durationMs = Number((Number(process.hrtime.bigint() - startNs) / 1e6).toFixed(2));
+      this.logger.error('Üniversite API ağ hatası', {
+        method,
+        path,
+        durationMs,
+        error
+      });
       throw new UniversityApiError(
         'Üniversite bilgi servisine şu anda erişilemiyor.',
         502
       );
     }
 
+    const durationMs = Number((Number(process.hrtime.bigint() - startNs) / 1e6).toFixed(2));
+    const statusCode = response.status ?? (response.ok ? 200 : 502);
+
     let payload;
     try {
       payload = await response.json();
     } catch (error) {
+      this.logger.error('Üniversite API geçersiz JSON yanıtı döndürdü', {
+        method,
+        path,
+        statusCode,
+        durationMs,
+        error
+      });
       throw new UniversityApiError(
         'Üniversite bilgi servisi geçersiz bir yanıt döndürdü.',
         502
@@ -62,10 +84,33 @@ class UniversityApiClient {
     }
 
     if (!response.ok) {
+      this.logger.warn('Üniversite API isteği hata kodu döndürdü', {
+        method,
+        path,
+        statusCode,
+        durationMs,
+        detail: payload.detail || payload.error || undefined
+      });
       throw new UniversityApiError(
         payload.detail || payload.error || 'Üniversite bilgi servisi isteği reddetti.',
-        response.status
+        statusCode
       );
+    }
+
+    if (durationMs > 2000) {
+      this.logger.warn('Üniversite API yanıtı yavaş', {
+        method,
+        path,
+        statusCode,
+        durationMs
+      });
+    } else {
+      this.logger.debug('Üniversite API isteği tamamlandı', {
+        method,
+        path,
+        statusCode,
+        durationMs
+      });
     }
 
     return payload;

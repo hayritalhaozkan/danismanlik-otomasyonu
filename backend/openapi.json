@@ -18,7 +18,8 @@
     { "name": "Sağlık", "description": "Servis ve veritabanı durumu" },
     { "name": "Kimlik doğrulama", "description": "Oturum açma ve geçerli kullanıcı" },
     { "name": "Danışman", "description": "Danışman öğrenci listesi ve öğrenci notları" },
-    { "name": "Öğrenci", "description": "Öğrenci bilgileri ve bilgi formu" }
+    { "name": "Öğrenci", "description": "Öğrenci bilgileri ve bilgi formu" },
+    { "name": "Loglar", "description": "Bölüm Başkanı denetim ve sistem logu yönetimi" }
   ],
   "paths": {
     "/health": {
@@ -345,6 +346,121 @@
           "500": { "$ref": "#/components/responses/ServerError" }
         }
       }
+    },
+    "/api/v1/department-head/logs": {
+      "get": {
+        "tags": ["Loglar"],
+        "summary": "Sistem ve denetim loglarını filtreli ve sayfalı listele",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "seviye", "in": "query", "schema": { "type": "string", "enum": ["INFO", "WARN", "ERROR"] } },
+          { "name": "kategori", "in": "query", "schema": { "type": "string" } },
+          { "name": "eylem", "in": "query", "schema": { "type": "string" } },
+          { "name": "durum", "in": "query", "schema": { "type": "string", "enum": ["BASARILI", "BASARISIZ", "ENGELLENDI"] } },
+          { "name": "aktor_rol", "in": "query", "schema": { "type": "string" } },
+          { "name": "hedef_id", "in": "query", "schema": { "type": "string" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "baslangic", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "bitis", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sayfalı denetim logları listesi",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SystemLogsResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/department-head/logs/summary": {
+      "get": {
+        "tags": ["Loglar"],
+        "summary": "Sistem logu özet metriklerini getir",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "gun", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 365, "default": 7 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Özet log istatistikleri",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SystemLogSummaryResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/department-head/logs/export": {
+      "get": {
+        "tags": ["Loglar"],
+        "summary": "Filtrelenmiş sistem loglarını CSV olarak dışa aktar",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "UTF-8 BOM'lu CSV dosyası",
+            "content": {
+              "text/csv": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/department-head/logs/purge": {
+      "delete": {
+        "tags": ["Loglar"],
+        "summary": "Belirtilen günden eski sistem loglarını temizle",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "gun", "in": "query", "schema": { "type": "integer", "minimum": 7, "maximum": 3650 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Temizleme özeti",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "deletedCount": { "type": "integer" },
+                        "retentionDays": { "type": "integer" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
     }
   },
   "components": {
@@ -630,6 +746,68 @@
               "danisman": { "type": "string" }
             },
             "additionalProperties": true
+          }
+        }
+      },
+      "SystemLog": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "olusturulma_tarihi": { "type": "string", "format": "date-time" },
+          "seviye": { "type": "string", "enum": ["INFO", "WARN", "ERROR"] },
+          "kategori": { "type": "string" },
+          "eylem": { "type": "string" },
+          "durum": { "type": "string", "enum": ["BASARILI", "BASARISIZ", "ENGELLENDI"] },
+          "aktor_id": { "type": "string" },
+          "aktor_ad_soyad": { "type": "string" },
+          "aktor_rol": { "type": "string" },
+          "hedef_tipi": { "type": "string" },
+          "hedef_id": { "type": "string" },
+          "mesaj": { "type": "string" },
+          "istek_id": { "type": "string" },
+          "http_metot": { "type": "string" },
+          "http_yol": { "type": "string" },
+          "http_durum": { "type": "integer", "nullable": true },
+          "ip_adresi": { "type": "string" },
+          "kullanici_ajani": { "type": "string" },
+          "detay": { "type": "object" }
+        }
+      },
+      "SystemLogsResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SystemLog" }
+          },
+          "pagination": {
+            "type": "object",
+            "properties": {
+              "total": { "type": "integer" },
+              "page": { "type": "integer" },
+              "limit": { "type": "integer" },
+              "totalPages": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "SystemLogSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": {
+            "type": "object",
+            "properties": {
+              "gun": { "type": "integer" },
+              "toplam": { "type": "integer" },
+              "son_24_saat": { "type": "integer" },
+              "hata_sayisi": { "type": "integer" },
+              "uyari_sayisi": { "type": "integer" },
+              "basarisiz_giris_sayisi": { "type": "integer" },
+              "kategoriler": { "type": "array", "items": { "type": "object" } },
+              "seviyeler": { "type": "array", "items": { "type": "object" } }
+            }
           }
         }
       }

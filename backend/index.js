@@ -8,6 +8,8 @@ const { pool } = require('./db/pool');
 const { ensureDatabaseTables } = require('./db/schema');
 const { seedDemoArchivedStudent } = require('./seedArchiveDemo');
 const { universityApi } = require('./services/universityClient');
+const { logger } = require('./services/logger');
+const { requestLogger } = require('./middleware/requestLogger');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
 const authRoutes = require('./routes/auth.routes');
@@ -16,10 +18,12 @@ const scholarshipRoutes = require('./routes/scholarship.routes');
 const officeHoursRoutes = require('./routes/officeHours.routes');
 const documentsRoutes = require('./routes/documents.routes');
 const archiveRoutes = require('./routes/archive.routes');
+const logsRoutes = require('./routes/logs.routes');
 const studentsRoutes = require('./routes/students.routes');
 
 const app = express();
 const PORT = config.port;
+const appLogger = logger.child({ module: 'app' });
 
 ensureDatabaseTables()
   .then(async () => {
@@ -32,16 +36,18 @@ ensureDatabaseTables()
     }
   })
   .catch((error) => {
-    console.error('[DB Şema Hazırlama Hatası]:', error.message);
+    appLogger.error('Veritabanı şeması hazırlanırken hata oluştu', { error });
   });
 
 // Middleware
 app.use(cors({
   origin: '*',
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+  exposedHeaders: ['X-Request-Id', 'Content-Disposition']
 }));
 
+app.use(requestLogger);
 app.use(express.json({ limit: '10mb' }));
 
 // Swagger UI
@@ -58,11 +64,6 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(null, {
   }
 }));
 
-app.use((req, res, next) => {
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl}`);
-  next();
-});
-
 // Routes (studentsRoutes must be mounted after specific /students/me/* routers)
 app.use(authRoutes);
 app.use(advisorsRoutes);
@@ -70,6 +71,7 @@ app.use(scholarshipRoutes);
 app.use(officeHoursRoutes);
 app.use(documentsRoutes);
 app.use(archiveRoutes);
+app.use(logsRoutes);
 app.use(studentsRoutes);
 
 // Error handlers
@@ -77,14 +79,27 @@ app.use(notFoundHandler);
 app.use(errorHandler);
 
 if (require.main === module) {
+  process.on('unhandledRejection', (reason) => {
+    appLogger.error('Yakalanmamış Promise reddi (unhandledRejection)', {
+      error: reason instanceof Error ? reason : new Error(String(reason))
+    });
+  });
+
+  process.on('uncaughtException', (error) => {
+    appLogger.error('Yakalanmamış istisna (uncaughtException)', { error });
+  });
+
   app.listen(PORT, () => {
-    console.log(`====================================================`);
-    console.log(` Selçuk Danışmanlık API Servisi Aktif!              `);
-    console.log(` Port        : ${PORT}                             `);
-    console.log(` URL         : http://localhost:${PORT}             `);
-    console.log(` Swagger     : http://localhost:${PORT}/api-docs/    `);
-    console.log(` Form API    : http://localhost:${PORT}/api/v1/students/me/form`);
-    console.log(`====================================================`);
+    appLogger.info('Selçuk Danışmanlık API servisi başlatıldı', {
+      port: PORT,
+      nodeEnv: config.nodeEnv,
+      url: `http://localhost:${PORT}`,
+      swaggerUrl: `http://localhost:${PORT}/api-docs/`,
+      logLevel: config.logging.level,
+      logFormat: config.logging.format,
+      logToFile: config.logging.toFile,
+      auditLogEnabled: config.logging.auditEnabled
+    });
   });
 }
 

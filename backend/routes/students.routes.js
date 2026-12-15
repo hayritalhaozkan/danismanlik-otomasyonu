@@ -9,6 +9,12 @@ const {
   getStudentWithForm,
   assertCanAccessStudent
 } = require('../services/studentFormService');
+const {
+  AUDIT_CATEGORIES,
+  AUDIT_LEVELS,
+  AUDIT_STATUSES,
+  recordAuditEvent
+} = require('../services/auditService');
 
 const router = express.Router();
 
@@ -71,6 +77,26 @@ router.put('/api/v1/students/me/form', authenticateToken, async (req, res, next)
       [studentId, studentNo, JSON.stringify(formData)]
     );
 
+    const updatedFields = Object.keys(formData);
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.STUDENT_FORM,
+        eylem: 'STUDENT_FORM_UPDATED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'STUDENT',
+        hedef_id: String(studentNo),
+        mesaj: `${studentNo} numaralı öğrenci bilgi formunu güncelledi (${updatedFields.length} alan).`,
+        http_durum: 200,
+        detay: {
+          guncellenen_alanlar: updatedFields,
+          alan_sayisi: updatedFields.length,
+          ...(Object.hasOwn(formData, 'kvkk_onay') ? { kvkk_onay: formData.kvkk_onay } : {})
+        }
+      },
+      req
+    );
+
     return res.status(200).json({
       success: true,
       message: 'Öğrenci Bilgi Formu başarıyla kaydedildi.',
@@ -92,6 +118,23 @@ router.get('/api/v1/students/:ogrenci_no', authenticateToken, async (req, res, n
     await assertCanAccessStudent(req.user, ogrenciNo);
     const student = await universityApi.getStudentByNumber(ogrenciNo);
     const studentWithForm = await mergeStudentWithForm(student);
+
+    if (String(req.user?.ogrenci_no || '').trim() !== ogrenciNo) {
+      recordAuditEvent(
+        {
+          seviye: AUDIT_LEVELS.INFO,
+          kategori: AUDIT_CATEGORIES.STUDENT_FORM,
+          eylem: 'STUDENT_PROFILE_VIEWED',
+          durum: AUDIT_STATUSES.BASARILI,
+          hedef_tipi: 'STUDENT',
+          hedef_id: ogrenciNo,
+          mesaj: `${ogrenciNo} numaralı öğrencinin profili görüntülendi.`,
+          http_durum: 200
+        },
+        req
+      );
+    }
+
     return res.status(200).json({
       success: true,
       data: studentWithForm

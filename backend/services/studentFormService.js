@@ -1,6 +1,9 @@
 const { pool } = require('../db/pool');
 const { universityApi } = require('./universityClient');
 const { isAdvisorUser, isDepartmentHead } = require('../middleware/auth');
+const { logger } = require('./logger');
+
+const studentFormLogger = logger.child({ module: 'student-form' });
 
 const studentFormFields = [
   'tc_kimlik_no', 'ogretim_turu', 'cep_tel', 'eposta', 'foto',
@@ -146,7 +149,10 @@ async function getAdvisorWithStudentForms(advisorId) {
     const syncResult = await syncAdvisorStudentsSnapshot(advisor);
     manuallyArchivedNos = syncResult.manuallyArchivedNos || new Set();
   } catch (syncError) {
-    console.error('[Arşiv Senkronizasyon Hatası]:', syncError.message);
+    studentFormLogger.error('Arşiv senkronizasyon hatası', {
+      advisorId,
+      error: syncError
+    });
   }
 
   const activeStudents = (advisor.ogrenciler || []).filter(

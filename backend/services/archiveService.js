@@ -2,6 +2,15 @@ const { pool } = require('../db/pool');
 const { universityApi } = require('./universityClient');
 const { editableFormData } = require('./studentFormService');
 const { buildZipBuffer } = require('../zipBuilder');
+const { logger } = require('./logger');
+const {
+  AUDIT_CATEGORIES,
+  AUDIT_LEVELS,
+  AUDIT_STATUSES,
+  recordAuditEvent
+} = require('./auditService');
+
+const archiveLogger = logger.child({ module: 'archive' });
 
 const INACTIVE_STATUS_KEYWORDS = ['MEZUN', 'KAYIT SİL', 'KAYDI SİL', 'İLİŞİK KES', 'PASİF', 'TERK', 'AYRIL'];
 
@@ -241,6 +250,30 @@ async function syncAdvisorStudentsSnapshot(advisor) {
         }
       });
     }
+  }
+
+  if (autoArchived.length > 0) {
+    archiveLogger.info('Öğrenciler otomatik arşive alındı', {
+      advisorEmail,
+      count: autoArchived.length,
+      studentNos: autoArchived
+    });
+    recordAuditEvent({
+      seviye: AUDIT_LEVELS.INFO,
+      kategori: AUDIT_CATEGORIES.ARCHIVE,
+      eylem: 'STUDENT_AUTO_ARCHIVED',
+      durum: AUDIT_STATUSES.BASARILI,
+      aktor_id: 'system',
+      aktor_ad_soyad: 'Sistem (Otomatik)',
+      aktor_rol: 'SYSTEM',
+      hedef_tipi: 'STUDENT_BATCH',
+      hedef_id: `${autoArchived.length} öğrenci`,
+      mesaj: `${autoArchived.length} öğrenci ÖBS senkronizasyonu sonucunda otomatik arşive alındı.`,
+      detay: {
+        danisman_eposta: advisorEmail,
+        ogrenci_nolar: autoArchived
+      }
+    });
   }
 
   return { manuallyArchivedNos, autoArchived };

@@ -1,17 +1,20 @@
 const { pool, universityApi, ensureDatabaseTables } = require('./index');
 const { seedAllDemoData } = require('./seedDemoForms');
 const { seedDemoArchivedStudent } = require('./seedArchiveDemo');
+const { logger } = require('./services/logger');
+
+const seedLogger = logger.child({ module: 'seed' });
 
 async function main() {
   try {
-    console.log('[Seed]: Veritabanı tabloları kontrol ediliyor...');
+    seedLogger.info('Veritabanı tabloları kontrol ediliyor...');
     await ensureDatabaseTables();
-    console.log('[Seed]: Demo veriler yükleniyor...');
+    seedLogger.info('Demo veriler yükleniyor...');
     const summary = await seedAllDemoData(pool, universityApi);
     const archiveDemo = await seedDemoArchivedStudent(pool);
-    console.log('[Seed]: Tamamlandı:', JSON.stringify({ ...summary, archiveDemo }));
+    seedLogger.info('Seed tamamlandı', { summary: { ...summary, archiveDemo } });
   } catch (error) {
-    console.error('[Seed Hatası]:', error.message);
+    seedLogger.error('Seed hatası', { error });
     process.exitCode = 1;
   } finally {
     await pool.end();

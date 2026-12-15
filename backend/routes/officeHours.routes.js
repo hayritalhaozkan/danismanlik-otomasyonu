@@ -3,6 +3,12 @@ const { pool } = require('../db/pool');
 const { universityApi } = require('../services/universityClient');
 const { authenticateToken, isAdvisorUser, isDepartmentHead } = require('../middleware/auth');
 const { parseOfficeHoursInput, sortOfficeHoursRows } = require('../services/officeHoursService');
+const {
+  AUDIT_CATEGORIES,
+  AUDIT_LEVELS,
+  AUDIT_STATUSES,
+  recordAuditEvent
+} = require('../services/auditService');
 
 const router = express.Router();
 
@@ -71,6 +77,20 @@ router.put('/api/v1/advisors/me/office-hours', authenticateToken, async (req, re
       }
 
       await client.query('COMMIT');
+      recordAuditEvent(
+        {
+          seviye: AUDIT_LEVELS.INFO,
+          kategori: AUDIT_CATEGORIES.OFFICE_HOURS,
+          eylem: 'OFFICE_HOURS_UPDATED',
+          durum: AUDIT_STATUSES.BASARILI,
+          hedef_tipi: 'ADVISOR',
+          hedef_id: advisorEmail,
+          mesaj: `Görüşme saatleri güncellendi (${inserted.length} kayıt).`,
+          http_durum: 200,
+          detay: { slot_sayisi: inserted.length }
+        },
+        req
+      );
       return res.status(200).json({
         success: true,
         message: 'Danışman görüşme saatleri kaydedildi.',
