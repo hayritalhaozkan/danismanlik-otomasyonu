@@ -6,6 +6,7 @@ const openapiSpec = require('./openapi.json');
 
 const { pool } = require('./db/pool');
 const { ensureDatabaseTables } = require('./db/schema');
+const { seedDemoArchivedStudent } = require('./seedArchiveDemo');
 const { universityApi } = require('./services/universityClient');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
@@ -20,9 +21,19 @@ const studentsRoutes = require('./routes/students.routes');
 const app = express();
 const PORT = config.port;
 
-ensureDatabaseTables().catch((error) => {
-  console.error('[DB Şema Hazırlama Hatası]:', error.message);
-});
+ensureDatabaseTables()
+  .then(async () => {
+    if (
+      require.main === module &&
+      process.env.NODE_ENV !== 'production' &&
+      process.env.DISABLE_DEMO_SEED !== 'true'
+    ) {
+      await seedDemoArchivedStudent(pool);
+    }
+  })
+  .catch((error) => {
+    console.error('[DB Şema Hazırlama Hatası]:', error.message);
+  });
 
 // Middleware
 app.use(cors({

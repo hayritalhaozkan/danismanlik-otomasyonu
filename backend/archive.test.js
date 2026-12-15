@@ -233,18 +233,63 @@ describe('Öğrenci Arşivleme Sistemi', () => {
       expect(res.body.data.documents).toHaveLength(1);
     });
 
-    it('bölüm başkanı arşivdeki öğrenciyi geri çıkarabilir', async () => {
-      jest.spyOn(pool, 'query').mockResolvedValueOnce({
-        rowCount: 1,
-        rows: [{ ogrenci_no: '202633001', arsivli: false }]
-      });
-
+    it('manuel arşivleme ve manuel geri alma uç noktaları kapalı olmalıdır', async () => {
+      const archiveRes = await request(app)
+        .post('/api/v1/department-head/archive/202633001')
+        .set('Authorization', `Bearer ${deptHeadToken}`);
       const restoreRes = await request(app)
         .post('/api/v1/department-head/archive/202633001/restore')
         .set('Authorization', `Bearer ${deptHeadToken}`);
 
-      expect(restoreRes.status).toBe(200);
-      expect(restoreRes.body.data.arsivli).toBe(false);
+      expect(archiveRes.status).toBe(404);
+      expect(restoreRes.status).toBe(404);
+    });
+
+    it('bölüm başkanı arşiv kayıtlarını CSV içeren ZIP olarak indirebilir', async () => {
+      jest.spyOn(pool, 'query')
+        .mockResolvedValueOnce({
+          rows: [{
+            ogrenci_no: '202133001',
+            ad_soyad: 'Mehmet Demir',
+            fakulte: 'Teknoloji Fakültesi',
+            bolum: 'Bilgisayar Mühendisliği',
+            sinif: 4,
+            gano: '3.42',
+            danisman_ad_soyad: 'Prof. Dr. Onur Ekinci',
+            danisman_eposta: 'oekinci@selcuk.edu.tr',
+            arsivlenme_tarihi: '2026-12-01T10:00:00.000Z',
+            arsiv_nedeni: 'Listeden düştü',
+            form_data: { kan_grubu: 'A Rh+' }
+          }]
+        })
+        .mockResolvedValueOnce({
+          rows: [{
+            ogrenci_no: '202133001',
+            ogrenci_ad_soyad: 'Mehmet Demir',
+            not_turu: 'AKADEMIK',
+            icerik: 'Not içeriği',
+            yazan_danisman_ad_soyad: 'Prof. Dr. Onur Ekinci',
+            olusturulma_tarihi: '2026-11-01T10:00:00.000Z'
+          }]
+        });
+
+      const res = await request(app)
+        .get('/api/v1/department-head/archive/export-zip')
+        .set('Authorization', `Bearer ${deptHeadToken}`)
+        .buffer(true)
+        .parse((resStream, cb) => {
+          const chunks = [];
+          resStream.on('data', (chunk) => chunks.push(chunk));
+          resStream.on('end', () => cb(null, Buffer.concat(chunks)));
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toContain('application/zip');
+      expect(res.body.slice(0, 2).toString('utf8')).toBe('PK');
+      expect(res.body.toString('utf8')).toContain('arsiv_ogrenciler_ve_formlar.csv');
+      expect(res.body.toString('utf8')).toContain('arsiv_danisman_notlari.csv');
+      expect(res.body.toString('utf8')).toContain('arsiv_tum_bilgiler_birlesik.csv');
+      expect(res.body.toString('utf8')).not.toContain('arsiv_belgeler_listesi.csv');
     });
   });
 });

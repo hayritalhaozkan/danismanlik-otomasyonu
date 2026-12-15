@@ -708,7 +708,6 @@ export default function DepartmentHeadDashboard({
             apiBaseUrl={apiBaseUrl}
             departmentName={departmentName}
             criteria={criteria}
-            onStudentRestored={fetchAdvisors}
           />
         </section>
       ) : activeTab === 'office_hours' ? (

@@ -1,6 +1,7 @@
 const { pool } = require('../db/pool');
 const { universityApi } = require('./universityClient');
 const { editableFormData } = require('./studentFormService');
+const { buildZipBuffer } = require('../zipBuilder');
 
 const INACTIVE_STATUS_KEYWORDS = ['MEZUN', 'KAYIT SİL', 'KAYDI SİL', 'İLİŞİK KES', 'PASİF', 'TERK', 'AYRIL'];
 
@@ -227,7 +228,7 @@ async function syncAdvisorStudentsSnapshot(advisor) {
               `UPDATE ogrenci_kayitlari
                SET arsivli = TRUE,
                    arsiv_kaynagi = 'OTOMATIK',
-                   arsiv_nedeni = 'Üniversite sisteminden (ÖBS) kaldırıldığı için otomatik arşivlendi.',
+                   arsiv_nedeni = 'Üniversite sisteminden kaldırıldığı için otomatik arşivlendi.',
                    arsivleyen_eposta = NULL,
                    arsivleyen_ad_soyad = 'Sistem (Otomatik)',
                    arsivlenme_tarihi = CURRENT_TIMESTAMP,
@@ -457,12 +458,184 @@ async function restoreArchivedStudent(studentNo) {
   return updateRes.rows[0];
 }
 
+function csvEscape(value) {
+  const text = String(value ?? '');
+  const safeText = /^[\s]*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safeText.replaceAll('"', '""')}"`;
+}
+
+function buildCsvContent(columns, rows) {
+  const header = columns.map((col) => csvEscape(col.header)).join(',');
+  const lines = rows.map((row) => columns.map((col) => csvEscape(row[col.key])).join(','));
+  return `\uFEFF${[header, ...lines].join('\r\n')}`;
+}
+
+async function exportArchivedStudentsZipBuffer({ bolum = '', search = '' } = {}) {
+  const conditions = ['k.arsivli = TRUE'];
+  const params = [];
+
+  if (bolum && bolum !== 'ALL') {
+    params.push(bolum.trim());
+    conditions.push(`LOWER(k.bolum) = LOWER($${params.length})`);
+  }
+  if (search && search.trim()) {
+    params.push(`%${search.trim()}%`);
+    conditions.push(
+      `(k.ogrenci_no ILIKE $${params.length} OR k.ad_soyad ILIKE $${params.length} OR k.danisman_ad_soyad ILIKE $${params.length})`
+    );
+  }
+
+  const studentsRes = await pool.query(
+    `SELECT k.*, f.form_data
+     FROM ogrenci_kayitlari k
+     LEFT JOIN ogrenci_formlari f ON f.ogrenci_no = k.ogrenci_no
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY k.arsivlenme_tarihi DESC NULLS LAST, k.ogrenci_no ASC`,
+    params
+  );
+
+  const studentNos = studentsRes.rows.map((r) => r.ogrenci_no);
+  let notesRows = [];
+
+  if (studentNos.length > 0) {
+    const notesRes = await pool.query(
+      `SELECT n.ogrenci_no, k.ad_soyad AS ogrenci_ad_soyad, n.not_turu, n.icerik,
+              n.yazan_danisman_ad_soyad, n.yazan_danisman_sicil_no,
+              n.guncelleyen_danisman_ad_soyad, n.olusturulma_tarihi
+       FROM ogrenci_notlari n
+       LEFT JOIN ogrenci_kayitlari k ON k.ogrenci_no = n.ogrenci_no
+       WHERE n.ogrenci_no = ANY($1::varchar[])
+       ORDER BY n.ogrenci_no ASC, n.olusturulma_tarihi DESC`,
+      [studentNos]
+    );
+    notesRows = notesRes.rows;
+  }
+
+  const studentColumns = [
+    { header: 'Öğrenci No', key: 'ogrenci_no' },
+    { header: 'Ad Soyad', key: 'ad_soyad' },
+    { header: 'Fakülte', key: 'fakulte' },
+    { header: 'Bölüm', key: 'bolum' },
+    { header: 'Sınıf', key: 'sinif' },
+    { header: 'GANO', key: 'gano' },
+    { header: 'Son Danışman', key: 'danisman_ad_soyad' },
+    { header: 'Danışman E-Posta', key: 'danisman_eposta' },
+    { header: 'Arşivlenme Tarihi', key: 'arsivlenme_tarihi' },
+    { header: 'Arşiv Nedeni', key: 'arsiv_nedeni' },
+    { header: 'T.C. Kimlik No', key: 'tc_kimlik_no' },
+    { header: 'Öğretim Türü', key: 'ogretim_turu' },
+    { header: 'Cep Tel', key: 'cep_tel' },
+    { header: 'E-Posta', key: 'eposta' },
+    { header: 'Kan Grubu', key: 'kan_grubu' },
+    { header: 'Doğum Yeri', key: 'dogum_yeri' },
+    { header: 'Doğum Tarihi', key: 'dogum_tarihi' },
+    { header: 'İkamet Türü', key: 'ikamet_turu' },
+    { header: 'Adres', key: 'adres' },
+    { header: 'Aile İli', key: 'aile_ili' },
+    { header: 'Aile Telefonu', key: 'aile_telefon' },
+    { header: 'Aile Aylık Geliri (TL)', key: 'aile_aylik_gelir' },
+    { header: 'Aile Oturduğu Ev', key: 'aile_oturdugu_ev' },
+    { header: 'Toplam Kardeş Sayısı', key: 'toplam_kardes_sayisi' },
+    { header: 'Burs Alıyor mu?', key: 'burs_aliyor_mu' },
+    { header: 'Öğrenim Kredisi Alıyor mu?', key: 'ogrenim_kredisi_aliyor_mu' },
+    { header: 'Engel Durumu', key: 'engel_durumu' },
+    { header: 'Şehit/Gazi Çocuğu', key: 'sehit_gazi_cocugu' },
+    { header: 'Yetiştirme Yurdu', key: 'yetistirme_yurdu' }
+  ];
+
+  const flattenedStudents = studentsRes.rows.map((row) => {
+    const form = editableFormData(row.form_data || {});
+    return {
+      ogrenci_no: row.ogrenci_no,
+      ad_soyad: row.ad_soyad,
+      fakulte: row.fakulte,
+      bolum: row.bolum,
+      sinif: row.sinif ?? '',
+      gano: row.gano ?? '',
+      danisman_ad_soyad: row.danisman_ad_soyad,
+      danisman_eposta: row.danisman_eposta,
+      arsivlenme_tarihi: row.arsivlenme_tarihi ? new Date(row.arsivlenme_tarihi).toISOString() : '',
+      arsiv_nedeni: row.arsiv_nedeni || '',
+      ...form
+    };
+  });
+
+  const noteColumns = [
+    { header: 'Öğrenci No', key: 'ogrenci_no' },
+    { header: 'Öğrenci Ad Soyad', key: 'ogrenci_ad_soyad' },
+    { header: 'Not Türü', key: 'not_turu' },
+    { header: 'İçerik', key: 'icerik' },
+    { header: 'Yazan Danışman', key: 'yazan_danisman_ad_soyad' },
+    { header: 'Son Güncelleyen', key: 'guncelleyen_danisman_ad_soyad' },
+    { header: 'Oluşturulma Tarihi', key: 'olusturulma_tarihi' }
+  ];
+
+  const docColumns = [
+    { header: 'Öğrenci No', key: 'ogrenci_no' },
+    { header: 'Öğrenci Ad Soyad', key: 'ogrenci_ad_soyad' },
+    { header: 'Belge Türü', key: 'belge_turu' },
+    { header: 'Açıklama', key: 'aciklama' },
+    { header: 'Dosya Adı', key: 'dosya_adi' },
+    { header: 'MIME Türü', key: 'mime_type' },
+    { header: 'Boyut (Byte)', key: 'dosya_boyutu' },
+    { header: 'Yüklenme Tarihi', key: 'olusturulma_tarihi' }
+  ];
+
+  const notesByStudentNo = new Map();
+  for (const note of notesRows) {
+    const list = notesByStudentNo.get(note.ogrenci_no) || [];
+    const dateStr = note.olusturulma_tarihi
+      ? new Date(note.olusturulma_tarihi).toISOString().slice(0, 16).replace('T', ' ')
+      : '';
+    const author = note.yazan_danisman_ad_soyad || '';
+    const headerPart = [dateStr, note.not_turu, author].filter(Boolean).join(' | ');
+    list.push(`[${headerPart}] ${note.icerik || ''}`);
+    notesByStudentNo.set(note.ogrenci_no, list);
+  }
+
+  const combinedColumns = [
+    ...studentColumns,
+    { header: 'Danışman Not Sayısı', key: 'not_sayisi' },
+    { header: 'Danışman Notları', key: 'danisman_notlari' }
+  ];
+
+  const combinedRows = flattenedStudents.map((student) => {
+    const studentNotes = notesByStudentNo.get(student.ogrenci_no) || [];
+    return {
+      ...student,
+      not_sayisi: studentNotes.length,
+      danisman_notlari: studentNotes.join('\n')
+    };
+  });
+
+  const entries = [
+    {
+      name: 'arsiv_ogrenciler_ve_formlar.csv',
+      content: Buffer.from(buildCsvContent(studentColumns, flattenedStudents), 'utf8')
+    },
+    {
+      name: 'arsiv_danisman_notlari.csv',
+      content: Buffer.from(buildCsvContent(noteColumns, notesRows), 'utf8')
+    },
+    {
+      name: 'arsiv_tum_bilgiler_birlesik.csv',
+      content: Buffer.from(buildCsvContent(combinedColumns, combinedRows), 'utf8')
+    }
+  ];
+
+  return {
+    zipBuffer: buildZipBuffer(entries),
+    studentCount: flattenedStudents.length
+  };
+}
+
 module.exports = {
   buildStudentSnapshotRow,
   isInactiveStudentStatus,
   syncAdvisorStudentsSnapshot,
   listArchivedStudents,
   getArchivedStudentDetail,
+  exportArchivedStudentsZipBuffer,
   manualArchiveStudent,
   restoreArchivedStudent
 };

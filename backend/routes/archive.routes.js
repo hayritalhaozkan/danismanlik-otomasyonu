@@ -4,7 +4,7 @@ const { authenticateToken, isDepartmentHead } = require('../middleware/auth');
 const {
   listArchivedStudents,
   getArchivedStudentDetail,
-  restoreArchivedStudent
+  exportArchivedStudentsZipBuffer
 } = require('../services/archiveService');
 const { parseDocumentId, sanitizeDownloadFilename } = require('../services/documentsService');
 
@@ -35,6 +35,31 @@ router.get('/api/v1/department-head/archive', authenticateToken, async (req, res
       data: result.students,
       departments: result.departments
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/api/v1/department-head/archive/export-zip', authenticateToken, async (req, res, next) => {
+  if (!requireDepartmentHead(req, res)) return;
+
+  try {
+    const bolum = typeof req.query.bolum === 'string' ? req.query.bolum : '';
+    const search = typeof req.query.q === 'string' ? req.query.q : '';
+    const { zipBuffer, studentCount } = await exportArchivedStudentsZipBuffer({ bolum, search });
+    if (studentCount === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Dışa aktarılacak arşiv kaydı bulunamadı.'
+      });
+    }
+
+    const dateTag = new Date().toISOString().slice(0, 10);
+    const filename = `ogrenci_arsivi_csv_${dateTag}.zip`;
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
+    res.setHeader('Content-Length', String(zipBuffer.length));
+    return res.send(zipBuffer);
   } catch (error) {
     return next(error);
   }
@@ -77,21 +102,6 @@ router.get('/api/v1/department-head/archive/:studentNo/documents/:docId/download
     res.setHeader('Content-Type', doc.mime_type);
     res.setHeader('Content-Disposition', `${disposition}; filename*=UTF-8''${encodeURIComponent(safeName)}`);
     return res.send(doc.dosya_icerik);
-  } catch (error) {
-    return next(error);
-  }
-});
-
-router.post('/api/v1/department-head/archive/:studentNo/restore', authenticateToken, async (req, res, next) => {
-  if (!requireDepartmentHead(req, res)) return;
-
-  try {
-    const restored = await restoreArchivedStudent(req.params.studentNo);
-    return res.status(200).json({
-      success: true,
-      message: 'Öğrenci arşivden geri alındı.',
-      data: restored
-    });
   } catch (error) {
     return next(error);
   }
