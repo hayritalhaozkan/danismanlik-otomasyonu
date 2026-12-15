@@ -7,6 +7,7 @@ const openapiSpec = require('./openapi.json');
 const { pool } = require('./db/pool');
 const { ensureDatabaseTables } = require('./db/schema');
 const { seedDemoArchivedStudent } = require('./seedArchiveDemo');
+const { loadSavedDataApiUrl } = require('./services/systemSettingsService');
 const { universityApi } = require('./services/universityClient');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
@@ -16,6 +17,7 @@ const scholarshipRoutes = require('./routes/scholarship.routes');
 const officeHoursRoutes = require('./routes/officeHours.routes');
 const documentsRoutes = require('./routes/documents.routes');
 const archiveRoutes = require('./routes/archive.routes');
+const systemSettingsRoutes = require('./routes/systemSettings.routes');
 const studentsRoutes = require('./routes/students.routes');
 
 const app = express();
@@ -23,12 +25,14 @@ const PORT = config.port;
 
 ensureDatabaseTables()
   .then(async () => {
-    if (
-      require.main === module &&
-      process.env.NODE_ENV !== 'production' &&
-      process.env.DISABLE_DEMO_SEED !== 'true'
-    ) {
-      await seedDemoArchivedStudent(pool);
+    if (require.main === module) {
+      await loadSavedDataApiUrl();
+      if (
+        process.env.NODE_ENV !== 'production' &&
+        process.env.DISABLE_DEMO_SEED !== 'true'
+      ) {
+        await seedDemoArchivedStudent(pool);
+      }
     }
   })
   .catch((error) => {
@@ -70,6 +74,7 @@ app.use(scholarshipRoutes);
 app.use(officeHoursRoutes);
 app.use(documentsRoutes);
 app.use(archiveRoutes);
+app.use(systemSettingsRoutes);
 app.use(studentsRoutes);
 
 // Error handlers

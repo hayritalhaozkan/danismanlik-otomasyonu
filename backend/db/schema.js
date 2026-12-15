@@ -146,6 +146,13 @@ async function ensureDatabaseTables() {
       ON ogrenci_kayitlari(danisman_eposta, arsivli);
     CREATE INDEX IF NOT EXISTS idx_ogrenci_kayitlari_bolum
       ON ogrenci_kayitlari(bolum, arsivli);
+
+    CREATE TABLE IF NOT EXISTS sistem_ayarlari (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      university_data_api_url VARCHAR(500),
+      guncelleyen_ad_soyad VARCHAR(150),
+      guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   const legacyTablesResult = await pool.query(`

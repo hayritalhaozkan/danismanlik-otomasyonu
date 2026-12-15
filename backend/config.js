@@ -68,6 +68,12 @@ function loadConfig(env = process.env) {
   const isProduction = nodeEnv === 'production';
 
   const universityApiBaseUrl = collect(() => readUrl(env, 'UNIVERSITY_API_BASE_URL'));
+  const authApiOverride = (env.UNIVERSITY_AUTH_API_URL || '').trim();
+  const universityAuthApiBaseUrl = collect(() => (
+    authApiOverride
+      ? parseHttpUrl('UNIVERSITY_AUTH_API_URL', authApiOverride)
+      : universityApiBaseUrl
+  ));
   const openApiOverride = (env.UNIVERSITY_API_OPENAPI_URL || '').trim();
   const universityApiOpenApiUrl = collect(() => (
     openApiOverride
@@ -109,8 +115,9 @@ function loadConfig(env = process.env) {
     jwtSecret,
     db: Object.freeze(db),
     universityApiBaseUrl,
+    universityAuthApiBaseUrl,
     universityApiOpenApiUrl
   });
 }
 
-module.exports = { loadConfig, ConfigError, config: loadConfig() };
+module.exports = { loadConfig, ConfigError, parseHttpUrl, config: loadConfig() };
