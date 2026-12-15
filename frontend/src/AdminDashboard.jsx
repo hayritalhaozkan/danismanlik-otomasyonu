@@ -5,6 +5,7 @@ import {
   CalendarClock,
   ChevronLeft,
   ChevronRight,
+  Globe,
   Menu,
   UsersRound,
   X
@@ -23,6 +24,7 @@ import {
 } from './currencyFormat.js';
 import { DepartmentHeadOfficeHoursPanel } from './OfficeHoursPanel.jsx';
 import DepartmentArchivePanel from './components/DepartmentArchivePanel.jsx';
+import SystemApiSettingsPanel from './components/SystemApiSettingsPanel.jsx';
 
 export function ScholarshipCriteriaPanel({
   criteria,
@@ -638,7 +640,8 @@ export default function DepartmentHeadDashboard({
             { id: 'advisors', label: 'Danışmanlar & Öğrenciler', Icon: UsersRound },
             { id: 'criteria', label: 'Burs Puanlama Kriterleri', Icon: Award },
             { id: 'office_hours', label: 'Görüşme Saatleri', Icon: CalendarClock },
-            { id: 'archive', label: 'Öğrenci Arşivi', Icon: Archive }
+            { id: 'archive', label: 'Öğrenci Arşivi', Icon: Archive },
+            { id: 'api_settings', label: 'API Ayarları', Icon: Globe }
           ].map(({ id, label, Icon }) => {
             const isActive = activeTab === id;
             return (
@@ -701,7 +704,15 @@ export default function DepartmentHeadDashboard({
         </div>
       </section>
 
-      {activeTab === 'archive' ? (
+      {activeTab === 'api_settings' ? (
+        <section className="flex-1 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <SystemApiSettingsPanel
+            token={token}
+            apiBaseUrl={apiBaseUrl}
+            onApiUrlChanged={fetchAdvisors}
+          />
+        </section>
+      ) : activeTab === 'archive' ? (
         <section className="flex-1 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <DepartmentArchivePanel
             token={token}

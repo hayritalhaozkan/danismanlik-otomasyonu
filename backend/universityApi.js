@@ -29,20 +29,41 @@ function normalizeTeachingType(value) {
 }
 
 class UniversityApiClient {
-  constructor(baseUrl, options = {}) {
+  constructor(baseUrl, authBaseUrl = baseUrl, options = {}) {
     if (typeof baseUrl !== 'string' || !baseUrl.trim()) {
       throw new Error('UniversityApiClient için baseUrl zorunludur (UNIVERSITY_API_BASE_URL).');
     }
+    const resolvedOptions = (authBaseUrl && typeof authBaseUrl === 'object') ? authBaseUrl : options;
     this.baseUrl = baseUrl.trim().replace(/\/+$/, '');
-    this.logger = options.logger || rootLogger.child({ module: 'university-api' });
+    this.authBaseUrl = (typeof authBaseUrl === 'string' && authBaseUrl.trim())
+      ? authBaseUrl.trim().replace(/\/+$/, '')
+      : this.baseUrl;
+    this.logger = resolvedOptions?.logger || rootLogger.child({ module: 'university-api' });
+  }
+
+  getDataBaseUrl() {
+    return this.baseUrl;
+  }
+
+  getAuthBaseUrl() {
+    return this.authBaseUrl;
+  }
+
+  setDataBaseUrl(newBaseUrl) {
+    if (typeof newBaseUrl !== 'string' || !newBaseUrl.trim()) {
+      throw new Error('Geçerli bir Veri API URL değeri gereklidir.');
+    }
+    this.baseUrl = newBaseUrl.trim().replace(/\/+$/, '');
+    return this.baseUrl;
   }
 
   async request(path, options = {}) {
     const method = options.method || 'GET';
+    const targetBaseUrl = options.useAuthBase ? this.authBaseUrl : this.baseUrl;
     const startNs = process.hrtime.bigint();
     let response;
     try {
-      response = await fetch(`${this.baseUrl}${path}`, {
+      response = await fetch(`${targetBaseUrl}${path}`, {
         method,
         headers: options.body
           ? { 'Content-Type': 'application/json' }
@@ -141,6 +162,7 @@ class UniversityApiClient {
 
     const verification = await this.request('/hesap/dogrula', {
       method: 'POST',
+      useAuthBase: true,
       body: { eposta: normalizedEmail, sifre: password }
     });
 

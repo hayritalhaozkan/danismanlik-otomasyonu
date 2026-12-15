@@ -116,6 +116,13 @@ CREATE INDEX IF NOT EXISTS idx_ogrenci_kayitlari_danisman
 CREATE INDEX IF NOT EXISTS idx_ogrenci_kayitlari_bolum
     ON ogrenci_kayitlari(bolum, arsivli);
 
+CREATE TABLE IF NOT EXISTS sistem_ayarlari (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    university_data_api_url VARCHAR(500),
+    guncelleyen_ad_soyad VARCHAR(150),
+    guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS idx_ogrenci_belgeleri_duyuru
     ON ogrenci_belgeleri(duyuru_id, ogrenci_no);
 
