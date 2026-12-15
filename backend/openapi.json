@@ -317,7 +317,8 @@
       "get": {
         "tags": ["Öğrenci"],
         "summary": "Öğrenciyi numarasına göre getir",
-        "description": "Uç nokta mevcut uygulamada kimlik doğrulaması istemez.",
+        "description": "JWT kimlik doğrulaması ve rol/sahiplik kontrolü gerektirir. Öğrenci yalnızca kendi kaydına, danışman kendi öğrencilerine, bölüm başkanı kendi bölümündeki öğrencilere erişebilir.",
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
           {
             "name": "ogrenci_no",
@@ -337,6 +338,8 @@
               }
             }
           },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/NotFound" },
           "502": { "$ref": "#/components/responses/BadGateway" },
           "500": { "$ref": "#/components/responses/ServerError" }

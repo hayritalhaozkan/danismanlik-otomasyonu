@@ -395,7 +395,6 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
         expect(res.body.data.adres).toBe(updatedAdres);
         expect(res.body.data.gano).toBe(0);
         expect(res.body.data.uyruk).toBe('T.C.');
-        expect(res.body.data).not.toHaveProperty('eposta');
         expect(res.body.data).not.toHaveProperty('cep_tel_no');
         expect(res.body.data).toMatchObject(studentEnteredFields);
         expect(formSpy.mock.calls[0][0]).toContain('INSERT INTO ogrenci_formlari');
@@ -403,6 +402,7 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
         expect(JSON.parse(formSpy.mock.calls[0][1][2])).toEqual({
           kan_grubu: updatedKanGrubu,
           adres: updatedAdres,
+          eposta: 'fake@example.com',
           ...studentEnteredFields
         });
       } finally {
@@ -670,6 +670,113 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
       expect(mockClient.query.mock.calls[1][0]).toContain('SET silindi_mi = TRUE');
       expect(mockClient.query.mock.calls[2][0]).toContain('UPDATE ogrenci_belgeleri');
       expect(mockClient.release).toHaveBeenCalled();
+    });
+  });
+
+  describe('6. Öğrenci Detay Erişim Yetkilendirmesi (GET /api/v1/students/:ogrenci_no)', () => {
+    const departmentHeadToken = jwt.sign({
+      rol: 'BOLUM_BASKANI',
+      is_department_head: true,
+      is_advisor: true,
+      baskan_birimkod: '3301',
+      eposta: 'baskan@selcuk.edu.tr',
+      ad_soyad: 'Prof. Dr. Bölüm Başkanı'
+    }, JWT_SECRET);
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('kimlik doğrulaması olmadan erişimi 401 ile engeller', async () => {
+      const response = await request(app).get('/api/v1/students/202633001');
+      expect(response.status).toBe(401);
+      expect(response.body.success).toBe(false);
+    });
+
+    it('öğrencinin başka bir öğrencinin bilgilerine erişmesini 403 ile engeller', async () => {
+      const studentSpy = jest.spyOn(universityApi, 'getStudentByNumber');
+      const response = await request(app)
+        .get('/api/v1/students/202633002')
+        .set('Authorization', `Bearer ${studentToken}`);
+
+      expect(response.status).toBe(403);
+      expect(studentSpy).not.toHaveBeenCalled();
+    });
+
+    it('öğrencinin yalnızca kendi kaydına erişmesine izin verir', async () => {
+      jest.spyOn(universityApi, 'getStudentByNumber').mockResolvedValue({
+        ogrenci_no: '202633001',
+        ad_soyad: 'Erkan Yavuz'
+      });
+      jest.spyOn(pool, 'query').mockResolvedValue({
+        rows: [{ form_data: { kan_grubu: 'A Rh+' } }]
+      });
+
+      const response = await request(app)
+        .get('/api/v1/students/202633001')
+        .set('Authorization', `Bearer ${studentToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.data).toMatchObject({
+        ogrenci_no: '202633001',
+        kan_grubu: 'A Rh+'
+      });
+    });
+
+    it('danışmanın kendi öğrencisine erişmesine izin verir, başka öğrenciyi 403 ile engeller', async () => {
+      jest.spyOn(universityApi, 'getAdvisorWithStudents').mockResolvedValue({
+        sicil_no: '7121',
+        ogrenciler: [{ ogrenci_no: '202633001' }]
+      });
+      jest.spyOn(universityApi, 'getStudentByNumber').mockResolvedValue({
+        ogrenci_no: '202633001',
+        ad_soyad: 'Erkan Yavuz'
+      });
+      jest.spyOn(pool, 'query').mockResolvedValue({
+        rows: [{ form_data: { aile_ili: 'Konya' } }]
+      });
+
+      const ownRes = await request(app)
+        .get('/api/v1/students/202633001')
+        .set('Authorization', `Bearer ${advisorToken}`);
+      expect(ownRes.status).toBe(200);
+      expect(ownRes.body.data.aile_ili).toBe('Konya');
+
+      const otherRes = await request(app)
+        .get('/api/v1/students/202633999')
+        .set('Authorization', `Bearer ${advisorToken}`);
+      expect(otherRes.status).toBe(403);
+    });
+
+    it('bölüm başkanının kendi bölümündeki öğrenciye erişmesine izin verir, dışındaki öğrenciyi 403 ile engeller', async () => {
+      jest.spyOn(universityApi, 'getAdvisorWithStudents').mockResolvedValue({
+        eposta: 'baskan@selcuk.edu.tr',
+        ogrenciler: []
+      });
+      jest.spyOn(universityApi, 'getDepartmentAdvisorsWithStudents').mockResolvedValue([
+        {
+          eposta: 'ekaraca@selcuk.edu.tr',
+          ogrenciler: [{ ogrenci_no: '202633005' }]
+        }
+      ]);
+      jest.spyOn(universityApi, 'getStudentByNumber').mockResolvedValue({
+        ogrenci_no: '202633005',
+        ad_soyad: 'Bölüm Öğrencisi'
+      });
+      jest.spyOn(pool, 'query').mockResolvedValue({
+        rows: [{ form_data: { kan_grubu: '0 Rh+' } }]
+      });
+
+      const allowedRes = await request(app)
+        .get('/api/v1/students/202633005')
+        .set('Authorization', `Bearer ${departmentHeadToken}`);
+      expect(allowedRes.status).toBe(200);
+      expect(allowedRes.body.data.ogrenci_no).toBe('202633005');
+
+      const deniedRes = await request(app)
+        .get('/api/v1/students/202699999')
+        .set('Authorization', `Bearer ${departmentHeadToken}`);
+      expect(deniedRes.status).toBe(403);
     });
   });
 });
