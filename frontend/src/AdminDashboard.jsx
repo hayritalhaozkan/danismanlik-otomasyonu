@@ -597,7 +597,7 @@ export default function DepartmentHeadDashboard({
   );
 
   return (
-    <div className="flex w-full flex-1 items-stretch">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 items-stretch overflow-hidden">
       {isMobileSidebarOpen && (
         <button
           type="button"
@@ -608,11 +608,11 @@ export default function DepartmentHeadDashboard({
       )}
       <aside
         id="department-head-sidebar"
-        className={`fixed left-0 top-[76px] z-30 flex h-[calc(100dvh-76px)] w-[min(84vw,280px)] flex-col overflow-hidden border-r border-slate-200 bg-white shadow-xl transition-[transform,width] duration-200 ease-out lg:relative lg:left-auto lg:top-auto lg:z-auto lg:h-auto lg:min-h-[calc(100dvh-120px)] lg:shrink-0 lg:overflow-visible lg:shadow-none ${
+        className={`fixed left-0 top-[76px] z-30 flex h-[calc(100dvh-76px)] w-[min(84vw,280px)] flex-col overflow-y-auto border-r border-slate-200 bg-white p-3 shadow-xl transition-[transform,width] duration-200 ease-out lg:static lg:h-full lg:shrink-0 lg:shadow-none ${
           isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         } ${isSidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[240px]'}`}
       >
-        <div className="flex h-full flex-col overflow-y-auto p-3 lg:sticky lg:top-[76px] lg:h-[calc(100dvh-120px)]">
+        <div className="flex h-full flex-col">
         <div className={`flex justify-end ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}>
           <button
             type="button"
@@ -675,8 +675,8 @@ export default function DepartmentHeadDashboard({
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
-        <div className="mx-auto flex w-full max-w-[1480px] flex-1 flex-col space-y-4">
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 sm:p-6 lg:p-8">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-5">
       {/* Üst Başlık Kartı */}
       <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#003366] bg-white p-4 shadow-sm sm:p-5">
         <div className="flex items-start justify-between gap-3">
@@ -767,7 +767,6 @@ export default function DepartmentHeadDashboard({
               {advisors.map((adv) => {
                 const key = getAdvisorKey(adv);
                 const active = key === getAdvisorKey(selectedAdvisor);
-                const sicil = adv.danisman_sicil || adv.sicil_no;
                 return (
                   <button
                     key={key}
@@ -781,7 +780,7 @@ export default function DepartmentHeadDashboard({
                     <div className="min-w-0">
                       <div className="truncate text-sm font-semibold">{adv.ad_soyad || adv.danisman}</div>
                       <div className="truncate text-[11px] text-slate-500">
-                        {sicil ? `Sicil: ${sicil} · ` : ''}{adv.eposta}
+                        {adv.eposta || '—'}
                       </div>
                     </div>
                     <span className="ml-2 shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-bold text-[#003366] border border-slate-200">

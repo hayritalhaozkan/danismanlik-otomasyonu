@@ -90,6 +90,7 @@ export default function AdvisorDashboard({
   const [zimbraSendOpen, setZimbraSendOpen] = useState(false);
   const [selectedZimbraTemplateId, setSelectedZimbraTemplateId] = useState('');
   const [zimbraCustomTemplate, setZimbraCustomTemplate] = useState({ subject: '', body: '' });
+  const toast = useToast();
   const [zimbraTemplates, setZimbraTemplates] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('selcuk_zimbra_templates') || '[]');
@@ -99,6 +100,7 @@ export default function AdvisorDashboard({
     }
     return [];
   });
+  const [draftZimbraTemplates, setDraftZimbraTemplates] = useState(() => zimbraTemplates);
 
   // Öğrenci Detayı / Çekmece
   const [selectedStudent, setSelectedStudent] = useState(null);
@@ -126,13 +128,13 @@ export default function AdvisorDashboard({
       const data = await res.json();
       if (data.success) {
         setAdvisorData(data.data);
-        onAcademicUnitChange?.('Danışmanlık Portalı');
+        onAcademicUnitChange?.('Danışmanlık Paneli');
       } else {
         throw new Error(data.error || 'Veri yüklenemedi.');
       }
     } catch (err) {
       setError(err.message);
-      onAcademicUnitChange?.('Danışmanlık Portalı');
+      onAcademicUnitChange?.('Danışmanlık Paneli');
     } finally {
       setLoading(false);
     }
@@ -355,7 +357,7 @@ export default function AdvisorDashboard({
     setStudentsExporting(true);
     setError(null);
     try {
-      const workbookBytes = await createSingleStudentWorkbook(selectedStudent, scholarshipCriteria);
+      const workbookBytes = await createSingleStudentWorkbook(selectedStudent, scholarshipCriteria, studentNotes);
       const fileUrl = window.URL.createObjectURL(new Blob([workbookBytes], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       }));
@@ -420,23 +422,38 @@ export default function AdvisorDashboard({
   };
 
   const addZimbraTemplateRow = () => {
-    const next = addZimbraTemplate(
-      zimbraTemplates,
-      `Yeni şablon ${zimbraTemplates.length + 1}`,
-      '',
-      ''
+    setDraftZimbraTemplates((prev) =>
+      addZimbraTemplate(prev, `Yeni şablon ${prev.length + 1}`, '', '')
     );
-    persistZimbraTemplates(next);
   };
 
   const editZimbraTemplate = (templateId, patch) => {
-    persistZimbraTemplates(updateZimbraTemplate(zimbraTemplates, templateId, patch));
+    setDraftZimbraTemplates((prev) => updateZimbraTemplate(prev, templateId, patch));
   };
 
   const removeZimbraTemplateRow = (templateId) => {
-    const next = deleteZimbraTemplate(zimbraTemplates, templateId);
-    persistZimbraTemplates(next);
-    if (selectedZimbraTemplateId === templateId) setSelectedZimbraTemplateId('');
+    setDraftZimbraTemplates((prev) => deleteZimbraTemplate(prev, templateId));
+  };
+
+  const handleSaveZimbraTemplates = (event) => {
+    event.preventDefault();
+    const emptyNameIndex = draftZimbraTemplates.findIndex((item) => !String(item.name || '').trim());
+    if (emptyNameIndex !== -1) {
+      toast.showError(`${emptyNameIndex + 1}. şablonun adı boş bırakılamaz.`);
+      return;
+    }
+    const cleaned = draftZimbraTemplates.map((item) => ({
+      ...item,
+      name: String(item.name || '').trim(),
+      subject: String(item.subject || ''),
+      body: String(item.body || '')
+    }));
+    setDraftZimbraTemplates(cleaned);
+    persistZimbraTemplates(cleaned);
+    if (selectedZimbraTemplateId && !cleaned.some((item) => item.id === selectedZimbraTemplateId)) {
+      setSelectedZimbraTemplateId('');
+    }
+    toast.showSuccess('E-posta şablonlarınız başarıyla kaydedildi.');
   };
 
   const activeAdvancedFilterChips = useMemo(
@@ -574,7 +591,7 @@ export default function AdvisorDashboard({
 
   return (
     <div className={`student-portal-container w-full ${selectedStudent
-      ? 'mx-auto h-full min-h-0 max-w-[1480px] flex-1 overflow-y-auto px-4 py-3 space-y-3 sm:px-6 lg:px-8'
+      ? 'h-full min-h-0 max-w-none flex-1 overflow-y-auto overscroll-contain p-4 space-y-4 sm:p-6 lg:p-8'
       : 'h-full min-h-0 max-w-none flex-1 overflow-hidden py-0 space-y-0'}`}>
       {selectedStudent && !drawerLoading && (
         <StudentPrintDocument formData={selectedStudent} />
@@ -757,70 +774,95 @@ export default function AdvisorDashboard({
       )}
       {!selectedStudent && advisorView === 'email_templates' && (
         <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold text-[#003366]">E-posta Şablonları</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Öğrencilere göndereceğiniz e-posta şablonlarını oluşturabilir, güncelleyebilir ve silebilirsiniz.
-              </p>
+          <form onSubmit={handleSaveZimbraTemplates} className="flex min-h-0 flex-1 flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+              <div>
+                <h2 className="text-base font-bold text-[#003366] sm:text-lg">E-posta Şablonları</h2>
+                <p className="text-xs text-slate-600">
+                  Öğrencilere göndereceğiniz e-posta şablonlarını oluşturabilir, güncelleyebilir ve silebilirsiniz.
+                </p>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={addZimbraTemplateRow}
-              className="rounded-lg border border-[#003366] px-3 py-2 text-xs font-bold text-[#003366] hover:bg-blue-50"
-            >
-              + Yeni şablon
-            </button>
-          </div>
 
-          {zimbraTemplates.length === 0 ? (
-            <div className="flex min-h-[220px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
-                <Mail className="h-6 w-6" aria-hidden="true" />
-              </span>
-              <p className="mt-3 text-sm font-semibold text-slate-700">Henüz e-posta şablonu yok</p>
-              <p className="mt-1 max-w-sm text-xs text-slate-500">Yeni şablon oluşturarak öğrencilere göndereceğiniz mesajları kaydedin.</p>
-            </div>
-          ) : (
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">
-              {zimbraTemplates.map((template) => (
-                <div key={template.id} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 lg:grid-cols-[minmax(180px,0.25fr)_minmax(220px,0.35fr)_1fr_auto]">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">Şablon adı</label>
-                    <input
-                      value={template.name}
-                      onChange={(event) => editZimbraTemplate(template.id, { name: event.target.value })}
-                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-[#003366]"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">Konu</label>
-                    <input
-                      value={template.subject}
-                      onChange={(event) => editZimbraTemplate(template.id, { subject: event.target.value })}
-                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-[#003366]"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">Mesaj metni</label>
-                    <textarea
-                      rows="5"
-                      value={template.body}
-                      onChange={(event) => editZimbraTemplate(template.id, { body: event.target.value })}
-                      className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-[#003366]"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeZimbraTemplateRow(template.id)}
-                    className="self-end rounded-lg border border-red-200 px-3 py-2.5 text-xs font-bold text-red-700 hover:bg-red-50"
-                  >
-                    Sil
-                  </button>
+            <div className="flex min-h-0 flex-1 flex-col gap-3">
+              {draftZimbraTemplates.length === 0 ? (
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
+                    <Mail className="h-6 w-6" aria-hidden="true" />
+                  </span>
+                  <p className="mt-3 text-sm font-semibold text-slate-700">Henüz e-posta şablonu eklenmedi</p>
+                  <p className="mt-1 max-w-sm text-xs text-slate-500">
+                    Yeni bir şablon ekleyerek öğrencilerinize göndereceğiniz mesajları kaydedebilirsiniz.
+                  </p>
                 </div>
-              ))}
+              ) : (
+                <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-1">
+                  {draftZimbraTemplates.map((template) => (
+                    <div
+                      key={template.id}
+                      className="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3 lg:grid-cols-12 lg:items-start"
+                    >
+                      <div className="lg:col-span-3">
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-600">Şablon Adı</label>
+                        <input
+                          value={template.name}
+                          onChange={(event) => editZimbraTemplate(template.id, { name: event.target.value })}
+                          placeholder="Örn: Staj Bilgilendirme"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-[#003366]"
+                        />
+                      </div>
+                      <div className="lg:col-span-3">
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-600">Konu</label>
+                        <input
+                          value={template.subject}
+                          onChange={(event) => editZimbraTemplate(template.id, { subject: event.target.value })}
+                          placeholder="E-posta konusu"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-[#003366]"
+                        />
+                      </div>
+                      <div className="lg:col-span-5">
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-600">Mesaj Metni</label>
+                        <textarea
+                          rows={3}
+                          value={template.body}
+                          onChange={(event) => editZimbraTemplate(template.id, { body: event.target.value })}
+                          placeholder="Mesaj içeriği..."
+                          className="w-full resize-y rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-[#003366]"
+                        />
+                      </div>
+                      <div className="flex justify-end lg:col-span-1 lg:pt-5">
+                        <button
+                          type="button"
+                          onClick={() => removeZimbraTemplateRow(template.id)}
+                          aria-label="Şablonu sil"
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                        >
+                          Sil
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+                <button
+                  type="button"
+                  onClick={addZimbraTemplateRow}
+                  className="rounded-lg border border-[#003366] bg-white px-3.5 py-2 text-xs font-semibold text-[#003366] hover:bg-blue-50"
+                >
+                  + Şablon Ekle
+                </button>
+
+                <button
+                  type="submit"
+                  className="rounded-lg bg-[#003366] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#002244]"
+                >
+                  Şablonları Kaydet
+                </button>
+              </div>
             </div>
-          )}
+          </form>
         </section>
       )}
       {!selectedStudent && advisorView === 'notes' && (
@@ -2343,11 +2385,11 @@ export default function AdvisorDashboard({
                             </div>
                             <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-800">{note.icerik}</p>
                             <p className="mt-3 text-xs text-slate-500">
-                              Yazan: {note.yazan_danisman_ad_soyad} · Sicil: {note.yazan_danisman_sicil_no}
+                              Yazan: {note.yazan_danisman_ad_soyad} · E-posta: {note.yazan_danisman_sicil_no}
                             </p>
                             {note.guncelleyen_danisman_sicil_no && (
                               <p className="mt-1 text-xs text-slate-500">
-                                Son güncelleyen: {note.guncelleyen_danisman_ad_soyad} · Sicil: {note.guncelleyen_danisman_sicil_no}
+                                Son güncelleyen: {note.guncelleyen_danisman_ad_soyad} · E-posta: {note.guncelleyen_danisman_sicil_no}
                               </p>
                             )}
                             <div className="mt-3 flex gap-2">

@@ -423,7 +423,9 @@
 
   body.student-form-printing #root > div {
     display: block !important;
+    height: auto !important;
     min-height: 0 !important;
+    overflow: visible !important;
   }
 
   body.student-form-printing #root > div > header,
@@ -434,11 +436,14 @@
   body.student-form-printing #root > div > main {
     display: block !important;
     min-height: 0 !important;
+    overflow: visible !important;
   }
 
   body.student-form-printing .student-portal-container {
     display: block !important;
+    height: auto !important;
     max-width: none !important;
+    overflow: visible !important;
     margin: 0 !important;
     padding: 0 !important;
   }

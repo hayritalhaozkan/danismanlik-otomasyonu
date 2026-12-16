@@ -200,7 +200,28 @@ export async function createStudentListWorkbook(students, criteria) {
   return workbook.xlsx.writeBuffer();
 }
 
-export async function createSingleStudentWorkbook(student, criteria) {
+const NOTE_TYPE_LABELS = {
+  GENEL: 'Genel',
+  AKADEMIK: 'Akademik',
+  BURSLAR: 'Burs',
+  GORUSME: 'Görüşme'
+};
+
+function formatNoteDate24(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('tr-TR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  });
+}
+
+export async function createSingleStudentWorkbook(student, criteria, notes = []) {
   const { default: ExcelJS } = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
   const worksheet = workbook.addWorksheet('Öğrenci Bilgi Formu');
@@ -229,5 +250,49 @@ export async function createSingleStudentWorkbook(student, criteria) {
   worksheet.addRows(rows);
   worksheet.getRow(1).font = { bold: true };
   worksheet.views = [{ state: 'frozen', ySplit: 1 }];
+
+  // 2. Sayfa: Danışman Notları (notu alan danışman bilgisiyle)
+  const notesSheet = workbook.addWorksheet('Danışman Notları');
+  notesSheet.columns = [
+    { header: 'Tarih', key: 'tarih', width: 18 },
+    { header: 'Not Türü', key: 'not_turu', width: 14 },
+    { header: 'Notu Alan Danışman', key: 'yazan_danisman', width: 28 },
+    { header: 'Danışman E-posta', key: 'yazan_eposta', width: 28 },
+    { header: 'Not İçeriği', key: 'icerik', width: 56 },
+    { header: 'Son Güncelleyen Danışman', key: 'guncelleyen_danisman', width: 28 },
+    { header: 'Güncellenme Tarihi', key: 'guncellenme_tarihi', width: 18 }
+  ];
+
+  const noteList = Array.isArray(notes) ? notes : [];
+  if (noteList.length === 0) {
+    notesSheet.addRow({
+      tarih: '—',
+      not_turu: '—',
+      yazan_danisman: '—',
+      yazan_eposta: '—',
+      icerik: 'Bu öğrenci için kayıtlı danışman notu bulunmamaktadır.',
+      guncelleyen_danisman: '—',
+      guncellenme_tarihi: '—'
+    });
+  } else {
+    notesSheet.addRows(
+      noteList.map((note) => ({
+        tarih: formatNoteDate24(note.olusturulma_tarihi),
+        not_turu: NOTE_TYPE_LABELS[note.not_turu] || note.not_turu || 'Genel',
+        yazan_danisman: note.yazan_danisman_ad_soyad || '—',
+        yazan_eposta: note.yazan_danisman_sicil_no || '—',
+        icerik: note.icerik || '',
+        guncelleyen_danisman: note.guncelleyen_danisman_ad_soyad || '—',
+        guncellenme_tarihi: note.guncelleyen_danisman_ad_soyad
+          ? formatNoteDate24(note.guncellenme_tarihi)
+          : '—'
+      }))
+    );
+  }
+
+  notesSheet.getRow(1).font = { bold: true };
+  notesSheet.getColumn('icerik').alignment = { wrapText: true, vertical: 'top' };
+  notesSheet.views = [{ state: 'frozen', ySplit: 1 }];
+
   return workbook.xlsx.writeBuffer();
 }

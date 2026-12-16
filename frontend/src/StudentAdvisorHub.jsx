@@ -727,10 +727,7 @@ export function StudentAdvisorHub({
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
               <FileText className="h-6 w-6" aria-hidden="true" />
             </span>
-            <p className="mt-3 text-sm font-semibold text-slate-700">Henüz belge yükleme duyurusu bulunmuyor</p>
-            <p className="mt-1 max-w-md text-xs text-slate-500">
-              Danışmanınız yeni bir belge yükleme duyurusu açtığında burada görünecektir.
-            </p>
+            <p className="mt-3 text-sm font-semibold text-slate-700">Henüz duyuru yok</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -962,6 +959,17 @@ export function AdvisorDocumentsPanel({
     setFormAllowedTypes(allFileTypesSelected ? [] : [...ALL_FILE_TYPE_KEYS]);
   };
 
+  const handleFormStartChange = (nextStart) => {
+    setFormStart(nextStart);
+    if (!nextStart) return;
+    const startDate = new Date(nextStart);
+    const endDate = formEnd ? new Date(formEnd) : null;
+    if (!Number.isNaN(startDate.getTime()) && (!endDate || Number.isNaN(endDate.getTime()) || endDate.getTime() <= startDate.getTime())) {
+      const bumpedEnd = new Date(startDate.getTime() + 60 * 60 * 1000);
+      setFormEnd(toDateTimeLocalInput(bumpedEnd));
+    }
+  };
+
   const handleSaveAnnouncement = async (e) => {
     e.preventDefault();
     setFormError('');
@@ -1161,21 +1169,18 @@ export function AdvisorDocumentsPanel({
           Belge duyuruları yükleniyor...
         </div>
       ) : announcements.length === 0 ? (
-        <div className="flex min-h-[260px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-10 text-center">
+        <div className="flex min-h-[240px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-10 text-center">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
             <FileText className="h-6 w-6" aria-hidden="true" />
           </span>
-          <p className="mt-3 text-sm font-semibold text-slate-700">Henüz belge yükleme duyurusu oluşturmadınız</p>
-          <p className="mt-1 max-w-md text-xs text-slate-500">
-            Öğrencilerinizin belirli tarih aralığında belge yükleyebilmesi için yeni bir belge duyurusu açın.
-          </p>
+          <p className="mt-3 text-sm font-semibold text-slate-700">Henüz duyuru yok</p>
           <button
             type="button"
             onClick={openCreateModal}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#003366] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#002244]"
+            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#003366] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#002244]"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            İlk Belge Duyurusunu Oluştur
+            Duyuru Oluştur
           </button>
         </div>
       ) : (
@@ -1607,7 +1612,7 @@ export function AdvisorDocumentsPanel({
                   <DateTime24Input
                     required
                     value={formStart}
-                    onChange={setFormStart}
+                    onChange={handleFormStartChange}
                     ariaLabel="Başlangıç"
                   />
                 </div>
@@ -1617,6 +1622,7 @@ export function AdvisorDocumentsPanel({
                   </label>
                   <DateTime24Input
                     required
+                    min={formStart}
                     value={formEnd}
                     onChange={setFormEnd}
                     ariaLabel="Bitiş"

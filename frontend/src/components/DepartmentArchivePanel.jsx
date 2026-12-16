@@ -154,10 +154,9 @@ export default function DepartmentArchivePanel({
     }
   };
 
-  const handleExportExcel = async (student) => {
+  const handleExportExcel = async (student, notes = []) => {
     try {
-      const workbook = await createSingleStudentWorkbook(student, criteria);
-      const buffer = await workbook.xlsx.writeBuffer();
+      const buffer = await createSingleStudentWorkbook(student, criteria, notes);
       const blob = new Blob([buffer], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       });
@@ -168,7 +167,8 @@ export default function DepartmentArchivePanel({
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      toast.showSuccess('Excel dosyası indirildi.');
     } catch (err) {
       toast.showError('Excel dosyası oluşturulamadı.');
     }
@@ -411,7 +411,7 @@ export default function DepartmentArchivePanel({
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleExportExcel(selectedDetail.student)}
+                      onClick={() => handleExportExcel(selectedDetail.student, selectedDetail.notes)}
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
                     >
                       <FileSpreadsheet className="h-3.5 w-3.5" />

@@ -52,6 +52,7 @@ export default function StudentPortal({ onAcademicUnitChange }) {
   const [kvkkViewOnly, setKvkkViewOnly] = useState(false);
   const [advisorOfficeHours, setAdvisorOfficeHours] = useState([]);
   const [officeHoursLoading, setOfficeHoursLoading] = useState(true);
+  const contentScrollRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -461,7 +462,7 @@ export default function StudentPortal({ onAcademicUnitChange }) {
   const changePortalView = (view) => {
     setPortalView(view);
     setIsMobileSidebarOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    contentScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   if (loading) {
@@ -474,7 +475,7 @@ export default function StudentPortal({ onAcademicUnitChange }) {
   }
 
   return (
-    <div className="student-portal-container flex w-full flex-1 items-stretch">
+    <div className="student-portal-container flex h-full min-h-0 w-full min-w-0 flex-1 items-stretch overflow-hidden">
       <StudentPrintDocument formData={formData} />
       {isMobileSidebarOpen && (
         <button
@@ -486,11 +487,11 @@ export default function StudentPortal({ onAcademicUnitChange }) {
       )}
       <aside
         id="student-portal-sidebar"
-        className={`fixed left-0 top-[76px] z-30 flex h-[calc(100dvh-76px)] w-[min(84vw,280px)] flex-col overflow-hidden border-r border-slate-200 bg-white shadow-xl transition-[transform,width] duration-200 ease-out lg:relative lg:left-auto lg:top-auto lg:z-auto lg:h-auto lg:min-h-[calc(100dvh-120px)] lg:shrink-0 lg:overflow-visible lg:shadow-none ${
+        className={`fixed left-0 top-[76px] z-30 flex h-[calc(100dvh-76px)] w-[min(84vw,280px)] flex-col overflow-y-auto border-r border-slate-200 bg-white p-3 shadow-xl transition-[transform,width] duration-200 ease-out lg:static lg:h-full lg:shrink-0 lg:shadow-none ${
           isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         } ${isSidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[240px]'}`}
       >
-        <div className="flex h-full flex-col overflow-y-auto p-3 lg:sticky lg:top-[76px] lg:h-[calc(100dvh-120px)]">
+        <div className="flex h-full flex-col">
           <div className={`flex justify-end ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}>
             <button
               type="button"
@@ -554,8 +555,8 @@ export default function StudentPortal({ onAcademicUnitChange }) {
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
-        <div className="mx-auto w-full max-w-[1480px] space-y-4 sm:space-y-5">
+      <div ref={contentScrollRef} className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 sm:p-6 lg:p-8">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-5">
       <div className="space-y-5">
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:px-5">
           <div>

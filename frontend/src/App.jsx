@@ -99,15 +99,13 @@ export default function App() {
     <ToastProvider>
       <AuthContext.Provider value={authValue}>
         <div className={`${user
-          ? isAdvisorAccount && !showingDepartmentHeadView
-            ? 'h-[100dvh] overflow-hidden'
-            : 'min-h-screen'
+          ? 'h-[100dvh] overflow-hidden'
           : 'login-shell'} bg-[#F8F9FA] text-[#333333] flex flex-col font-sans`}>
           {user && (
-            <header className="sticky top-0 z-40 border-b-4 border-[#F2C94C] bg-[#003366] text-white shadow-sm">
-              <div className="relative mx-auto flex h-18 w-full max-w-[1480px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
+            <header className="sticky top-0 z-40 shrink-0 border-b-4 border-[#F2C94C] bg-[#003366] text-white shadow-sm">
+              <div className="relative flex h-18 w-full items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
                 <div className="flex shrink-0 items-center space-x-2 sm:space-x-3">
-                  <div className={`flex shrink-0 items-center justify-center ${isAdvisorAccount ? 'h-10 w-10 sm:h-12 sm:w-12' : 'h-10 w-10 sm:h-16 sm:w-16'}`}>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center sm:h-12 sm:w-12">
                     <img
                       src={selcukLogo}
                       alt="Selçuk Üniversitesi"
@@ -119,10 +117,10 @@ export default function App() {
                       ? 'text-sm sm:text-base'
                       : 'max-w-[88px] text-xs leading-tight sm:max-w-none sm:text-base'
                       }`}>
-                      {showingDepartmentHeadView ? 'Bölüm Başkanı Paneli' : isAdvisorAccount ? 'Danışman Portalı' : (
+                      {showingDepartmentHeadView ? 'Bölüm Başkanı Paneli' : isAdvisorAccount ? 'Danışman Paneli' : (
                         <>
                           <span className="sm:hidden">Öğrenci</span>
-                          <span className="hidden sm:inline">Öğrenci Portalı</span>
+                          <span className="hidden sm:inline">Öğrenci Paneli</span>
                         </>
                       )}
                     </span>
@@ -144,8 +142,7 @@ export default function App() {
                           : 'text-blue-100 hover:text-white'
                           }`}
                       >
-                        <span className="sm:hidden">Danışman</span>
-                        <span className="hidden sm:inline">Danışman Paneli</span>
+                        Danışman
                       </button>
                       <button
                         type="button"
@@ -192,11 +189,9 @@ export default function App() {
             </header>
           )}
 
-          <main className={isAdvisorAccount && !showingDepartmentHeadView
+          <main className={user
             ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
-            : showingDepartmentHeadView
-              ? 'flex flex-1 flex-col'
-              : 'flex min-h-0 flex-1 flex-col'}>
+            : 'flex min-h-0 flex-1 flex-col'}>
             {!user ? (
               <LoginPage />
             ) : showingDepartmentHeadView ? (
@@ -224,7 +219,7 @@ export default function App() {
 
           {user && (
             <footer className="mt-auto h-11 shrink-0 border-t border-slate-200 bg-white">
-              <div className="mx-auto flex h-full w-full max-w-[1480px] items-center justify-between gap-2 px-4 text-xs leading-relaxed text-[#666666] sm:px-6 lg:px-8">
+              <div className="flex h-full w-full items-center justify-between gap-2 px-4 text-xs leading-relaxed text-[#666666] sm:px-6 lg:px-8">
                 <div className="flex min-w-0 items-center space-x-2">
                   <img
                     src={selcukLogo}
@@ -238,7 +233,7 @@ export default function App() {
                   </span>
                 </div>
                 <div className="hidden shrink-0 text-[10px] text-slate-500 sm:block">
-                  &copy; {new Date().getFullYear()} Öğrenci Danışmanlık ve Bilgi Portalı. Tüm Hakları Saklıdır.
+                  &copy; {new Date().getFullYear()} Öğrenci Danışmanlık ve Bilgi Paneli. Tüm Hakları Saklıdır.
                 </div>
               </div>
             </footer>
