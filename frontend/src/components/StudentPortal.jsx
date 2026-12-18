@@ -515,12 +515,12 @@ export default function StudentPortal({ onAcademicUnitChange }) {
           type="button"
           aria-label="Menüyü kapat"
           onClick={() => setIsMobileSidebarOpen(false)}
-          className="fixed inset-0 top-[76px] z-20 bg-slate-950/35 backdrop-blur-[1px] lg:hidden"
+          className="fixed inset-0 top-[76px] z-20 bg-[#0a1628]/45 lg:hidden"
         />
       )}
       <aside
         id="student-portal-sidebar"
-        className={`fixed left-0 top-[76px] z-30 flex h-[calc(100dvh-76px)] w-[min(84vw,280px)] flex-col overflow-y-auto border-r border-slate-200 bg-white p-3 shadow-xl transition-[transform,width] duration-200 ease-out lg:static lg:h-full lg:shrink-0 lg:shadow-none ${
+        className={`fixed left-0 top-[76px] z-30 flex h-[calc(100dvh-76px)] w-[min(84vw,280px)] flex-col overflow-y-auto border-r border-slate-200 bg-white p-3 shadow-lg transition-[transform,width] duration-200 ease-out lg:static lg:h-full lg:shrink-0 lg:shadow-none ${
           isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         } ${isSidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[240px]'}`}
       >
@@ -592,7 +592,7 @@ export default function StudentPortal({ onAcademicUnitChange }) {
                     </span>
                   )}
                   {id === 'form' && (
-                    <span className={`rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-[#31569a] ${
+                    <span className={`rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#003366] ${
                       isSidebarCollapsed ? 'lg:hidden' : ''
                     }`}>
                       %{completionPercentage}
@@ -689,7 +689,7 @@ export default function StudentPortal({ onAcademicUnitChange }) {
           <div className="mt-5">
             <div className="mb-2 flex items-center justify-between text-sm">
               <span className="font-medium text-slate-600">Form durumu</span>
-              <span className="font-semibold text-[#31569a]">%{completionPercentage}</span>
+              <span className="font-semibold tabular-nums text-[#003366]">%{completionPercentage}</span>
             </div>
             <div
               className="h-2 overflow-hidden rounded-full bg-slate-100"
@@ -1946,7 +1946,7 @@ export default function StudentPortal({ onAcademicUnitChange }) {
       {/* KVKK Aydınlatma Metni ve Açık Rıza Onay Modalı */}
       {kvkkModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[1px]"
+          className="advisor-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#0a1628]/45 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="kvkk-modal-title"
@@ -1955,7 +1955,7 @@ export default function StudentPortal({ onAcademicUnitChange }) {
           }}
         >
           <div
-            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+            className="advisor-modal-panel flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_24px_60px_rgba(10,22,40,0.18)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b-4 border-[#F2C94C] bg-[#003366] px-5 py-4 text-white">

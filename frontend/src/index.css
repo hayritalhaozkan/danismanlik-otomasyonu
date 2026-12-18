@@ -10,8 +10,18 @@
     font-size: 16px;
     line-height: 1.6;
     font-weight: 400;
+    caret-color: #003366;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background-color: #FFF7D6;
+    color: #003366;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
   }
 
   /* Başlık Kuralları: Bold 700 veya Semi-bold 600, Renk #003366 */
@@ -268,8 +278,9 @@
 .login-floating-field input:focus + .login-floating-label,
 .login-floating-field input:not(:placeholder-shown) + .login-floating-label {
   top: 0;
-  color: #31569a;
+  color: #003366;
   font-size: 0.6875rem;
+  font-weight: 600;
   transform: translateY(-50%);
 }
 

@@ -59,7 +59,7 @@ export function ConfirmProvider({ children }) {
       {children}
       {dialog && (
         <div
-          className="advisor-modal-backdrop fixed inset-0 z-[110] flex items-center justify-center bg-[#0a1628]/45 p-4 backdrop-blur-[2px]"
+          className="advisor-modal-backdrop fixed inset-0 z-[110] flex items-center justify-center bg-[#0a1628]/45 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="app-confirm-dialog-title"

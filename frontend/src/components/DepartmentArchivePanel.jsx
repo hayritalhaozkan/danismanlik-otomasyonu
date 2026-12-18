@@ -339,8 +339,8 @@ export default function DepartmentArchivePanel({
 
       {/* Arşiv Detay Modalı */}
       {(detailLoading || selectedDetail) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 backdrop-blur-[1px]">
-          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        <div className="advisor-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#0a1628]/45 p-3">
+          <div className="advisor-modal-panel flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_24px_60px_rgba(10,22,40,0.18)]">
             <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-[#003366] px-5 py-3.5 text-white">
               <div>
                 <h3 className="text-sm font-bold sm:text-base">

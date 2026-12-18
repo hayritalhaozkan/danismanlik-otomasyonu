@@ -2246,12 +2246,12 @@ export function AdvisorDocumentsPanel({
       {/* Belge Duyurusu Oluştur / Düzenle Modalı */}
       {isModalOpen && (
         <div
-          className="advisor-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="advisor-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#0a1628]/45 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="doc-announcement-modal-title"
         >
-          <div className="advisor-modal-panel flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+          <div className="advisor-modal-panel flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_24px_60px_rgba(10,22,40,0.18)]">
             <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
               <h3 id="doc-announcement-modal-title" className="text-base font-bold text-[#003366]">
                 {editingAnnouncement

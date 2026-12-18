@@ -669,11 +669,11 @@ export default function AdvisorDashboard({
               type="button"
               aria-label="Menüyü kapat"
               onClick={() => setIsMobileSidebarOpen(false)}
-              className="fixed inset-0 top-[76px] z-20 bg-slate-950/35 backdrop-blur-[1px] lg:hidden"
+              className="fixed inset-0 top-[76px] z-20 bg-[#0a1628]/45 lg:hidden"
             />
           )}
           <div className="advisor-dashboard-shell flex h-full min-h-0 min-w-0 items-stretch overflow-hidden">
-          <aside id="advisor-dashboard-sidebar" className={`fixed left-0 top-[76px] z-30 flex h-[calc(100dvh-76px)] w-[min(84vw,280px)] flex-col overflow-y-auto border-r border-slate-200 bg-white p-3 shadow-xl transition-[transform,width] duration-200 ease-out lg:static lg:h-full lg:shrink-0 lg:shadow-none ${
+          <aside id="advisor-dashboard-sidebar" className={`fixed left-0 top-[76px] z-30 flex h-[calc(100dvh-76px)] w-[min(84vw,280px)] flex-col overflow-y-auto border-r border-slate-200 bg-white p-3 shadow-lg transition-[transform,width] duration-200 ease-out lg:static lg:h-full lg:shrink-0 lg:shadow-none ${
             isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
           } ${isSidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[240px]'}`}>
             <div className={`flex justify-end ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}>

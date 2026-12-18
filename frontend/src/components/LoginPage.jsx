@@ -75,9 +75,9 @@ export default function LoginPage() {
 
   return (
     <div className="login-page grid min-h-0 overflow-hidden bg-white lg:grid-cols-[minmax(300px,24.4%)_1fr]">
-      <aside className="login-brand-panel relative isolate flex h-[78px] min-h-0 flex-row items-center overflow-hidden bg-gradient-to-br from-[#294f91] to-[#365fa2] px-4 py-2 text-left text-white sm:px-6 lg:h-full lg:flex-col lg:justify-center lg:px-8 lg:py-12 lg:text-center">
+      <aside className="login-brand-panel relative isolate flex h-[78px] min-h-0 flex-row items-center overflow-hidden bg-[#003366] px-4 py-2 text-left text-white sm:px-6 lg:h-full lg:flex-col lg:justify-center lg:px-8 lg:py-12 lg:text-center">
         <div className="relative z-10 flex w-full flex-row items-center gap-3 lg:flex-col">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-[#f2c14e] bg-white p-1.5 shadow-lg sm:h-14 sm:w-14 lg:mb-7 lg:h-36 lg:w-36 lg:p-2">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-[#F2C94C] bg-white p-1.5 shadow-md sm:h-14 sm:w-14 lg:mb-7 lg:h-36 lg:w-36 lg:p-2">
             <img
               src={selcukLogo}
               alt="Selçuk Üniversitesi Logosu"
@@ -109,23 +109,22 @@ export default function LoginPage() {
               />
             </div>
           )}
-          <div className="login-card relative rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-[0_18px_55px_rgba(15,35,70,0.10)] sm:px-7 sm:py-5 lg:py-6">
-            <div className="absolute left-0 right-0 top-0 h-1.5 rounded-t-2xl bg-[#f2c14e]"></div>
+          <div className="login-card relative rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-[0_14px_40px_rgba(10,22,40,0.08)] sm:px-7 sm:py-6">
+            <div className="absolute left-0 right-0 top-0 h-1 rounded-t-2xl bg-[#F2C94C]"></div>
             <div className="login-card-header mb-4 text-center">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#31569a]">Selçuk Üniversitesi</p>
-              <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#003366]/80">Selçuk Üniversitesi</p>
+              <h2 className="mt-1 text-xl font-bold tracking-tight text-[#003366] sm:text-2xl">
                 {loginType === 'student' ? 'Öğrenci Girişi' : 'Personel Girişi'}
               </h2>
-              <div className="mx-auto mt-2 h-1 w-14 rounded-full bg-[#f2c14e]"></div>
             </div>
 
-            <div className="login-type-switch mb-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1" role="group" aria-label="Giriş türü">
+            <div className="login-type-switch mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1" role="group" aria-label="Giriş türü">
               <button
                 type="button"
                 aria-pressed={loginType === 'student'}
                 onClick={() => handleLoginTypeChange('student')}
                 className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${loginType === 'student'
-                  ? 'bg-white text-[#31569a] shadow-sm'
+                  ? 'bg-white text-[#003366] shadow-sm'
                   : 'text-slate-500 hover:text-slate-800'
                   }`}
               >
@@ -137,7 +136,7 @@ export default function LoginPage() {
                 aria-pressed={loginType === 'personnel'}
                 onClick={() => handleLoginTypeChange('personnel')}
                 className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${loginType === 'personnel'
-                  ? 'bg-white text-[#31569a] shadow-sm'
+                  ? 'bg-white text-[#003366] shadow-sm'
                   : 'text-slate-500 hover:text-slate-800'
                   }`}
               >
@@ -164,7 +163,7 @@ export default function LoginPage() {
                     )
                   }
                   placeholder=" "
-                  className="peer h-12 w-full rounded-xl border border-slate-300 bg-slate-50 pb-1 pl-10 pr-3 pt-4 text-base text-slate-800 transition-colors focus:border-[#31569a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#31569a]/20"
+                  className="peer h-12 w-full rounded-xl border border-slate-300 bg-slate-50 pb-1 pl-10 pr-3 pt-4 text-base text-slate-800 transition-colors focus:border-[#003366] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#003366]/15"
                   required
                 />
                 <label htmlFor="login-username" className="login-floating-label">
@@ -182,7 +181,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder=" "
-                  className="peer h-12 w-full rounded-xl border border-slate-300 bg-slate-50 pb-1 pl-10 pr-3 pt-4 text-base text-slate-800 transition-colors focus:border-[#31569a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#31569a]/20"
+                  className="peer h-12 w-full rounded-xl border border-slate-300 bg-slate-50 pb-1 pl-10 pr-3 pt-4 text-base text-slate-800 transition-colors focus:border-[#003366] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#003366]/15"
                   required
                 />
                 <label htmlFor="login-password" className="login-floating-label">
@@ -193,7 +192,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="mt-1 flex w-full items-center justify-center space-x-2 rounded-lg bg-[#31569a] px-4 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#264783] disabled:cursor-not-allowed disabled:opacity-50"
+                className="mt-1 flex w-full items-center justify-center space-x-2 rounded-lg bg-[#003366] px-4 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#002244] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {loading ? (
                   <span>Giriş Yapılıyor...</span>
@@ -220,7 +219,7 @@ export default function LoginPage() {
                     key={account.email}
                     type="button"
                     onClick={() => handleQuickLogin(account.email, account.password, 'personnel')}
-                    className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
+                    className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#003366] hover:bg-blue-50/70 sm:text-sm"
                   >
                     <span className="font-bold">{account.name}</span>
                   </button>
@@ -231,7 +230,7 @@ export default function LoginPage() {
                     key={account.number}
                     type="button"
                     onClick={() => handleQuickLogin(account.number, account.password, 'student')}
-                    className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#31569a] hover:bg-blue-50 sm:text-sm"
+                    className="w-full rounded-lg border border-slate-200 p-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-[#003366] hover:bg-blue-50/70 sm:text-sm"
                   >
                     <span className="font-bold">{account.name}</span>
                   </button>

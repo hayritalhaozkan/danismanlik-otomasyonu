@@ -278,7 +278,10 @@ export default function App() {
                   <span className="font-semibold text-[#003366]">Selçuk Üniversitesi</span>
                   <span className="hidden sm:inline">—</span>
                   <span className="hidden min-w-0 truncate sm:inline">
-                    {academicUnitLabel || 'Fakülte ve bölüm bilgisi yükleniyor...'}
+                    {academicUnitLabel ||
+                      (showingDepartmentHeadView && user?.baskan_bolum
+                        ? [user.baskan_fakulte || 'Teknoloji Fakültesi', user.baskan_bolum].filter(Boolean).join(' · ')
+                        : 'Öğrenci Danışmanlık Paneli')}
                   </span>
                 </div>
                 <div className="hidden shrink-0 text-[10px] text-slate-500 sm:block">
