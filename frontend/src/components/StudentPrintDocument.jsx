@@ -1,11 +1,19 @@
 import React from 'react';
 import { formatCurrencyDisplay } from '../currencyFormat.js';
+import { formatDateTime24 } from '../Time24Inputs.jsx';
 import {
   FAMILY_PROPERTY_OPTIONS,
   calculateTotalSiblings,
   parseSelectedProperties
 } from '../utils/studentFormHelpers.js';
 import { selcukLogo } from './Icons.jsx';
+
+const PRINT_NOTE_TYPE_LABELS = {
+  GENEL: 'Genel',
+  AKADEMIK: 'Akademik',
+  BURSLAR: 'Burs',
+  GORUSME: 'Görüşme'
+};
 
 export function ReadOnlyField({ label, value, highlight = false }) {
   return (
@@ -21,16 +29,23 @@ export function ReadOnlyField({ label, value, highlight = false }) {
   );
 }
 
-export default function StudentPrintDocument({ formData }) {
+export default function StudentPrintDocument({ formData, notes = [], exportMode = false }) {
   const value = (item) => (item === undefined || item === null || item === '' ? '' : item);
   const choices = (selected, options) =>
     options.map(([option, label]) => `${selected === option ? '☒' : '☐'} ${label}`).join('   ');
   const yesNo = (selected) => choices(selected, [['EVET', 'EVET'], ['HAYIR', 'HAYIR']]);
   const parentStatus = (status, year) =>
     status === 'VEFAT' ? `☐ SAĞ     ☒ VEFAT ETTİ ${value(year)}` : '☒ SAĞ     ☐ VEFAT ETTİ';
+  const noteList = Array.isArray(notes) ? notes : [];
+  const hasNotes = noteList.length > 0;
+  const totalPages = hasNotes ? 2 : 1;
 
   return (
-    <article className="student-print-document" aria-hidden="true">
+    <article
+      className={exportMode ? 'student-print-document student-print-document--export' : 'student-print-document'}
+      aria-hidden={exportMode ? undefined : 'true'}
+    >
+      <div className={`student-print-page student-print-page-form${hasNotes ? ' student-print-page--break-after' : ''}`}>
       <header className="student-print-header">
         <img src={selcukLogo} alt="" />
         <div className="student-print-institution">
@@ -42,7 +57,7 @@ export default function StudentPrintDocument({ formData }) {
           <tbody>
             <tr><th>Doküman No</th><td>TF-ÖİŞL-13</td></tr>
             <tr><th>Revizyon Tarihi</th><td>03.08.2026</td></tr>
-            <tr><th>Sayfa No</th><td>1 / 1</td></tr>
+            <tr><th>Sayfa No</th><td>1 / {totalPages}</td></tr>
           </tbody>
         </table>
       </header>
@@ -277,6 +292,64 @@ export default function StudentPrintDocument({ formData }) {
         <span>Yukarıda yer alan bilgilerin tarafımdan doğru ve eksiksiz olarak doldurulduğunu beyan ederim.</span>
         <strong>İMZA</strong>
       </div>
+      </div>
+
+      {hasNotes && (
+        <div className="student-print-page student-print-page-notes">
+          <header className="student-print-header">
+            <img src={selcukLogo} alt="" />
+            <div className="student-print-institution">
+              <strong>T.C.</strong>
+              <strong>SELÇUK ÜNİVERSİTESİ</strong>
+              <strong>TEKNOLOJİ FAKÜLTESİ DEKANLIĞI</strong>
+            </div>
+            <table className="student-print-meta">
+              <tbody>
+                <tr><th>Doküman No</th><td>TF-ÖİŞL-13</td></tr>
+                <tr><th>Öğrenci No</th><td>{value(formData?.ogrenci_no) || '—'}</td></tr>
+                <tr><th>Sayfa No</th><td>2 / {totalPages}</td></tr>
+              </tbody>
+            </table>
+          </header>
+
+          <div className="student-print-title">
+            <strong>DANIŞMAN NOTLARI</strong>
+            <span>ÖĞRENCİ</span>
+            <strong>{value(formData?.ad_soyad) || '—'} ({value(formData?.ogrenci_no) || '—'})</strong>
+          </div>
+
+          <table className="student-print-table student-print-notes-table">
+            <thead>
+              <tr>
+                <th style={{ width: '16%' }}><strong>TARİH</strong></th>
+                <th style={{ width: '12%' }}><strong>NOT TÜRÜ</strong></th>
+                <th style={{ width: '24%' }}><strong>NOTU ALAN DANIŞMAN</strong></th>
+                <th style={{ width: '48%' }}><strong>NOT İÇERİĞİ</strong></th>
+              </tr>
+            </thead>
+            <tbody>
+              {noteList.map((note, idx) => (
+                <tr key={note.id || idx}>
+                  <td>{formatDateTime24(note.olusturulma_tarihi)}</td>
+                  <td>{PRINT_NOTE_TYPE_LABELS[note.not_turu] || note.not_turu || 'Genel'}</td>
+                  <td>
+                    <div><strong>{note.yazan_danisman_ad_soyad || '—'}</strong></div>
+                    {note.yazan_danisman_sicil_no && (
+                      <div style={{ color: '#555555' }}>{note.yazan_danisman_sicil_no}</div>
+                    )}
+                    {note.guncelleyen_danisman_ad_soyad && (
+                      <div style={{ color: '#666666', marginTop: '0.5mm' }}>
+                        Güncelleyen: {note.guncelleyen_danisman_ad_soyad}
+                      </div>
+                    )}
+                  </td>
+                  <td style={{ whiteSpace: 'pre-wrap' }}>{note.icerik || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </article>
   );
 }

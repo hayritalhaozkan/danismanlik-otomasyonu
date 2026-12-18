@@ -369,7 +369,7 @@ export default function StudentPortal({ onAcademicUnitChange }) {
   };
 
   const handleStudentPrint = () => {
-    handleStudentFormPrint();
+    handleStudentFormPrint(formData);
   };
 
   const submitStudentForm = async (recordNewKvkkApproval = false) => {

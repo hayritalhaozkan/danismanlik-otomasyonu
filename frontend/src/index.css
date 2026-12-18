@@ -394,6 +394,190 @@
   display: none;
 }
 
+/* Visible off-screen PDF rendering mode — html2canvas-safe flexbox + crisp 1px borders matching TF-ÖİŞL-13 */
+.student-print-document--export {
+  display: block;
+  width: 794px;
+  box-sizing: border-box;
+  background: #FFFFFF;
+  color: #111111;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 9px;
+  line-height: 1.3;
+}
+
+.student-print-document--export .student-print-page {
+  width: 794px;
+  box-sizing: border-box;
+  padding: 20px 30px;
+  background: #FFFFFF;
+}
+
+.student-print-document--export .student-print-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 84px;
+  margin-bottom: 6px;
+  border: 1px solid #666666;
+  padding: 6px 10px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.student-print-document--export .student-print-header img {
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.student-print-document--export .student-print-institution {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.student-print-document--export .student-print-meta {
+  width: 190px;
+  flex-shrink: 0;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 8.5px;
+  line-height: 1.25;
+}
+
+.student-print-document--export .student-print-meta th,
+.student-print-document--export .student-print-meta td {
+  border: 1px solid #777777;
+  padding: 2px 5px 5px 5px;
+  vertical-align: middle;
+}
+
+.student-print-document--export .student-print-meta th {
+  width: 56%;
+  font-weight: 400;
+  background: #FFFFFF;
+}
+
+.student-print-document--export .student-print-title {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  min-height: 28px;
+  margin-bottom: 6px;
+  border: 1px solid #666666;
+  text-align: center;
+  font-size: 9.5px;
+  box-sizing: border-box;
+}
+
+.student-print-document--export .student-print-title > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 6px 6px 6px;
+  box-sizing: border-box;
+}
+
+.student-print-document--export .student-print-title > :first-child {
+  flex: 1;
+}
+
+.student-print-document--export .student-print-title > :nth-child(2) {
+  width: 82px;
+  flex-shrink: 0;
+  border-left: 1px solid #666666;
+}
+
+.student-print-document--export .student-print-title > :nth-child(3) {
+  flex: 1;
+  border-left: 1px solid #666666;
+}
+
+.student-print-document--export .student-print-table {
+  width: 100%;
+  margin: 0 0 6px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 8.8px;
+  line-height: 1.28;
+}
+
+.student-print-document--export .student-print-table th,
+.student-print-document--export .student-print-table td {
+  border: 1px solid #777777;
+  padding: 3px 5px 6px 5px;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.student-print-document--export .student-print-table th {
+  font-weight: 400;
+  text-align: left;
+  background: #FFFFFF;
+}
+
+.student-print-document--export .student-print-main .print-label-col { width: 20%; }
+.student-print-document--export .student-print-main .print-value-col { width: 21%; }
+.student-print-document--export .student-print-main .print-photo-col { width: 17%; }
+.student-print-document--export .student-print-photo { text-align: center; vertical-align: middle; }
+.student-print-document--export .student-print-parents .print-parent-section-col { width: 12%; }
+.student-print-document--export .student-print-parents .print-parent-label-col { width: 21%; }
+.student-print-document--export .student-print-parents .print-parent-value-col { width: 23%; }
+.student-print-document--export .student-print-parent-side { text-align: center; vertical-align: middle; }
+
+.student-print-document--export .student-print-family > tbody > tr:nth-child(n + 6) td:first-of-type {
+  text-align: right;
+}
+
+.student-print-document--export .student-print-support th,
+.student-print-document--export .student-print-support td {
+  width: 33.333%;
+  text-align: center;
+}
+
+.student-print-document--export .student-print-declaration {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  min-height: 44px;
+  border: 1px solid #666666;
+  line-height: 1.3;
+  box-sizing: border-box;
+}
+
+.student-print-document--export .student-print-declaration span {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 5px 8px 8px 8px;
+}
+
+.student-print-document--export .student-print-declaration strong {
+  width: 130px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  border-left: 1px solid #666666;
+  padding: 5px 6px;
+  font-weight: 400;
+}
+
+.student-print-document--export .student-print-notes-table th,
+.student-print-document--export .student-print-notes-table td {
+  vertical-align: top;
+  padding: 4px 6px 7px 6px;
+}
+
 @page student-form {
   size: A4 portrait;
   margin: 0;
@@ -615,5 +799,25 @@
     border-left: 0.25mm solid #777777;
     padding: 1mm;
     font-weight: 400;
+  }
+
+  .student-print-page--break-after {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .student-print-page-notes {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .student-print-notes-table th,
+  .student-print-notes-table td {
+    vertical-align: top !important;
+    padding: 1.4mm 1.5mm !important;
+  }
+
+  body.student-form-printing .archive-print-root > :not(.student-print-document) {
+    display: none !important;
   }
 }

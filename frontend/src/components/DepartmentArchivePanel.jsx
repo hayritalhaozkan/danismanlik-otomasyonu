@@ -14,6 +14,7 @@ import { useToast } from '../ToastContext.jsx';
 import { createSingleStudentWorkbook } from '../studentListExport.js';
 import { formatCurrencyDisplay } from '../currencyFormat.js';
 import { handleStudentFormPrint } from '../utils/studentFormHelpers.js';
+import { generateArchivePdfZipBlob, generateStudentPdfBlob } from '../utils/studentPdfExport.js';
 import StudentPrintDocument from './StudentPrintDocument.jsx';
 
 export default function DepartmentArchivePanel({
@@ -23,11 +24,8 @@ export default function DepartmentArchivePanel({
   criteria
 }) {
   const toast = useToast();
-  const [scope, setScope] = useState(departmentName ? 'own' : 'all');
-  const [selectedDepartment, setSelectedDepartment] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [students, setStudents] = useState([]);
-  const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -35,18 +33,15 @@ export default function DepartmentArchivePanel({
   const [detailLoading, setDetailLoading] = useState(false);
   const [selectedDetail, setSelectedDetail] = useState(null);
   const [detailTab, setDetailTab] = useState('form');
-  const [exportingZip, setExportingZip] = useState(false);
+  const [exportingPdfs, setExportingPdfs] = useState(false);
+  const [exportProgress, setExportProgress] = useState(null);
+  const [exportingSinglePdf, setExportingSinglePdf] = useState(false);
 
   const fetchArchive = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const params = new URLSearchParams();
-      if (scope === 'own' && departmentName) {
-        params.set('bolum', departmentName);
-      } else if (scope === 'all' && selectedDepartment && selectedDepartment !== 'ALL') {
-        params.set('bolum', selectedDepartment);
-      }
       if (searchTerm.trim()) {
         params.set('q', searchTerm.trim());
       }
@@ -60,13 +55,12 @@ export default function DepartmentArchivePanel({
         throw new Error(data.error || 'Arşiv listesi alınamadı.');
       }
       setStudents(data.data || []);
-      setDepartments(data.departments || []);
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [apiBaseUrl, token, scope, departmentName, selectedDepartment, searchTerm]);
+  }, [apiBaseUrl, token, searchTerm]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -117,40 +111,65 @@ export default function DepartmentArchivePanel({
     }
   };
 
-  const handleExportAllCsvZip = async () => {
-    setExportingZip(true);
+  const handleExportAllPdfs = async () => {
+    setExportingPdfs(true);
+    setExportProgress(null);
     try {
       const params = new URLSearchParams();
-      if (scope === 'own' && departmentName) {
-        params.set('bolum', departmentName);
-      } else if (scope === 'all' && selectedDepartment && selectedDepartment !== 'ALL') {
-        params.set('bolum', selectedDepartment);
-      }
       if (searchTerm.trim()) {
         params.set('q', searchTerm.trim());
       }
       const qs = params.toString();
-      const res = await fetch(`${apiBaseUrl}/department-head/archive/export-zip${qs ? `?${qs}` : ''}`, {
+      const res = await fetch(`${apiBaseUrl}/department-head/archive/export-pdf-data${qs ? `?${qs}` : ''}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || 'Arşiv ZIP dosyası oluşturulamadı.');
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Arşiv kayıtları alınamadı.');
       }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
+      const items = data.data || [];
+      if (items.length === 0) {
+        throw new Error('İndirilecek arşiv kaydı bulunamadı.');
+      }
+
+      const zipBlob = await generateArchivePdfZipBlob(items, (current, total) => {
+        setExportProgress({ current, total });
+      });
+      const url = URL.createObjectURL(zipBlob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `ogrenci_arsivi_csv_${new Date().toISOString().slice(0, 10)}.zip`;
+      link.download = `ogrenci_arsivi_pdf_${new Date().toISOString().slice(0, 10)}.zip`;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
-      toast.showSuccess('Arşiv kayıtları CSV (ZIP) olarak indirildi.');
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      toast.showSuccess(`${items.length} öğrencinin PDF dosyası indirildi.`);
     } catch (err) {
-      toast.showError(err.message);
+      toast.showError(err.message || 'PDF arşivi oluşturulamadı.');
     } finally {
-      setExportingZip(false);
+      setExportingPdfs(false);
+      setExportProgress(null);
+    }
+  };
+
+  const handleExportSinglePdf = async (student, notes = []) => {
+    setExportingSinglePdf(true);
+    try {
+      const pdfBlob = await generateStudentPdfBlob(student, notes);
+      const url = URL.createObjectURL(pdfBlob);
+      const link = document.createElement('a');
+      link.href = url;
+      const fileBase = [student.ogrenci_no, student.ad_soyad].filter(Boolean).join(' ').trim() || 'ogrenci';
+      link.download = `${fileBase}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      toast.showSuccess('Öğrenci PDF dosyası indirildi.');
+    } catch (err) {
+      toast.showError('PDF dosyası oluşturulamadı.');
+    } finally {
+      setExportingSinglePdf(false);
     }
   };
 
@@ -175,56 +194,25 @@ export default function DepartmentArchivePanel({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="archive-print-root space-y-4">
       {/* Üst Filtre Çubuğu */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-bold text-[#003366] sm:text-lg">
+          <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-[#003366] sm:text-lg">
             <Archive className="h-5 w-5" />
             Öğrenci Arşivi ({students.length})
+            {departmentName && (
+              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#003366]">
+                {departmentName}
+              </span>
+            )}
           </h2>
           <p className="text-xs text-slate-600">
-            Aktif öğrenci listesinde artık yer almayan öğrenciler otomatik arşive alınır; sonradan tekrar geldiklerinde otomatik olarak aktif duruma dönerler.
+            Aktif öğrenci listesinde artık yer almayan bölüm öğrencileri otomatik arşive alınır.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {departmentName && (
-            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setScope('own')}
-                className={`rounded-md px-3 py-1.5 transition-colors ${
-                  scope === 'own' ? 'bg-white text-[#003366] shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Kendi Bölümüm
-              </button>
-              <button
-                type="button"
-                onClick={() => setScope('all')}
-                className={`rounded-md px-3 py-1.5 transition-colors ${
-                  scope === 'all' ? 'bg-white text-[#003366] shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Tüm Bölümler
-              </button>
-            </div>
-          )}
-
-          {scope === 'all' && departments.length > 0 && (
-            <select
-              value={selectedDepartment}
-              onChange={(e) => setSelectedDepartment(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-[#003366]"
-            >
-              <option value="ALL">Tüm Bölümler</option>
-              {departments.map((dept) => (
-                <option key={dept} value={dept}>{dept}</option>
-              ))}
-            </select>
-          )}
-
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
@@ -238,12 +226,16 @@ export default function DepartmentArchivePanel({
 
           <button
             type="button"
-            disabled={exportingZip || students.length === 0}
-            onClick={handleExportAllCsvZip}
+            disabled={exportingPdfs || students.length === 0}
+            onClick={handleExportAllPdfs}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#003366] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#002244] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5" />
-            {exportingZip ? 'Hazırlanıyor...' : 'Tümünü CSV (ZIP) İndir'}
+            {exportingPdfs
+              ? exportProgress
+                ? `PDF Hazırlanıyor (${exportProgress.current}/${exportProgress.total})...`
+                : 'PDF Hazırlanıyor...'
+              : 'Tümünü İndir (PDF)'}
           </button>
         </div>
       </div>
@@ -403,7 +395,16 @@ export default function DepartmentArchivePanel({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => handleStudentFormPrint()}
+                      disabled={exportingSinglePdf}
+                      onClick={() => handleExportSinglePdf(selectedDetail.student, selectedDetail.notes)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#003366] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#002244] disabled:opacity-50"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {exportingSinglePdf ? 'Hazırlanıyor...' : 'PDF İndir'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleStudentFormPrint(selectedDetail.student)}
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#003366] hover:bg-slate-50"
                     >
                       <Printer className="h-3.5 w-3.5" />
@@ -475,8 +476,8 @@ export default function DepartmentArchivePanel({
                   )}
                 </div>
 
-                {/* Yazdırma için TF-ÖİŞL-13 şablonu */}
-                <StudentPrintDocument formData={selectedDetail.student} />
+                {/* Yazdırma için TF-ÖİŞL-13 + Danışman Notları şablonu */}
+                <StudentPrintDocument formData={selectedDetail.student} notes={selectedDetail.notes} />
               </>
             )}
           </div>

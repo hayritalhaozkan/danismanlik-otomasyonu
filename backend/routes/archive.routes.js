@@ -4,6 +4,7 @@ const { authenticateToken, isDepartmentHead } = require('../middleware/auth');
 const {
   listArchivedStudents,
   getArchivedStudentDetail,
+  getArchivedStudentsForPdfExport,
   exportArchivedStudentsZipBuffer
 } = require('../services/archiveService');
 const { parseDocumentId, sanitizeDownloadFilename } = require('../services/documentsService');
@@ -27,11 +28,16 @@ function requireDepartmentHead(req, res) {
   return true;
 }
 
+function getDepartmentHeadBolum(user) {
+  return String(user?.baskan_bolum || '').trim();
+}
+
 router.get('/api/v1/department-head/archive', authenticateToken, async (req, res, next) => {
   if (!requireDepartmentHead(req, res)) return;
 
   try {
-    const bolum = typeof req.query.bolum === 'string' ? req.query.bolum : '';
+    const ownBolum = getDepartmentHeadBolum(req.user);
+    const bolum = ownBolum || (typeof req.query.bolum === 'string' ? req.query.bolum : '');
     const arsivKaynagi = typeof req.query.kaynak === 'string' ? req.query.kaynak.toUpperCase() : '';
     const search = typeof req.query.q === 'string' ? req.query.q : '';
 
@@ -39,8 +45,44 @@ router.get('/api/v1/department-head/archive', authenticateToken, async (req, res
     return res.status(200).json({
       success: true,
       data: result.students,
-      departments: result.departments
+      department: ownBolum || '',
+      departments: ownBolum ? [ownBolum] : result.departments
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/api/v1/department-head/archive/export-pdf-data', authenticateToken, async (req, res, next) => {
+  if (!requireDepartmentHead(req, res)) return;
+
+  try {
+    const ownBolum = getDepartmentHeadBolum(req.user);
+    const bolum = ownBolum || (typeof req.query.bolum === 'string' ? req.query.bolum : '');
+    const search = typeof req.query.q === 'string' ? req.query.q : '';
+    const items = await getArchivedStudentsForPdfExport({ bolum, search });
+    if (items.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Dışa aktarılacak arşiv kaydı bulunamadı.'
+      });
+    }
+
+    recordAuditEvent(
+      {
+        seviye: AUDIT_LEVELS.INFO,
+        kategori: AUDIT_CATEGORIES.ARCHIVE,
+        eylem: 'ARCHIVE_PDF_EXPORTED',
+        durum: AUDIT_STATUSES.BASARILI,
+        hedef_tipi: 'ARCHIVE',
+        hedef_id: bolum || 'ALL',
+        mesaj: `Arşiv kayıtları PDF dışa aktarma için hazırlandı (${items.length} öğrenci).`,
+        http_durum: 200,
+        detay: { bolum: bolum || 'ALL', ogrenci_sayisi: items.length }
+      },
+      req
+    );
+    return res.status(200).json({ success: true, data: items });
   } catch (error) {
     return next(error);
   }
@@ -50,7 +92,8 @@ router.get('/api/v1/department-head/archive/export-zip', authenticateToken, asyn
   if (!requireDepartmentHead(req, res)) return;
 
   try {
-    const bolum = typeof req.query.bolum === 'string' ? req.query.bolum : '';
+    const ownBolum = getDepartmentHeadBolum(req.user);
+    const bolum = ownBolum || (typeof req.query.bolum === 'string' ? req.query.bolum : '');
     const search = typeof req.query.q === 'string' ? req.query.q : '';
     const { zipBuffer, studentCount } = await exportArchivedStudentsZipBuffer({ bolum, search });
     if (studentCount === 0) {
@@ -89,7 +132,8 @@ router.get('/api/v1/department-head/archive/:studentNo', authenticateToken, asyn
   if (!requireDepartmentHead(req, res)) return;
 
   try {
-    const detail = await getArchivedStudentDetail(req.params.studentNo);
+    const ownBolum = getDepartmentHeadBolum(req.user);
+    const detail = await getArchivedStudentDetail(req.params.studentNo, { bolum: ownBolum });
     recordAuditEvent(
       {
         seviye: AUDIT_LEVELS.INFO,

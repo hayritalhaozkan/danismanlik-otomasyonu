@@ -338,14 +338,20 @@ async function listArchivedStudents({ bolum = '', arsivKaynagi = '', search = ''
   };
 }
 
-async function getArchivedStudentDetail(studentNo) {
+async function getArchivedStudentDetail(studentNo, { bolum = '' } = {}) {
   const normalizedNo = String(studentNo || '').trim();
+  const params = [normalizedNo];
+  let bolumCondition = '';
+  if (bolum && bolum !== 'ALL') {
+    params.push(bolum.trim());
+    bolumCondition = `AND LOWER(k.bolum) = LOWER($${params.length})`;
+  }
   const recordRes = await pool.query(
     `SELECT k.*, f.form_data
      FROM ogrenci_kayitlari k
      LEFT JOIN ogrenci_formlari f ON f.ogrenci_no = k.ogrenci_no
-     WHERE k.ogrenci_no = $1 AND k.arsivli = TRUE`,
-    [normalizedNo]
+     WHERE k.ogrenci_no = $1 AND k.arsivli = TRUE ${bolumCondition}`,
+    params
   );
 
   if (recordRes.rowCount === 0) {
@@ -662,12 +668,86 @@ async function exportArchivedStudentsZipBuffer({ bolum = '', search = '' } = {})
   };
 }
 
+async function getArchivedStudentsForPdfExport({ bolum = '', search = '' } = {}) {
+  const conditions = ['k.arsivli = TRUE'];
+  const params = [];
+
+  if (bolum && bolum !== 'ALL') {
+    params.push(bolum.trim());
+    conditions.push(`LOWER(k.bolum) = LOWER($${params.length})`);
+  }
+  if (search && search.trim()) {
+    params.push(`%${search.trim()}%`);
+    conditions.push(
+      `(k.ogrenci_no ILIKE $${params.length} OR k.ad_soyad ILIKE $${params.length} OR k.danisman_ad_soyad ILIKE $${params.length})`
+    );
+  }
+
+  const studentsRes = await pool.query(
+    `SELECT k.*, f.form_data
+     FROM ogrenci_kayitlari k
+     LEFT JOIN ogrenci_formlari f ON f.ogrenci_no = k.ogrenci_no
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY k.bolum ASC, k.ogrenci_no ASC`,
+    params
+  );
+
+  const studentNos = studentsRes.rows.map((r) => r.ogrenci_no);
+  const notesByStudentNo = new Map();
+  if (studentNos.length > 0) {
+    const notesRes = await pool.query(
+      `SELECT id, ogrenci_no, not_turu, icerik,
+              yazan_danisman_sicil_no, yazan_danisman_ad_soyad,
+              guncelleyen_danisman_sicil_no, guncelleyen_danisman_ad_soyad,
+              olusturulma_tarihi, guncellenme_tarihi
+       FROM ogrenci_notlari
+       WHERE ogrenci_no = ANY($1::varchar[])
+       ORDER BY ogrenci_no ASC, olusturulma_tarihi DESC, id DESC`,
+      [studentNos]
+    );
+    for (const note of notesRes.rows) {
+      const list = notesByStudentNo.get(note.ogrenci_no) || [];
+      list.push(note);
+      notesByStudentNo.set(note.ogrenci_no, list);
+    }
+  }
+
+  return studentsRes.rows.map((row) => {
+    const snapshot = row.obs_snapshot && typeof row.obs_snapshot === 'object' ? row.obs_snapshot : {};
+    const mergedStudent = {
+      ...snapshot,
+      ogrenci_no: row.ogrenci_no,
+      ad_soyad: row.ad_soyad || snapshot.ad_soyad || '',
+      fakulte: row.fakulte || snapshot.fakulte || '',
+      bolum: row.bolum || snapshot.bolum || '',
+      sinif: row.sinif ?? snapshot.sinif ?? null,
+      gano: row.gano !== null && row.gano !== undefined ? Number(row.gano) : (snapshot.gano ?? null),
+      ogrenim_durumu: row.ogrenim_durumu || snapshot.ogrenim_durumu || '',
+      danisman: row.danisman_ad_soyad || snapshot.danisman || '',
+      danisman_eposta: row.danisman_eposta || snapshot.danisman_eposta || '',
+      ...editableFormData(row.form_data || {})
+    };
+    return {
+      student: mergedStudent,
+      notes: notesByStudentNo.get(row.ogrenci_no) || [],
+      archiveMeta: {
+        arsiv_kaynagi: row.arsiv_kaynagi,
+        arsiv_nedeni: row.arsiv_nedeni,
+        arsivleyen_eposta: row.arsivleyen_eposta,
+        arsivleyen_ad_soyad: row.arsivleyen_ad_soyad,
+        arsivlenme_tarihi: row.arsivlenme_tarihi
+      }
+    };
+  });
+}
+
 module.exports = {
   buildStudentSnapshotRow,
   isInactiveStudentStatus,
   syncAdvisorStudentsSnapshot,
   listArchivedStudents,
   getArchivedStudentDetail,
+  getArchivedStudentsForPdfExport,
   exportArchivedStudentsZipBuffer,
   manualArchiveStudent,
   restoreArchivedStudent

@@ -142,8 +142,20 @@ export function validateStudentForm(formData) {
   return null;
 }
 
-export const handleStudentFormPrint = () => {
-  const resetPrintMode = () => document.body.classList.remove('student-form-printing');
+export const handleStudentFormPrint = (student = null) => {
+  const previousTitle = document.title;
+  const studentNo = student && typeof student === 'object' ? String(student.ogrenci_no || '').trim() : '';
+  const fullName = student && typeof student === 'object' ? String(student.ad_soyad || '').trim() : '';
+  const printTitle = [studentNo, fullName].filter(Boolean).join(' ').trim();
+
+  if (printTitle) {
+    document.title = printTitle;
+  }
+
+  const resetPrintMode = () => {
+    document.body.classList.remove('student-form-printing');
+    document.title = previousTitle;
+  };
   document.body.classList.add('student-form-printing');
   window.addEventListener('afterprint', resetPrintMode, { once: true });
   window.print();
