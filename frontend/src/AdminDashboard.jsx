@@ -25,6 +25,10 @@ import {
 import { DepartmentHeadOfficeHoursPanel } from './OfficeHoursPanel.jsx';
 import DepartmentArchivePanel from './components/DepartmentArchivePanel.jsx';
 import SystemApiSettingsPanel from './components/SystemApiSettingsPanel.jsx';
+import StudentInfoDetailView from './components/StudentInfoDetailView.jsx';
+import StudentPrintDocument from './components/StudentPrintDocument.jsx';
+import { handleStudentFormPrint } from './utils/studentFormHelpers.js';
+import { createSingleStudentWorkbook } from './studentListExport.js';
 
 export function ScholarshipCriteriaPanel({
   criteria,
@@ -499,7 +503,32 @@ export default function DepartmentHeadDashboard({
   const [studentPage, setStudentPage] = useState(1);
   const studentTableRef = useRef(null);
   const [savingCriteria, setSavingCriteria] = useState(false);
+  const [selectedStudent, setSelectedStudent] = useState(null);
+  const [exportingStudent, setExportingStudent] = useState(false);
   const toast = useToast();
+
+  const handleExportSingleStudent = async (student) => {
+    if (!student) return;
+    setExportingStudent(true);
+    try {
+      const workbookBuffer = await createSingleStudentWorkbook(student);
+      const blob = new Blob([workbookBuffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const fileUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = fileUrl;
+      link.download = `ogrenci-${student.ogrenci_no || 'bilgi-formu'}.xlsx`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(fileUrl), 0);
+    } catch (err) {
+      toast.showError(err.message || 'Excel dosyası oluşturulamadı.');
+    } finally {
+      setExportingStudent(false);
+    }
+  };
 
   const fetchAdvisors = async () => {
     setLoading(true);
@@ -597,7 +626,10 @@ export default function DepartmentHeadDashboard({
   );
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 items-stretch overflow-hidden">
+    <div className="student-portal-container flex h-full min-h-0 w-full min-w-0 flex-1 items-stretch overflow-hidden">
+      {selectedStudent && (
+        <StudentPrintDocument formData={selectedStudent} />
+      )}
       {isMobileSidebarOpen && (
         <button
           type="button"
@@ -637,7 +669,7 @@ export default function DepartmentHeadDashboard({
 
         <nav aria-label="Bölüm başkanı paneli" className="mt-2 flex flex-col gap-1.5 pb-1">
           {[
-            { id: 'advisors', label: 'Danışmanlar & Öğrenciler', Icon: UsersRound },
+            { id: 'advisors', label: 'Danışmanlar', Icon: UsersRound },
             { id: 'criteria', label: 'Burs Puanlama Kriterleri', Icon: Award },
             { id: 'office_hours', label: 'Görüşme Saatleri', Icon: CalendarClock },
             { id: 'archive', label: 'Öğrenci Arşivi', Icon: Archive },
@@ -651,6 +683,7 @@ export default function DepartmentHeadDashboard({
                 aria-current={isActive ? 'page' : undefined}
                 title={isSidebarCollapsed ? label : undefined}
                 onClick={() => {
+                  setSelectedStudent(null);
                   setActiveTab(id);
                   setIsMobileSidebarOpen(false);
                 }}
@@ -675,34 +708,27 @@ export default function DepartmentHeadDashboard({
         </div>
       </aside>
 
-      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 sm:p-6 lg:p-8">
-        <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-5">
-      {/* Üst Başlık Kartı */}
-      <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#003366] bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#003366]">
-              Bölüm Başkanı Paneli{departmentName ? ` · ${departmentName}` : ''}
-            </span>
-            <h1 className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">
-              Bölüm Yönetimi & Burs Puanlama Kriterleri
-            </h1>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {advisors.length} danışman · {totalStudentsCount} öğrenci
-            </p>
-          </div>
+      <div className={`flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain ${selectedStudent ? 'p-3 sm:p-4' : 'p-4 sm:p-6 lg:p-8'}`}>
+        <div className="mb-3 flex items-center justify-between gap-3 lg:hidden">
           <button
             type="button"
             onClick={() => setIsMobileSidebarOpen(true)}
             aria-expanded={isMobileSidebarOpen}
             aria-controls="department-head-sidebar"
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#003366] shadow-sm transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C] lg:hidden"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#003366] shadow-sm transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C]"
           >
             <Menu className="h-4 w-4" aria-hidden="true" />
             Menü
           </button>
+          <span className="truncate text-xs font-semibold text-slate-500">
+            {activeTab === 'advisors' ? 'Danışmanlar'
+              : activeTab === 'criteria' ? 'Burs Puanlama Kriterleri'
+                : activeTab === 'office_hours' ? 'Görüşme Saatleri'
+                  : activeTab === 'archive' ? 'Öğrenci Arşivi'
+                    : 'API Ayarları'}
+          </span>
         </div>
-      </section>
+        <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-5">
 
       {activeTab === 'api_settings' ? (
         <section className="flex-1 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
@@ -756,13 +782,28 @@ export default function DepartmentHeadDashboard({
             Tekrar Dene
           </button>
         </div>
+      ) : selectedStudent ? (
+        <StudentInfoDetailView
+          student={selectedStudent}
+          scholarshipCriteria={criteria}
+          exporting={exportingStudent}
+          advisorName={selectedAdvisor?.ad_soyad || selectedAdvisor?.danisman || ''}
+          onBack={() => setSelectedStudent(null)}
+          onExportExcel={() => handleExportSingleStudent(selectedStudent)}
+          onPrint={() => handleStudentFormPrint(selectedStudent)}
+        />
       ) : (
         <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Sol: Danışman Listesi */}
           <aside className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:col-span-4">
-            <h2 className="mb-2 border-b border-slate-100 px-2 pb-2 text-xs font-bold uppercase tracking-wide text-[#003366]">
-              Danışmanlar ({advisors.length})
-            </h2>
+            <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-100 px-2 pb-2">
+              <h2 className="text-xs font-bold uppercase tracking-wide text-[#003366]">
+                Danışmanlar
+              </h2>
+              <span className="text-[11px] font-medium tabular-nums text-slate-500">
+                {advisors.length} danışman · {totalStudentsCount} öğrenci
+              </span>
+            </div>
             <div className="space-y-1">
               {advisors.map((adv) => {
                 const key = getAdvisorKey(adv);
@@ -813,13 +854,14 @@ export default function DepartmentHeadDashboard({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left text-xs">
+              <table className="w-full min-w-[720px] text-left text-xs">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
                     <th className="px-4 py-2.5">Öğrenci</th>
                     <th className="px-4 py-2.5">Sınıf / GANO</th>
                     <th className="px-4 py-2.5">İkamet / Burs</th>
                     <th className="px-4 py-2.5 text-right">Burs Puanı</th>
+                    <th className="px-4 py-2.5 text-right">İşlem</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -851,12 +893,21 @@ export default function DepartmentHeadDashboard({
                             </div>
                           )}
                         </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedStudent(std)}
+                            className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#003366] transition-colors hover:border-[#003366] hover:bg-blue-50/60"
+                          >
+                            Formu Aç
+                          </button>
+                        </td>
                       </tr>
                     );
                   })}
                   {visibleStudents.length === 0 && (
                     <tr>
-                      <td colSpan="4" className="px-4 py-8 text-center text-slate-500">
+                      <td colSpan="5" className="px-4 py-8 text-center text-slate-500">
                         Gösterilecek öğrenci bulunamadı.
                       </td>
                     </tr>

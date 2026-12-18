@@ -16,6 +16,21 @@ import StudentPortal from './components/StudentPortal.jsx';
 
 export { useAuth };
 
+function isDepartmentHeadUser(account) {
+  return Boolean(account && (account.is_department_head || account.rol === 'BOLUM_BASKANI'));
+}
+
+function getInitialHasAdvisorStudents(account) {
+  if (!account) return false;
+  if (Array.isArray(account.profil?.ogrenciler)) {
+    return account.profil.ogrenciler.length > 0;
+  }
+  if (typeof account.profil?.ogrenci_sayisi === 'number') {
+    return account.profil.ogrenci_sayisi > 0;
+  }
+  return false;
+}
+
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('selcuk_token'));
   const [user, setUser] = useState(() => {
@@ -23,9 +38,43 @@ export default function App() {
     return saved ? JSON.parse(saved) : null;
   });
   const [academicUnitLabel, setAcademicUnitLabel] = useState('');
-  const [activeRoleView, setActiveRoleView] = useState('advisor');
+  const [activeRoleView, setActiveRoleView] = useState(() =>
+    isDepartmentHeadUser(user) ? 'department_head' : 'advisor'
+  );
+  const [hasAdvisorStudents, setHasAdvisorStudents] = useState(() =>
+    getInitialHasAdvisorStudents(user)
+  );
   const [scholarshipCriteria, setScholarshipCriteria] = useState(DEFAULT_SCHOLARSHIP_CRITERIA);
   const [criteriaMeta, setCriteriaMeta] = useState(null);
+
+  useEffect(() => {
+    if (!token || !user || !isDepartmentHeadUser(user)) {
+      setHasAdvisorStudents(getInitialHasAdvisorStudents(user));
+      return;
+    }
+
+    setHasAdvisorStudents(getInitialHasAdvisorStudents(user));
+    let cancelled = false;
+    fetch(`${API_BASE_URL}/advisors/me/students`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.success || !Array.isArray(data.data?.ogrenciler)) {
+          return;
+        }
+        const hasStudents = data.data.ogrenciler.length > 0;
+        setHasAdvisorStudents(hasStudents);
+        if (!hasStudents) {
+          setActiveRoleView('department_head');
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, user]);
 
   useEffect(() => {
     if (!token || !user || (user.rol !== 'DANISMAN' && user.rol !== 'BOLUM_BASKANI' && !user.is_department_head)) {
@@ -76,7 +125,8 @@ export default function App() {
     localStorage.setItem('selcuk_user', JSON.stringify(data.user));
     setToken(data.token);
     setUser(data.user);
-    setActiveRoleView('advisor');
+    setHasAdvisorStudents(getInitialHasAdvisorStudents(data.user));
+    setActiveRoleView(isDepartmentHeadUser(data.user) ? 'department_head' : 'advisor');
     setAcademicUnitLabel('');
   };
 
@@ -85,14 +135,16 @@ export default function App() {
     localStorage.removeItem('selcuk_user');
     setToken(null);
     setUser(null);
+    setHasAdvisorStudents(false);
     setActiveRoleView('advisor');
     setAcademicUnitLabel('');
   };
 
-  const isDepartmentHeadAccount = Boolean(user && (user.is_department_head || user.rol === 'BOLUM_BASKANI'));
+  const isDepartmentHeadAccount = isDepartmentHeadUser(user);
   const isAdvisorAccount = Boolean(user && (user.is_advisor || user.rol === 'DANISMAN' || user.rol === 'BOLUM_BASKANI'));
+  const canSwitchRoleViews = Boolean(isDepartmentHeadAccount && isAdvisorAccount && hasAdvisorStudents);
   const showingDepartmentHeadView = Boolean(
-    user && isDepartmentHeadAccount && (activeRoleView === 'department_head' || !isAdvisorAccount)
+    user && isDepartmentHeadAccount && (!canSwitchRoleViews || activeRoleView === 'department_head')
   );
 
   const authValue = { token, user, login, logout };
@@ -131,7 +183,7 @@ export default function App() {
                 </div>
 
                 <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-                  {isDepartmentHeadAccount && isAdvisorAccount && (
+                  {canSwitchRoleViews && (
                     <div
                       role="group"
                       aria-label="Panel Seçimi"

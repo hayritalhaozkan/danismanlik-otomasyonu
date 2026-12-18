@@ -20,6 +20,7 @@ import { AdvisorScholarshipRankingView } from '../AdminDashboard.jsx';
 import AdvisorNotesPanel from '../AdvisorNotesPanel.jsx';
 import { AdvisorOfficeHoursPanel } from '../OfficeHoursPanel.jsx';
 import { AdvisorDocumentsPanel } from '../StudentAdvisorHub.jsx';
+import StudentInfoDetailView from './StudentInfoDetailView.jsx';
 import { useToast } from '../ToastContext.jsx';
 import { useConfirm } from '../ConfirmContext.jsx';
 import { formatDateTime24 } from '../Time24Inputs.jsx';
@@ -601,9 +602,7 @@ export default function AdvisorDashboard({
   }
 
   return (
-    <div className={`student-portal-container w-full ${selectedStudent
-      ? 'h-full min-h-0 max-w-none flex-1 overflow-y-auto overscroll-contain p-4 space-y-4 sm:p-6 lg:p-8'
-      : 'h-full min-h-0 max-w-none flex-1 overflow-hidden py-0 space-y-0'}`}>
+    <div className="student-portal-container w-full h-full min-h-0 max-w-none flex-1 overflow-hidden py-0 space-y-0">
       {selectedStudent && !drawerLoading && (
         <StudentPrintDocument formData={selectedStudent} />
       )}
@@ -664,8 +663,7 @@ export default function AdvisorDashboard({
           </table>
         </article>
       )}
-      {!selectedStudent && (
-        <>
+      <>
           {isMobileSidebarOpen && (
             <button
               type="button"
@@ -718,6 +716,7 @@ export default function AdvisorDashboard({
                     title={isSidebarCollapsed ? label : undefined}
                     onClick={() => {
                       if (id === 'notes') setNotesInitialSelected(selectedStudentNos);
+                      setSelectedStudent(null);
                       setAdvisorView(id);
                       setIsMobileSidebarOpen(false);
                     }}
@@ -747,7 +746,7 @@ export default function AdvisorDashboard({
               })}
             </nav>
           </aside>
-          <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 sm:p-6 lg:p-8">
+          <div className={`flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain ${selectedStudent ? 'p-3 sm:p-4' : 'p-4 sm:p-6 lg:p-8'}`}>
             <div className="mb-4 flex items-center justify-between gap-3 lg:hidden">
               <button
                 type="button"
@@ -2003,321 +2002,43 @@ export default function AdvisorDashboard({
       </>
       )}
 
-            </div>
-          </div>
-        </div>
-        </>
-      )}
-
-      {/* 4. Öğrenci Bilgi Formu (Tek Ekrana Sığan TF-ÖİŞL-13 Düzeni) */}
       {selectedStudent && (
-        <section
-          aria-labelledby="advisor-student-form-title"
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
-        >
-          {/* Tek Satır Kompakt Üst Çubuk */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t-4 border-[#F2C94C] border-b border-slate-200 bg-white px-3 py-2.5 sm:px-5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setSelectedStudent(null)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-[#003366] transition-colors hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
-              >
-                <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                </svg>
-                <span>Listeye Dön</span>
-              </button>
-              <div className="min-w-0">
-                <h2 id="advisor-student-form-title" className="truncate text-sm font-bold leading-tight text-[#003366] sm:text-base">
-                  {selectedStudent.ad_soyad}
-                </h2>
-                <div className="truncate text-xs font-medium text-slate-700">
-                  No: {selectedStudent.ogrenci_no} · {selectedStudent.sinif}. Sınıf · GANO: {selectedStudent.gano ?? '—'} · {selectedStudent.ogrenim_durumu || '—'}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => setActiveDrawerTab('all')}
-                  className={`rounded-md px-3 py-1.5 transition-colors ${activeDrawerTab === 'all'
-                    ? 'bg-white text-[#003366] shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                >
-                  Bilgi Formu
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveDrawerTab('notes')}
-                  className={`rounded-md px-3 py-1.5 transition-colors ${activeDrawerTab === 'notes'
-                    ? 'bg-white text-[#003366] shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                >
-                  Danışman Notları ({studentNotes.length})
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleExportSingleStudent}
-                disabled={drawerLoading || studentsExporting}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Icons.FileText className="h-3.5 w-3.5" />
-                <span>{studentsExporting ? 'Hazırlanıyor...' : "Excel'e Aktar"}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleStudentFormPrint(selectedStudent)}
-                disabled={drawerLoading}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#003366] bg-white px-3 py-1.5 text-xs font-semibold text-[#003366] transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Icons.Printer className="h-3.5 w-3.5" />
-                <span>Yazdır</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Form İçeriği */}
-          <div className={activeDrawerTab === 'notes' ? 'bg-[#F8F9FA] p-3 sm:p-4' : 'bg-white px-4 py-3.5 text-sm leading-relaxed text-slate-900 sm:px-6 sm:py-4'}>
-            {drawerLoading ? (
-              <div className="py-16 text-center space-y-3">
-                <div className="w-8 h-8 border-4 border-slate-200 border-t-[#003366] rounded-full animate-spin mx-auto"></div>
-                <div className="text-slate-500 font-medium">Öğrenci Bilgi Formu yükleniyor...</div>
-              </div>
-            ) : (
-              <>
-                {activeDrawerTab === 'all' && (
-                  <div className="divide-y divide-slate-200">
-                    {/* 1. Sol Fotoğraf + Sağ Kimlik, Akademik, İletişim & Adres */}
-                    <div className="flex flex-col gap-4 pb-3.5 lg:flex-row lg:items-start">
-                      <div className="flex h-40 w-32 shrink-0 items-center justify-center self-start overflow-hidden rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-500">
-                        {selectedStudent.foto ? (
-                          <img
-                            src={selectedStudent.foto}
-                            alt={selectedStudent.ad_soyad || 'Öğrenci Fotoğrafı'}
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <span>FOTO</span>
-                        )}
-                      </div>
-
-                      <div className="flex-1 space-y-2">
-                        <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
-                          <div className="truncate"><span className="font-medium text-slate-700">Adı Soyadı: </span><span className="font-semibold text-slate-950">{selectedStudent.ad_soyad || '—'}</span></div>
-                          <div className="truncate"><span className="font-medium text-slate-700">T.C. Kimlik No: </span><span className="font-semibold text-slate-950">{selectedStudent.tc_kimlik_no || '—'}</span></div>
-                          <div className="truncate"><span className="font-medium text-slate-700">Öğrenci No: </span><span className="font-bold text-[#003366]">{selectedStudent.ogrenci_no || '—'}</span></div>
-                          <div className="truncate"><span className="font-medium text-slate-700">Kan Grubu: </span><span className="font-bold text-rose-700">{selectedStudent.kan_grubu || '—'}</span></div>
-
-                          <div className="truncate" title={selectedStudent.bolum || ''}><span className="font-medium text-slate-700">Bölümü: </span><span className="font-semibold text-slate-950">{selectedStudent.bolum || '—'}</span></div>
-                          <div className="truncate"><span className="font-medium text-slate-700">Öğretim Türü: </span><span className="font-semibold text-slate-950">{selectedStudent.ogretim_turu || '—'}</span></div>
-                          <div className="truncate"><span className="font-medium text-slate-700">Cep Tel: </span><span className="font-semibold text-slate-950">{selectedStudent.cep_tel || '—'}</span></div>
-                          <div className="truncate" title={selectedStudent.eposta || ''}><span className="font-medium text-slate-700">E-Posta: </span><span className="font-semibold text-slate-950">{selectedStudent.eposta || '—'}</span></div>
-
-                          <div className="truncate"><span className="font-medium text-slate-700">Doğum Yeri / Tarihi: </span><span className="font-semibold text-slate-950">{[selectedStudent.dogum_yeri, selectedStudent.dogum_tarihi].filter(Boolean).join(' / ') || '—'}</span></div>
-                          <div className="truncate"><span className="font-medium text-slate-700">Uyruğu: </span><span className="font-semibold text-slate-950">{selectedStudent.uyruk || '—'}</span></div>
-                          <div className="truncate" title={selectedStudent.onceki_mezun_okul || ''}><span className="font-medium text-slate-700">Önceki Okul: </span><span className="font-semibold text-slate-950">{selectedStudent.onceki_mezun_okul || '—'}</span></div>
-                          <div className="truncate"><span className="font-medium text-slate-700">GANO / Sınıf: </span><span className="font-bold text-[#003366]">{selectedStudent.gano ?? '—'} · {selectedStudent.sinif}. Sınıf ({selectedStudent.mezun_olabilir ? 'Mezun Olabilir' : selectedStudent.ogrenim_durumu || 'Aktif'})</span></div>
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-slate-200/80 pt-2 lg:grid-cols-2">
-                          <div>
-                            <span className="font-medium text-slate-700">Konya Adresi ({selectedStudent.ikamet_turu || 'Belirtilmedi'}{selectedStudent.ikamet_turu === 'Diğer' && selectedStudent.ikamet_diger_aciklama ? `: ${selectedStudent.ikamet_diger_aciklama}` : ''}): </span>
-                            <span className="font-semibold text-slate-950">{selectedStudent.adres || '—'}</span>
-                          </div>
-                          <div>
-                            <span className="font-medium text-slate-700">Aile Ev Adresi & Tel: </span>
-                            <span className="font-semibold text-slate-950">
-                              {[selectedStudent.aile_adres, selectedStudent.aile_ili, selectedStudent.aile_telefon].filter(Boolean).join(' · ') || '—'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 2. Özel & Sağlık Durumları */}
-                    <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 py-3 sm:grid-cols-2 lg:grid-cols-4">
-                      <div>
-                        <span className="font-medium text-slate-700">Engel Durumu: </span>
-                        <span className="font-semibold text-slate-950">
-                          {selectedStudent.engel_durumu || 'YOK'}
-                          {selectedStudent.engel_durumu === 'VAR' && selectedStudent.engel_orani ? ` (%${selectedStudent.engel_orani})` : ''}
-                          {selectedStudent.engel_durumu === 'VAR' && selectedStudent.engel_belgesi_var_mi
-                            ? ` · ${selectedStudent.engel_belgesi_var_mi === 'EVET' ? 'Belgeli' : 'Belgesiz'}`
-                            : ''}
-                          {selectedStudent.engel_durumu === 'VAR' && selectedStudent.engel_aciklama ? ` — ${selectedStudent.engel_aciklama}` : ''}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="font-medium text-slate-700">Kronik Hastalık: </span>
-                        <span className="font-semibold text-slate-950">
-                          {selectedStudent.kronik_hastalik_durumu || 'YOK'}
-                          {selectedStudent.kronik_hastalik_durumu === 'VAR' && selectedStudent.kronik_hastalik_aciklama ? ` — ${selectedStudent.kronik_hastalik_aciklama}` : ''}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="font-medium text-slate-700">Şehit / Gazi Çocuğu: </span>
-                        <span className="font-semibold text-slate-950">{selectedStudent.sehit_gazi_cocugu || 'HAYIR'}</span>
-                      </div>
-                      <div>
-                        <span className="font-medium text-slate-700">Yetiştirme Yurdu: </span>
-                        <span className="font-semibold text-slate-950">{selectedStudent.yetistirme_yurdu || 'HAYIR'}</span>
-                      </div>
-                    </div>
-
-                    {/* 3. Anne ve Baba Bilgileri */}
-                    <div className="grid grid-cols-1 gap-y-3 py-3 lg:grid-cols-2 lg:divide-x lg:divide-slate-200">
-                      <div className="space-y-1.5 lg:pr-6">
-                        <div className="flex items-center gap-2 text-sm font-bold text-[#003366]">
-                          <span>Anne</span>
-                          <span className="font-normal text-slate-400">·</span>
-                          <span className="font-semibold text-slate-800">
-                            {selectedStudent.anne_hayatta || 'SAĞ'}{selectedStudent.anne_hayatta === 'VEFAT' && selectedStudent.anne_vefat_yili ? ` (${selectedStudent.anne_vefat_yili})` : ''}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-1 gap-x-5 gap-y-1 sm:grid-cols-2">
-                          <div><span className="font-medium text-slate-700">Adı Soyadı: </span><span className="font-semibold text-slate-950">{selectedStudent.anne_ad_soyad || '—'}</span></div>
-                          <div><span className="font-medium text-slate-700">Cep Tel: </span><span className="font-semibold text-slate-950">{selectedStudent.anne_cep_tel || '—'}</span></div>
-                          <div><span className="font-medium text-slate-700">Mesleği: </span><span className="font-semibold text-slate-950">{selectedStudent.anne_meslek || '—'}</span></div>
-                          <div><span className="font-medium text-slate-700">Sosyal Güvence: </span><span className="font-semibold text-slate-950">{selectedStudent.anne_sosyal_guvence || '—'}</span></div>
-                          <div><span className="font-medium text-slate-700">İş Yeri: </span><span className="font-semibold text-slate-950">{selectedStudent.anne_isyeri || '—'}</span></div>
-                          <div><span className="font-medium text-slate-700">Aylık Gelir: </span><span className="font-semibold text-slate-950">{`${formatCurrencyDisplay(selectedStudent.anne_aylik_gelir)} TL`}</span></div>
-                          <div className="sm:col-span-2"><span className="font-medium text-slate-700">Öğrenim Durumu: </span><span className="font-semibold text-slate-950">{selectedStudent.anne_ogrenim_durumu || '—'}</span></div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5 lg:pl-6">
-                        <div className="flex items-center gap-2 text-sm font-bold text-[#003366]">
-                          <span>Baba</span>
-                          <span className="font-normal text-slate-400">·</span>
-                          <span className="font-semibold text-slate-800">
-                            {selectedStudent.baba_hayatta || 'SAĞ'}{selectedStudent.baba_hayatta === 'VEFAT' && selectedStudent.baba_vefat_yili ? ` (${selectedStudent.baba_vefat_yili})` : ''}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-1 gap-x-5 gap-y-1 sm:grid-cols-2">
-                          <div><span className="font-medium text-slate-700">Adı Soyadı: </span><span className="font-semibold text-slate-950">{selectedStudent.baba_ad_soyad || '—'}</span></div>
-                          <div><span className="font-medium text-slate-700">Cep Tel: </span><span className="font-semibold text-slate-950">{selectedStudent.baba_cep_tel || '—'}</span></div>
-                          <div><span className="font-medium text-slate-700">Mesleği: </span><span className="font-semibold text-slate-950">{selectedStudent.baba_meslek || '—'}</span></div>
-                          <div><span className="font-medium text-slate-700">Sosyal Güvence: </span><span className="font-semibold text-slate-950">{selectedStudent.baba_sosyal_guvence || '—'}</span></div>
-                          <div><span className="font-medium text-slate-700">İş Yeri: </span><span className="font-semibold text-slate-950">{selectedStudent.baba_isyeri || '—'}</span></div>
-                          <div><span className="font-medium text-slate-700">Aylık Gelir: </span><span className="font-semibold text-slate-950">{`${formatCurrencyDisplay(selectedStudent.baba_aylik_gelir)} TL`}</span></div>
-                          <div className="sm:col-span-2"><span className="font-medium text-slate-700">Öğrenim Durumu: </span><span className="font-semibold text-slate-950">{selectedStudent.baba_ogrenim_durumu || '—'}</span></div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 4. Aile Sosyo-Ekonomik, Kardeşler & Burs / Kredi / Çalışma */}
-                    <div className="space-y-2 pt-3">
-                      <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-5">
-                        <div><span className="font-medium text-slate-700">Anne-Baba: </span><span className="font-semibold text-slate-950">{selectedStudent.anne_baba_birlikte_mi || 'BİRLİKTE'}</span></div>
-                        <div>
-                          <span className="font-medium text-slate-700">Ailede Engelli: </span>
-                          <span className="font-semibold text-slate-950">
-                            {selectedStudent.ailede_engelli_birey || 'YOK'}
-                            {selectedStudent.ailede_engelli_aciklama ? ` (${selectedStudent.ailede_engelli_aciklama})` : ''}
-                          </span>
-                        </div>
-                        <div><span className="font-medium text-slate-700">Aile Aylık Geliri: </span><span className="font-semibold text-slate-950">{`${formatCurrencyDisplay(selectedStudent.aile_aylik_gelir)} TL`}</span></div>
-                        <div><span className="font-medium text-slate-700">Oturduğu Ev: </span><span className="font-semibold text-slate-950">{selectedStudent.aile_oturdugu_ev || 'KENDİ EVİ'}</span></div>
-                        <div><span className="font-medium text-slate-700">Mülkler: </span><span className="font-semibold text-slate-950">{selectedStudent.aile_mulkleri || 'Yok'}</span></div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-200/80 pt-2">
-                        <span className="font-medium text-slate-700">Kardeş Sayısı:</span>
-                        <span>İlk/Orta <strong className="text-slate-950">{selectedStudent.kardes_okul_oncesi_ilkogretim || 0}</strong></span>
-                        <span>Lise <strong className="text-slate-950">{selectedStudent.kardes_lise || 0}</strong></span>
-                        <span>Üni (Kent İçi) <strong className="text-slate-950">{selectedStudent.kardes_uni_kent_ici || 0}</strong></span>
-                        <span>Üni (Kent Dışı) <strong className="text-slate-950">{selectedStudent.kardes_uni_kent_disi || 0}</strong></span>
-                        <span className="font-bold text-[#003366]">Toplam: {calculateTotalSiblings(selectedStudent)}</span>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-slate-200/80 pt-2 sm:grid-cols-3">
-                        <div>
-                          <span className="font-medium text-slate-700">Burs Alıyor mu: </span>
-                          <span className="font-semibold text-slate-950">
-                            {selectedStudent.burs_aliyor_mu || 'HAYIR'}
-                            {selectedStudent.burs_aliyor_mu === 'EVET' && Array.isArray(selectedStudent.burslar) && selectedStudent.burslar.length > 0
-                              ? ` (${selectedStudent.burslar.map((b) => `${b.kurum}: ${formatCurrencyDisplay(b.miktar)} TL`).join(', ')})`
-                              : selectedStudent.burs_aliyor_mu === 'EVET'
-                                ? ` (${formatCurrencyDisplay(selectedStudent.burs_miktari)} TL/Ay)`
-                                : ''}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="font-medium text-slate-700">Öğrenim Kredisi: </span>
-                          <span className="font-semibold text-slate-950">
-                            {selectedStudent.ogrenim_kredisi_aliyor_mu || 'HAYIR'}
-                            {selectedStudent.ogrenim_kredisi_aliyor_mu === 'EVET' ? ` (${formatCurrencyDisplay(selectedStudent.ogrenim_kredisi_miktari)} TL/Ay)` : ''}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="font-medium text-slate-700">Çalışıyor mu: </span>
-                          <span className="font-semibold text-slate-950">
-                            {selectedStudent.calisiyor_musunuz || 'HAYIR'}
-                            {selectedStudent.calisiyor_musunuz === 'EVET' ? ` (${formatCurrencyDisplay(selectedStudent.calisma_gelir_miktari)} TL/Ay)` : ''}
-                          </span>
-                        </div>
-                      </div>
-
-                      {(() => {
-                        const score = calculateScholarshipScore(selectedStudent, scholarshipCriteria);
-                        return (
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2 text-xs">
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-700">
-                              <span className="font-bold text-[#003366]">Burs Puanı Dökümü:</span>
-                              <span>Ekonomik: <strong>{score.detay.ekonomik}</strong></span>
-                              <span>Aile: <strong>{score.detay.aile}</strong></span>
-                              <span>Barınma: <strong>{score.detay.barinma}</strong></span>
-                              <span>Kardeş: <strong>{score.detay.kardes}</strong></span>
-                              <span>Burs/İş: <strong>{score.detay.gelir_burs}</strong></span>
-                              <span>GANO: <strong>{score.detay.akademik}</strong></span>
-                              {score.oncelikli_ek_puan > 0 && (
-                                <span className="font-semibold text-amber-700">
-                                  Öncelikli: +{score.oncelikli_ek_puan} ({score.oncelikli_nedenler.join(', ')})
-                                </span>
-                              )}
-                            </div>
-                            <span className="rounded-full bg-[#FFF7D6] px-3 py-0.5 font-bold text-[#003366]">
-                              Toplam: {score.toplam} Puan
-                            </span>
-                          </div>
-                        );
-                      })()}
-                    </div>
+        <StudentInfoDetailView
+          student={selectedStudent}
+          scholarshipCriteria={scholarshipCriteria}
+          loading={drawerLoading}
+          exporting={studentsExporting}
+          onBack={() => setSelectedStudent(null)}
+          onExportExcel={handleExportSingleStudent}
+          onPrint={() => handleStudentFormPrint(selectedStudent)}
+          activeTab={activeDrawerTab}
+          onTabChange={setActiveDrawerTab}
+          notesCount={studentNotes.length}
+          showNotesTab
+          notesContent={
+            <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+              <div className="mb-4 border-b border-[#F2C94C]/70 pb-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h4 className="text-base font-bold text-[#003366]">
+                      Danışman Notları — {selectedStudent.ad_soyad}
+                    </h4>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Bu notları öğrenci göremez. Danışman değişse bile notu oluşturan danışman bilgisi korunur.
+                    </p>
                   </div>
-                )}
-
-                {activeDrawerTab === 'notes' && (
-                    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-                      <div className="mb-4 border-b border-[#F2C94C]/70 pb-3">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <h4 className="text-base font-bold text-[#003366]">
-                              Danışman Notları — {selectedStudent.ad_soyad}
-                            </h4>
-                            <p className="mt-1 text-xs text-slate-500">
-                              Bu notları öğrenci göremez. Danışman değişse bile notu oluşturan danışman bilgisi korunur.
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const currentNo = selectedStudent.ogrenci_no;
-                              setSelectedStudent(null);
-                              setNotesInitialSelected([currentNo]);
-                              setAdvisorView('notes');
-                            }}
-                            className="rounded-lg border border-[#003366] bg-white px-3 py-1.5 text-xs font-semibold text-[#003366] transition-colors hover:bg-blue-50"
-                          >
-                            Toplu Not Paneline Git
-                          </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const currentNo = selectedStudent.ogrenci_no;
+                      setSelectedStudent(null);
+                      setNotesInitialSelected([currentNo]);
+                      setAdvisorView('notes');
+                    }}
+                    className="rounded-lg border border-[#003366] bg-white px-3 py-1.5 text-xs font-semibold text-[#003366] transition-colors hover:bg-blue-50"
+                  >
+                    Toplu Not Paneline Git
+                  </button>
                         </div>
                       </div>
 
@@ -2429,12 +2150,13 @@ export default function AdvisorDashboard({
                         ))}
                       </div>
                     </section>
-                  )}
-                </>
-              )}
-            </div>
-        </section>
+          }
+        />
       )}
+            </div>
+          </div>
+        </div>
+      </>
     </div>
   );
 }
