@@ -98,6 +98,7 @@ async function ensureDatabaseTables() {
       baslik VARCHAR(180) NOT NULL,
       aciklama TEXT NOT NULL DEFAULT '',
       izinli_dosya_turleri JSONB NOT NULL DEFAULT '["PDF","IMAGE","WORD"]'::jsonb,
+      hedef_ogrenciler JSONB DEFAULT NULL,
       baslangic_tarihi TIMESTAMP WITH TIME ZONE,
       bitis_tarihi TIMESTAMP WITH TIME ZONE,
       silindi_mi BOOLEAN NOT NULL DEFAULT FALSE,
@@ -114,6 +115,8 @@ async function ensureDatabaseTables() {
       ALTER COLUMN bitis_tarihi DROP NOT NULL;
     ALTER TABLE belge_duyurulari
       ADD COLUMN IF NOT EXISTS izinli_dosya_turleri JSONB NOT NULL DEFAULT '["PDF","IMAGE","WORD"]'::jsonb;
+    ALTER TABLE belge_duyurulari
+      ADD COLUMN IF NOT EXISTS hedef_ogrenciler JSONB DEFAULT NULL;
     ALTER TABLE belge_duyurulari
       ADD COLUMN IF NOT EXISTS silindi_mi BOOLEAN NOT NULL DEFAULT FALSE;
     ALTER TABLE belge_duyurulari

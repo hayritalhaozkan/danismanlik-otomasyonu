@@ -46,13 +46,15 @@ router.get('/api/v1/advisors/me/document-announcements', authenticateToken, asyn
               COALESCE(t.kod, CASE WHEN d.duyuru_turu_id = 1 THEN 'NORMAL' ELSE 'BELGE' END) AS duyuru_turu_kod,
               COALESCE(t.ad, CASE WHEN d.duyuru_turu_id = 1 THEN 'Duyuru' ELSE 'Belge Duyurusu' END) AS duyuru_turu_ad,
               d.danisman_eposta, d.danisman_ad_soyad, d.baslik, d.aciklama,
-              d.izinli_dosya_turleri,
+              d.izinli_dosya_turleri, d.hedef_ogrenciler,
               d.baslangic_tarihi, d.bitis_tarihi, d.olusturulma_tarihi, d.guncellenme_tarihi,
               COALESCE(COUNT(b.id) FILTER (WHERE b.silindi_mi = FALSE), 0)::int AS yukleyen_sayisi
        FROM belge_duyurulari d
        LEFT JOIN duyuru_turleri t ON t.id = d.duyuru_turu_id
        LEFT JOIN ogrenci_belgeleri b ON b.duyuru_id = d.id AND b.silindi_mi = FALSE
-       WHERE d.danisman_eposta = $1 AND d.silindi_mi = FALSE ${typeCondition}
+       WHERE d.danisman_eposta = $1
+         AND d.silindi_mi = FALSE
+         ${typeCondition}
        GROUP BY d.id, t.kod, t.ad
        ORDER BY d.olusturulma_tarihi DESC, d.id DESC`,
       params
@@ -77,6 +79,7 @@ router.post('/api/v1/advisors/me/document-announcements', authenticateToken, asy
       baslik,
       aciklama,
       izinli_dosya_turleri,
+      hedef_ogrenciler,
       baslangic_tarihi,
       bitis_tarihi
     } = parseDocumentAnnouncementInput(req.body);
@@ -85,10 +88,10 @@ router.post('/api/v1/advisors/me/document-announcements', authenticateToken, asy
 
     const result = await pool.query(
       `INSERT INTO belge_duyurulari (
-         duyuru_turu_id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri, baslangic_tarihi, bitis_tarihi
+         duyuru_turu_id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri, hedef_ogrenciler, baslangic_tarihi, bitis_tarihi
        )
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
-       RETURNING id, duyuru_turu_id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri,
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9)
+       RETURNING id, duyuru_turu_id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri, hedef_ogrenciler,
                  baslangic_tarihi, bitis_tarihi, olusturulma_tarihi, guncellenme_tarihi`,
       [
         duyuru_turu_id,
@@ -97,6 +100,7 @@ router.post('/api/v1/advisors/me/document-announcements', authenticateToken, asy
         baslik,
         aciklama,
         JSON.stringify(izinli_dosya_turleri),
+        hedef_ogrenciler ? JSON.stringify(hedef_ogrenciler) : null,
         baslangic_tarihi,
         bitis_tarihi
       ]
@@ -149,6 +153,7 @@ router.put('/api/v1/advisors/me/document-announcements/:announcementId', authent
       baslik,
       aciklama,
       izinli_dosya_turleri,
+      hedef_ogrenciler,
       baslangic_tarihi,
       bitis_tarihi
     } = parseDocumentAnnouncementInput(req.body);
@@ -160,17 +165,19 @@ router.put('/api/v1/advisors/me/document-announcements/:announcementId', authent
            baslik = $2,
            aciklama = $3,
            izinli_dosya_turleri = $4::jsonb,
-           baslangic_tarihi = $5,
-           bitis_tarihi = $6,
+           hedef_ogrenciler = $5::jsonb,
+           baslangic_tarihi = $6,
+           bitis_tarihi = $7,
            guncellenme_tarihi = CURRENT_TIMESTAMP
-       WHERE id = $7 AND danisman_eposta = $8 AND silindi_mi = FALSE
-       RETURNING id, duyuru_turu_id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri,
+       WHERE id = $8 AND danisman_eposta = $9 AND silindi_mi = FALSE
+       RETURNING id, duyuru_turu_id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri, hedef_ogrenciler,
                  baslangic_tarihi, bitis_tarihi, olusturulma_tarihi, guncellenme_tarihi`,
       [
         duyuru_turu_id,
         baslik,
         aciklama,
         JSON.stringify(izinli_dosya_turleri),
+        hedef_ogrenciler ? JSON.stringify(hedef_ogrenciler) : null,
         baslangic_tarihi,
         bitis_tarihi,
         annId,
@@ -447,7 +454,10 @@ router.get('/api/v1/students/me/document-announcements', authenticateToken, asyn
          ORDER BY olusturulma_tarihi DESC, id DESC
          LIMIT 1
        ) b ON TRUE
-       WHERE d.danisman_eposta = $1 AND d.silindi_mi = FALSE ${typeCondition}
+       WHERE d.danisman_eposta = $1
+         AND d.silindi_mi = FALSE
+         AND (d.hedef_ogrenciler IS NULL OR d.hedef_ogrenciler ? $2)
+         ${typeCondition}
        ORDER BY COALESCE(d.bitis_tarihi, d.olusturulma_tarihi) DESC, d.id DESC`,
       params
     );
@@ -504,8 +514,9 @@ router.post('/api/v1/students/me/document-announcements/:announcementId/read', a
     const annRes = await pool.query(
       `SELECT id
        FROM belge_duyurulari
-       WHERE id = $1 AND danisman_eposta = $2 AND silindi_mi = FALSE`,
-      [annId, advisorEmail]
+       WHERE id = $1 AND danisman_eposta = $2 AND silindi_mi = FALSE
+         AND (hedef_ogrenciler IS NULL OR hedef_ogrenciler ? $3)`,
+      [annId, advisorEmail, String(studentNo)]
     );
     if (annRes.rowCount === 0) {
       return res.status(404).json({ success: false, error: 'Duyuru bulunamadı.' });
@@ -551,8 +562,9 @@ router.post('/api/v1/students/me/document-announcements/:announcementId/document
     const annRes = await pool.query(
       `SELECT id, duyuru_turu_id, danisman_eposta, izinli_dosya_turleri, baslangic_tarihi, bitis_tarihi
        FROM belge_duyurulari
-       WHERE id = $1 AND danisman_eposta = $2 AND duyuru_turu_id = 2 AND silindi_mi = FALSE`,
-      [annId, advisorEmail]
+       WHERE id = $1 AND danisman_eposta = $2 AND duyuru_turu_id = 2 AND silindi_mi = FALSE
+         AND (hedef_ogrenciler IS NULL OR hedef_ogrenciler ? $3)`,
+      [annId, advisorEmail, String(studentNo)]
     );
     if (annRes.rowCount === 0) {
       return res.status(404).json({

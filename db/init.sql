@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS belge_duyurulari (
     baslik VARCHAR(180) NOT NULL,
     aciklama TEXT NOT NULL DEFAULT '',
     izinli_dosya_turleri JSONB NOT NULL DEFAULT '["PDF","IMAGE","WORD"]'::jsonb,
+    hedef_ogrenciler JSONB DEFAULT NULL,
     baslangic_tarihi TIMESTAMP WITH TIME ZONE,
     bitis_tarihi TIMESTAMP WITH TIME ZONE,
     silindi_mi BOOLEAN NOT NULL DEFAULT FALSE,

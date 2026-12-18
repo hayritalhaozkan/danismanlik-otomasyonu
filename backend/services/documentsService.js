@@ -129,10 +129,28 @@ function parseAnnouncementId(value) {
   return annId;
 }
 
+function normalizeTargetStudents(rawValue) {
+  if (rawValue === undefined || rawValue === null) {
+    return null;
+  }
+  if (!Array.isArray(rawValue)) {
+    const error = new Error('Hedef öğrenciler listesi geçersiz.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const normalized = [...new Set(
+    rawValue
+      .map((item) => String(item || '').trim())
+      .filter((no) => /^\d{5,20}$/.test(no))
+  )];
+  return normalized.length > 0 ? normalized : null;
+}
+
 function parseDocumentAnnouncementInput(body) {
   const duyuruTuruId = parseAnnouncementTypeId(body?.duyuru_turu_id, ANNOUNCEMENT_TYPE_IDS.DOCUMENT);
   const baslik = typeof body?.baslik === 'string' ? body.baslik.trim() : '';
   const aciklama = typeof body?.aciklama === 'string' ? body.aciklama.trim().slice(0, 2000) : '';
+  const hedefOgrenciler = normalizeTargetStudents(body?.hedef_ogrenciler);
 
   if (!baslik || baslik.length > 180) {
     const error = new Error('Duyuru başlığı 1-180 karakter arasında olmalıdır.');
@@ -151,6 +169,7 @@ function parseDocumentAnnouncementInput(body) {
       baslik,
       aciklama,
       izinli_dosya_turleri: [],
+      hedef_ogrenciler: hedefOgrenciler,
       baslangic_tarihi: null,
       bitis_tarihi: null
     };
@@ -188,6 +207,7 @@ function parseDocumentAnnouncementInput(body) {
     baslik,
     aciklama,
     izinli_dosya_turleri: izinliDosyaTurleri,
+    hedef_ogrenciler: hedefOgrenciler,
     baslangic_tarihi: baslangic.toISOString(),
     bitis_tarihi: bitis.toISOString()
   };

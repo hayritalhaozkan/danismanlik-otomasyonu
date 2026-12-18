@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
+  ArrowLeft,
   FileText,
   Mail,
   Megaphone,
@@ -9,6 +10,7 @@ import {
   Calendar,
   Check,
   Pencil,
+  Search,
   Trash2,
   Upload,
   CheckCircle2,
@@ -16,7 +18,7 @@ import {
   X
 } from 'lucide-react';
 import { OFFICE_HOUR_DAY_LABELS } from './officeHoursExport.js';
-import { createStudentToAdvisorZimbraUrl } from './zimbraCompose.js';
+import { createStudentToAdvisorZimbraUrl, createZimbraComposeUrl } from './zimbraCompose.js';
 import { DateTime24Input, formatDateTime24 } from './Time24Inputs.jsx';
 import { useToast } from './ToastContext.jsx';
 import { useConfirm } from './ConfirmContext.jsx';
@@ -1054,6 +1056,8 @@ export function AdvisorDocumentsPanel({
   const [formStart, setFormStart] = useState('');
   const [formEnd, setFormEnd] = useState('');
   const [formAllowedTypes, setFormAllowedTypes] = useState(DEFAULT_ALLOWED_FILE_TYPES);
+  const [formTargetStudentNos, setFormTargetStudentNos] = useState([]);
+  const [formTargetSearch, setFormTargetSearch] = useState('');
   const [formSaving, setFormSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -1074,6 +1078,82 @@ export function AdvisorDocumentsPanel({
     () => announcements.filter((a) => Number(a.duyuru_turu_id || ANNOUNCEMENT_TYPE_IDS.DOCUMENT) === ANNOUNCEMENT_TYPE_IDS.DOCUMENT),
     [announcements]
   );
+
+  // Duyuruyu E-posta ile Gönderme durumu
+  const [emailAnnouncement, setEmailAnnouncement] = useState(null);
+  const [emailSubject, setEmailSubject] = useState('');
+  const [emailBody, setEmailBody] = useState('');
+  const [emailSelectedStudentNos, setEmailSelectedStudentNos] = useState([]);
+  const [emailStudentSearch, setEmailStudentSearch] = useState('');
+
+  const openEmailComposer = (announcement) => {
+    if (!announcement) return;
+    const isDocAnn = Number(announcement.duyuru_turu_id || ANNOUNCEMENT_TYPE_IDS.DOCUMENT) === ANNOUNCEMENT_TYPE_IDS.DOCUMENT;
+    const baseDescription = String(announcement.aciklama || '').trim();
+    const dateLine = isDocAnn && announcement.baslangic_tarihi && announcement.bitis_tarihi
+      ? `Belge Yükleme Tarihleri: ${formatDateTimeTR(announcement.baslangic_tarihi)} - ${formatDateTimeTR(announcement.bitis_tarihi)}`
+      : '';
+    const defaultBody = [baseDescription, dateLine].filter(Boolean).join('\n\n');
+
+    setEmailAnnouncement(announcement);
+    setEmailSubject(announcement.baslik || '');
+    setEmailBody(defaultBody);
+    const initialRecipients =
+      Array.isArray(announcement.hedef_ogrenciler) && announcement.hedef_ogrenciler.length > 0
+        ? announcement.hedef_ogrenciler.map((no) => String(no))
+        : students.map((s) => s.ogrenci_no);
+    setEmailSelectedStudentNos(initialRecipients);
+    setEmailStudentSearch('');
+  };
+
+  const filteredEmailStudents = useMemo(() => {
+    const q = emailStudentSearch.trim().toLocaleLowerCase('tr-TR');
+    if (!q) return students;
+    return students.filter((std) =>
+      String(std.ad_soyad || '').toLocaleLowerCase('tr-TR').includes(q) ||
+      String(std.ogrenci_no || '').toLocaleLowerCase('tr-TR').includes(q)
+    );
+  }, [students, emailStudentSearch]);
+
+  const toggleEmailStudent = (studentNo) => {
+    setEmailSelectedStudentNos((prev) =>
+      prev.includes(studentNo) ? prev.filter((no) => no !== studentNo) : [...prev, studentNo]
+    );
+  };
+
+  const allFilteredEmailSelected = useMemo(
+    () => filteredEmailStudents.length > 0 && filteredEmailStudents.every((s) => emailSelectedStudentNos.includes(s.ogrenci_no)),
+    [filteredEmailStudents, emailSelectedStudentNos]
+  );
+
+  const toggleSelectAllEmailStudents = () => {
+    if (allFilteredEmailSelected) {
+      const visibleSet = new Set(filteredEmailStudents.map((s) => s.ogrenci_no));
+      setEmailSelectedStudentNos((prev) => prev.filter((no) => !visibleSet.has(no)));
+    } else {
+      setEmailSelectedStudentNos((prev) => [
+        ...new Set([...prev, ...filteredEmailStudents.map((s) => s.ogrenci_no)])
+      ]);
+    }
+  };
+
+  const handleSendAnnouncementEmail = () => {
+    if (emailSelectedStudentNos.length === 0) {
+      toast.showError('Lütfen en az bir öğrenci seçin.');
+      return;
+    }
+    const url = createZimbraComposeUrl(
+      emailSelectedStudentNos,
+      { subject: emailSubject, body: emailBody },
+      students
+    );
+    if (!url) {
+      toast.showError('Seçilen öğrenciler için geçerli e-posta adresi oluşturulamadı.');
+      return;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+    toast.showSuccess(`${emailSelectedStudentNos.length} öğrenci için Zimbra e-posta ekranı açıldı.`);
+  };
 
   const fetchAnnouncements = async (preferredId = null) => {
     setAnnouncementsLoading(true);
@@ -1155,10 +1235,13 @@ export function AdvisorDocumentsPanel({
     return map;
   }, [announcementDocs]);
 
-  const missingStudents = useMemo(
-    () => students.filter((std) => !docsByStudentNo.has(std.ogrenci_no)),
-    [students, docsByStudentNo]
-  );
+  const missingStudents = useMemo(() => {
+    const targetList =
+      Array.isArray(selectedAnnouncement?.hedef_ogrenciler) && selectedAnnouncement.hedef_ogrenciler.length > 0
+        ? students.filter((std) => selectedAnnouncement.hedef_ogrenciler.includes(std.ogrenci_no))
+        : students;
+    return targetList.filter((std) => !docsByStudentNo.has(std.ogrenci_no));
+  }, [students, docsByStudentNo, selectedAnnouncement]);
 
   const combinedRows = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase('tr-TR');
@@ -1221,6 +1304,8 @@ export function AdvisorDocumentsPanel({
     setFormStart(defaults.baslangic_tarihi);
     setFormEnd(defaults.bitis_tarihi);
     setFormAllowedTypes([...DEFAULT_ALLOWED_FILE_TYPES]);
+    setFormTargetStudentNos(students.map((s) => s.ogrenci_no));
+    setFormTargetSearch('');
     setFormError('');
     setIsModalOpen(true);
   };
@@ -1235,8 +1320,40 @@ export function AdvisorDocumentsPanel({
     setFormStart(announcement.baslangic_tarihi ? toDateTimeLocalInput(announcement.baslangic_tarihi) : defaults.baslangic_tarihi);
     setFormEnd(announcement.bitis_tarihi ? toDateTimeLocalInput(announcement.bitis_tarihi) : defaults.bitis_tarihi);
     setFormAllowedTypes(getNormalizedAllowedFileTypes(announcement));
+    setFormTargetStudentNos(
+      Array.isArray(announcement.hedef_ogrenciler) && announcement.hedef_ogrenciler.length > 0
+        ? announcement.hedef_ogrenciler.map((no) => String(no))
+        : students.map((s) => s.ogrenci_no)
+    );
+    setFormTargetSearch('');
     setFormError('');
     setIsModalOpen(true);
+  };
+
+  const filteredFormTargetStudents = useMemo(() => {
+    const q = formTargetSearch.trim().toLocaleLowerCase('tr-TR');
+    if (!q) return students;
+    return students.filter((std) =>
+      String(std.ad_soyad || '').toLocaleLowerCase('tr-TR').includes(q) ||
+      String(std.ogrenci_no || '').toLocaleLowerCase('tr-TR').includes(q)
+    );
+  }, [students, formTargetSearch]);
+
+  const toggleFormTargetStudent = (studentNo) => {
+    setFormTargetStudentNos((prev) =>
+      prev.includes(studentNo) ? prev.filter((no) => no !== studentNo) : [...prev, studentNo]
+    );
+  };
+
+  const allFormTargetStudentsSelected =
+    students.length > 0 && students.every((s) => formTargetStudentNos.includes(s.ogrenci_no));
+
+  const toggleAllFormTargetStudents = () => {
+    if (allFormTargetStudentsSelected) {
+      setFormTargetStudentNos([]);
+    } else {
+      setFormTargetStudentNos(students.map((s) => s.ogrenci_no));
+    }
   };
 
   const toggleFormAllowedType = (typeKey) => {
@@ -1273,6 +1390,16 @@ export function AdvisorDocumentsPanel({
       return;
     }
 
+    if (students.length > 0 && formTargetStudentNos.length === 0) {
+      setFormError('En az bir hedef öğrenci seçmelisiniz.');
+      return;
+    }
+
+    const hedefOgrencilerPayload =
+      students.length === 0 || allFormTargetStudentsSelected
+        ? null
+        : formTargetStudentNos;
+
     let payload;
     if (isNormal) {
       const content = formDescription.trim();
@@ -1283,7 +1410,8 @@ export function AdvisorDocumentsPanel({
       payload = {
         duyuru_turu_id: ANNOUNCEMENT_TYPE_IDS.NORMAL,
         baslik: title,
-        aciklama: content
+        aciklama: content,
+        hedef_ogrenciler: hedefOgrencilerPayload
       };
     } else {
       if (formAllowedTypes.length === 0) {
@@ -1309,6 +1437,7 @@ export function AdvisorDocumentsPanel({
         baslik: title,
         aciklama: formDescription.trim(),
         izinli_dosya_turleri: formAllowedTypes,
+        hedef_ogrenciler: hedefOgrencilerPayload,
         baslangic_tarihi: startDate.toISOString(),
         bitis_tarihi: endDate.toISOString()
       };
@@ -1462,6 +1591,190 @@ export function AdvisorDocumentsPanel({
     }
   };
 
+  if (emailAnnouncement) {
+    const isCurrentDocAnnouncement =
+      Number(emailAnnouncement.duyuru_turu_id || ANNOUNCEMENT_TYPE_IDS.DOCUMENT) === ANNOUNCEMENT_TYPE_IDS.DOCUMENT &&
+      emailAnnouncement.id === selectedAnnouncementId;
+
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        {/* Üst Çubuk */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setEmailAnnouncement(null)}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-[#003366] transition-colors hover:border-[#003366] hover:bg-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Duyurulara Dön
+            </button>
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-bold text-[#003366] sm:text-base">
+                Duyuruyu E-posta ile Gönder
+              </h2>
+              <p className="truncate text-xs text-slate-500">
+                {emailAnnouncement.baslik}
+              </p>
+            </div>
+          </div>
+
+          <span className="inline-flex shrink-0 items-center rounded-lg bg-[#FFF7D6] px-3 py-1 text-xs font-bold tabular-nums text-[#003366]">
+            {emailSelectedStudentNos.length} / {students.length} öğrenci seçili
+          </span>
+        </div>
+
+        {/* Ana İçerik: Sol E-posta İçeriği · Sağ Öğrenci Seçimi */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
+          {/* Sol: Konu ve Mesaj */}
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 lg:col-span-5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#003366]">
+              E-posta İçeriği
+            </h3>
+
+            <div>
+              <label htmlFor="ann-email-subject" className="mb-1 block text-xs font-semibold text-slate-700">
+                Konu (Başlık)
+              </label>
+              <input
+                id="ann-email-subject"
+                type="text"
+                value={emailSubject}
+                onChange={(e) => setEmailSubject(e.target.value)}
+                placeholder="E-posta konusu"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 outline-none focus:border-[#003366]"
+              />
+            </div>
+
+            <div className="flex flex-1 flex-col">
+              <label htmlFor="ann-email-body" className="mb-1 block text-xs font-semibold text-slate-700">
+                Açıklama / Mesaj Metni
+              </label>
+              <textarea
+                id="ann-email-body"
+                rows={8}
+                value={emailBody}
+                onChange={(e) => setEmailBody(e.target.value)}
+                placeholder="Öğrencilere iletilecek açıklama..."
+                className="min-h-[160px] w-full flex-1 resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800 outline-none focus:border-[#003366]"
+              />
+            </div>
+          </div>
+
+          {/* Sağ: Öğrenci Seçimi */}
+          <div className="flex min-h-0 flex-col rounded-xl border border-slate-200 bg-white lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-3">
+              <div className="relative min-w-[180px] flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={emailStudentSearch}
+                  onChange={(e) => setEmailStudentSearch(e.target.value)}
+                  placeholder="Öğrenci adı veya numarası ara..."
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-800 outline-none focus:border-[#003366] focus:bg-white"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleSelectAllEmailStudents}
+                  disabled={filteredEmailStudents.length === 0}
+                  className="rounded-lg border border-[#003366] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#003366] transition-colors hover:bg-blue-50 disabled:opacity-50"
+                >
+                  {allFilteredEmailSelected ? 'Seçimi Kaldır' : 'Tümünü Seç'}
+                </button>
+                {isCurrentDocAnnouncement && missingStudents.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setEmailSelectedStudentNos(missingStudents.map((s) => s.ogrenci_no))}
+                    className="rounded-lg border border-[#F2C94C] bg-[#FFF7D6] px-2.5 py-1.5 text-[11px] font-semibold text-[#6B5300] transition-colors hover:bg-[#FFF1B8]"
+                  >
+                    Yüklemeyenleri Seç ({missingStudents.length})
+                  </button>
+                )}
+                {emailSelectedStudentNos.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setEmailSelectedStudentNos([])}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                  >
+                    Temizle
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
+              {filteredEmailStudents.length === 0 ? (
+                <div className="flex h-full min-h-[160px] items-center justify-center p-6 text-xs text-slate-500">
+                  Eşleşen öğrenci bulunamadı.
+                </div>
+              ) : (
+                filteredEmailStudents.map((std) => {
+                  const checked = emailSelectedStudentNos.includes(std.ogrenci_no);
+                  return (
+                    <label
+                      key={std.ogrenci_no}
+                      className={`flex cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors ${
+                        checked ? 'bg-[#FFFDF5]' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleEmailStudent(std.ogrenci_no)}
+                          className="h-4 w-4 shrink-0 rounded border-slate-300 text-[#003366] focus:ring-[#003366]"
+                        />
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-slate-900">{std.ad_soyad}</div>
+                          <div className="truncate text-[11px] tabular-nums text-slate-500">
+                            {std.ogrenci_no} · {std.ogrenci_no}@ogr.selcuk.edu.tr
+                          </div>
+                        </div>
+                      </div>
+                      {std.sinif && (
+                        <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                          {std.sinif}. Sınıf
+                        </span>
+                      )}
+                    </label>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Alt Gönderim Çubuğu */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3">
+          <p className="text-xs text-slate-500">
+            Seçilen öğrencilerin kurumsal e-posta adresleri Zimbra ekranına otomatik aktarılır.
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEmailAnnouncement(null)}
+              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              İptal
+            </button>
+            <button
+              type="button"
+              onClick={handleSendAnnouncementEmail}
+              disabled={emailSelectedStudentNos.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#003366] px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#002244] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+              E-posta Gönder ({emailSelectedStudentNos.length})
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       {/* Üst Başlık Satırı */}
@@ -1554,6 +1867,11 @@ export function AdvisorDocumentsPanel({
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
                         {formatDateTimeTR(ann.olusturulma_tarihi)}
                       </span>
+                      <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#003366]">
+                        {Array.isArray(ann.hedef_ogrenciler) && ann.hedef_ogrenciler.length > 0
+                          ? `${ann.hedef_ogrenciler.length} öğrenci`
+                          : 'Tüm öğrenciler'}
+                      </span>
                     </div>
                     {ann.aciklama && (
                       <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-700">
@@ -1562,6 +1880,14 @@ export function AdvisorDocumentsPanel({
                     )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openEmailComposer(ann)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#003366]/25 bg-blue-50/60 px-2.5 text-[11px] font-semibold text-[#003366] transition-colors hover:border-[#003366] hover:bg-blue-50"
+                    >
+                      <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                      E-posta Gönder
+                    </button>
                     <button
                       type="button"
                       onClick={() => openEditModal(ann)}
@@ -1634,7 +1960,11 @@ export function AdvisorDocumentsPanel({
                       <span>{formatDateTimeTR(ann.bitis_tarihi)}</span>
                       <span className="font-bold text-[#003366]">
                         {ann.yukleyen_sayisi || 0}
-                        {students.length > 0 ? ` / ${students.length}` : ''}
+                        {Array.isArray(ann.hedef_ogrenciler) && ann.hedef_ogrenciler.length > 0
+                          ? ` / ${ann.hedef_ogrenciler.length}`
+                          : students.length > 0
+                            ? ` / ${students.length}`
+                            : ''}
                       </span>
                     </div>
                   </button>
@@ -1671,6 +2001,14 @@ export function AdvisorDocumentsPanel({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEmailComposer(selectedAnnouncement)}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#003366]/25 bg-blue-50/60 px-2.5 text-[11px] font-semibold text-[#003366] transition-colors hover:border-[#003366] hover:bg-blue-50"
+                      >
+                        <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                        E-posta Gönder
+                      </button>
                       <button
                         type="button"
                         onClick={() => openEditModal(selectedAnnouncement)}
@@ -1913,8 +2251,8 @@ export function AdvisorDocumentsPanel({
           aria-modal="true"
           aria-labelledby="doc-announcement-modal-title"
         >
-          <div className="advisor-modal-panel w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="advisor-modal-panel flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
               <h3 id="doc-announcement-modal-title" className="text-base font-bold text-[#003366]">
                 {editingAnnouncement
                   ? 'Duyuruyu Düzenle'
@@ -1932,7 +2270,7 @@ export function AdvisorDocumentsPanel({
               </button>
             </div>
 
-            <form onSubmit={handleSaveAnnouncement} className="mt-4 space-y-4">
+            <form onSubmit={handleSaveAnnouncement} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
               {formError && (
                 <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
                   {formError}
@@ -2091,6 +2429,77 @@ export function AdvisorDocumentsPanel({
                     </div>
                   </div>
                 </>
+              )}
+
+              {/* Hedef Öğrenciler Seçimi */}
+              {students.length > 0 && (
+                <div>
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Hedef Öğrenciler <span className="text-red-600">*</span>
+                    </label>
+                    <span className="rounded-md bg-[#FFF7D6] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#003366]">
+                      {allFormTargetStudentsSelected
+                        ? `Tüm Öğrenciler (${students.length})`
+                        : `${formTargetStudentNos.length} / ${students.length} seçili`}
+                    </span>
+                  </div>
+
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                    <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 bg-slate-50/80 p-2">
+                      <div className="relative min-w-[140px] flex-1">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                        <input
+                          type="text"
+                          value={formTargetSearch}
+                          onChange={(e) => setFormTargetSearch(e.target.value)}
+                          placeholder="Öğrenci ara..."
+                          className="h-8 w-full rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 text-xs outline-none focus:border-[#003366]"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={toggleAllFormTargetStudents}
+                        className={`h-8 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                          allFormTargetStudentsSelected
+                            ? 'border-[#003366] bg-[#003366] text-white'
+                            : 'border-[#003366] bg-white text-[#003366] hover:bg-blue-50'
+                        }`}
+                      >
+                        {allFormTargetStudentsSelected ? 'Seçimi Kaldır' : 'Tümünü Seç'}
+                      </button>
+                    </div>
+
+                    <div className="max-h-36 divide-y divide-slate-100 overflow-y-auto">
+                      {filteredFormTargetStudents.length === 0 ? (
+                        <p className="py-4 text-center text-xs text-slate-500">Eşleşen öğrenci bulunamadı.</p>
+                      ) : (
+                        filteredFormTargetStudents.map((std) => {
+                          const checked = formTargetStudentNos.includes(std.ogrenci_no);
+                          return (
+                            <label
+                              key={std.ogrenci_no}
+                              className={`flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs transition-colors ${
+                                checked ? 'bg-[#FFFDF5]' : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleFormTargetStudent(std.ogrenci_no)}
+                                  className="h-3.5 w-3.5 shrink-0 rounded border-slate-300 text-[#003366] focus:ring-[#003366]"
+                                />
+                                <span className="truncate font-semibold text-slate-800">{std.ad_soyad}</span>
+                              </div>
+                              <span className="shrink-0 text-[11px] tabular-nums text-slate-500">{std.ogrenci_no}</span>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
               )}
 
               <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
