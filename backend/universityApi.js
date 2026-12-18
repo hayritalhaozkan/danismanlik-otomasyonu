@@ -150,7 +150,8 @@ class UniversityApiClient {
       return {
         birimkod: matched.birimkod || null,
         bolum: matched.bolum || matched.ad || '',
-        fakulte: matched.fakulte || ''
+        fakulte: matched.fakulte || '',
+        bolum_baskani: matched.bolum_baskani || ''
       };
     } catch (error) {
       return null;
@@ -208,7 +209,38 @@ class UniversityApiClient {
       };
     }
 
-    const advisor = await this.getAdvisorWithStudents(normalizedEmail);
+    let advisor = null;
+    try {
+      advisor = await this.getAdvisorWithStudents(normalizedEmail);
+    } catch (advisorError) {
+      if (advisorError?.statusCode !== 404) {
+        throw advisorError;
+      }
+      const headOnlyInfo = await this.getDepartmentHeadInfo(normalizedEmail);
+      if (!headOnlyInfo) {
+        throw advisorError;
+      }
+      return {
+        user_id: normalizedEmail,
+        username: normalizedEmail,
+        rol: 'BOLUM_BASKANI',
+        is_department_head: true,
+        is_advisor: false,
+        baskan_birimkod: headOnlyInfo.birimkod || null,
+        baskan_bolum: headOnlyInfo.bolum || null,
+        baskan_fakulte: headOnlyInfo.fakulte || null,
+        referans_id: normalizedEmail,
+        eposta: normalizedEmail,
+        ad_soyad: headOnlyInfo.bolum_baskani || normalizedEmail,
+        profil: {
+          eposta: normalizedEmail,
+          ad_soyad: headOnlyInfo.bolum_baskani || normalizedEmail,
+          ogrenci_sayisi: 0,
+          ogrenciler: []
+        }
+      };
+    }
+
     if (normalizeEmail(advisor.eposta) !== normalizedEmail) {
       throw new UniversityApiError(
         'Üniversite bilgi servisi doğrulanan hesapla eşleşmeyen bir danışman döndürdü.',
@@ -231,9 +263,10 @@ class UniversityApiClient {
       is_advisor: true,
       baskan_birimkod: headInfo?.birimkod || advisor.birimkod || null,
       baskan_bolum: headInfo?.bolum || advisor.bolum || null,
+      baskan_fakulte: headInfo?.fakulte || advisor.fakulte || null,
       referans_id: normalizedEmail,
       eposta: normalizedEmail,
-      ad_soyad: advisor.unvan_ad_soyad,
+      ad_soyad: advisor.unvan_ad_soyad || headInfo?.bolum_baskani || normalizedEmail,
       profil: advisor
     };
   }

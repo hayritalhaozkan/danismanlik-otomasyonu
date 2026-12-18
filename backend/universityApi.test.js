@@ -159,7 +159,7 @@ describe('UniversityApiClient', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects verified personnel accounts that are not advisor records', async () => {
+  it('rejects verified personnel accounts that are neither advisor nor department head records', async () => {
     jest.spyOn(global, 'fetch')
       .mockResolvedValueOnce({
         ok: true,
@@ -172,6 +172,10 @@ describe('UniversityApiClient', () => {
         ok: false,
         status: 404,
         json: async () => ({ detail: 'Bu e-postayla eşleştirilmiş danışman yok' })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ bolumler: [] })
       });
     const client = new UniversityApiClient('https://tf.selcuk.edu.tr/testapi');
 
@@ -180,7 +184,48 @@ describe('UniversityApiClient', () => {
         statusCode: 404,
         message: 'Bu e-postayla eşleştirilmiş danışman yok'
       });
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('allows department head login via /ayarlar even when not listed as an advisor', async () => {
+    jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eposta: 'baskan@selcuk.edu.tr',
+          dogrulandi: true
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        json: async () => ({ detail: 'Bu e-postayla eşleştirilmiş danışman yok' })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          bolumler: [
+            {
+              birimkod: '033001',
+              bolum: 'Bilgisayar Mühendisliği',
+              fakulte: 'Teknoloji Fakültesi',
+              bolum_baskani: 'Prof. Dr. Örnek Başkan',
+              bolum_baskani_eposta: 'baskan@selcuk.edu.tr'
+            }
+          ]
+        })
+      });
+    const client = new UniversityApiClient('https://tf.selcuk.edu.tr/testapi');
+
+    await expect(client.login('baskan@selcuk.edu.tr', 'Sifre123!'))
+      .resolves.toMatchObject({
+        rol: 'BOLUM_BASKANI',
+        is_department_head: true,
+        is_advisor: false,
+        baskan_birimkod: '033001',
+        baskan_bolum: 'Bilgisayar Mühendisliği',
+        ad_soyad: 'Prof. Dr. Örnek Başkan'
+      });
   });
 
   it('preserves upstream error status and detail', async () => {
