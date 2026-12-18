@@ -184,3 +184,17 @@ CREATE INDEX IF NOT EXISTS idx_sistem_loglari_hedef
     ON sistem_loglari(hedef_tipi, hedef_id, olusturulma_tarihi DESC);
 CREATE INDEX IF NOT EXISTS idx_sistem_loglari_seviye
     ON sistem_loglari(seviye, olusturulma_tarihi DESC);
+
+-- Öğrenci Bilgi Formu Alan Bazlı Değişiklik Geçmişi (KVKK sonrası güncellemeler)
+CREATE TABLE IF NOT EXISTS ogrenci_form_degisiklikleri (
+    id BIGSERIAL PRIMARY KEY,
+    ogrenci_no VARCHAR(32) NOT NULL,
+    alan_adi VARCHAR(100) NOT NULL,
+    eski_deger JSONB,
+    yeni_deger JSONB,
+    degistiren_id VARCHAR(150),
+    islem_id VARCHAR(64),
+    degistirme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_ogrenci_form_degisiklikleri_ogrenci
+    ON ogrenci_form_degisiklikleri(ogrenci_no, degistirme_tarihi DESC, id DESC);

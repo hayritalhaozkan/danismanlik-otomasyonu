@@ -20,6 +20,21 @@ async function ensureDatabaseTables() {
       ON ogrenci_formlari(ogrenci_no)
       WHERE ogrenci_no IS NOT NULL;
 
+    CREATE TABLE IF NOT EXISTS ogrenci_form_degisiklikleri (
+      id BIGSERIAL PRIMARY KEY,
+      ogrenci_no VARCHAR(32) NOT NULL,
+      alan_adi VARCHAR(100) NOT NULL,
+      eski_deger JSONB,
+      yeni_deger JSONB,
+      degistiren_id VARCHAR(150),
+      islem_id VARCHAR(64),
+      degistirme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    ALTER TABLE ogrenci_form_degisiklikleri
+      ADD COLUMN IF NOT EXISTS islem_id VARCHAR(64);
+    CREATE INDEX IF NOT EXISTS idx_ogrenci_form_degisiklikleri_ogrenci
+      ON ogrenci_form_degisiklikleri(ogrenci_no, degistirme_tarihi DESC, id DESC);
+
     DROP TABLE IF EXISTS duyuru_alicilari;
     DROP TABLE IF EXISTS duyurular;
 

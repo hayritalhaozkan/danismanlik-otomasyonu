@@ -3,6 +3,7 @@ const { pool } = require('../db/pool');
 const { universityApi } = require('../services/universityClient');
 const { authenticateToken, isAdvisorUser, isDepartmentHead } = require('../middleware/auth');
 const { editableFormData } = require('../services/studentFormService');
+const { getStudentsFormHistoryMap } = require('../services/formHistoryService');
 const { syncAdvisorStudentsSnapshot } = require('../services/archiveService');
 const { logger } = require('../services/logger');
 const {
@@ -134,18 +135,24 @@ async function handleGetDepartmentAdvisors(req, res, next) {
 
     const allStudentNos = activeAdvisors.flatMap((adv) => adv.ogrenciler.map((s) => s.ogrenci_no));
     let formsByNo = new Map();
+    let historyByNo = new Map();
     if (allStudentNos.length > 0) {
-      const formsResult = await pool.query(
-        'SELECT ogrenci_no, form_data FROM ogrenci_formlari WHERE ogrenci_no = ANY($1::varchar[])',
-        [allStudentNos]
-      );
+      const [formsResult, fetchedHistoryMap] = await Promise.all([
+        pool.query(
+          'SELECT ogrenci_no, form_data FROM ogrenci_formlari WHERE ogrenci_no = ANY($1::varchar[])',
+          [allStudentNos]
+        ),
+        getStudentsFormHistoryMap(allStudentNos)
+      ]);
       formsByNo = new Map(formsResult.rows.map((row) => [row.ogrenci_no, row.form_data || {}]));
+      historyByNo = fetchedHistoryMap;
     }
     const mergedAdvisors = activeAdvisors.map((adv) => ({
       ...adv,
       ogrenciler: adv.ogrenciler.map((student) => ({
         ...student,
-        ...editableFormData(formsByNo.get(student.ogrenci_no) || {})
+        ...editableFormData(formsByNo.get(student.ogrenci_no) || {}),
+        form_history: historyByNo.get(student.ogrenci_no) || {}
       }))
     }));
     return res.status(200).json({ success: true, data: mergedAdvisors });

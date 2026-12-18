@@ -1,6 +1,7 @@
 const { pool } = require('../db/pool');
 const { universityApi } = require('./universityClient');
 const { editableFormData } = require('./studentFormService');
+const { getStudentFormHistory } = require('./formHistoryService');
 const { buildZipBuffer } = require('../zipBuilder');
 const { logger } = require('./logger');
 const {
@@ -361,7 +362,7 @@ async function getArchivedStudentDetail(studentNo, { bolum = '' } = {}) {
   }
 
   const row = recordRes.rows[0];
-  const [notesRes, docsRes] = await Promise.all([
+  const [notesRes, docsRes, formHistory] = await Promise.all([
     pool.query(
       `SELECT id, ogrenci_no, not_turu, icerik,
               yazan_danisman_sicil_no, yazan_danisman_ad_soyad,
@@ -379,7 +380,8 @@ async function getArchivedStudentDetail(studentNo, { bolum = '' } = {}) {
        WHERE ogrenci_no = $1 AND silindi_mi = FALSE
        ORDER BY olusturulma_tarihi DESC, id DESC`,
       [normalizedNo]
-    )
+    ),
+    getStudentFormHistory(normalizedNo)
   ]);
 
   const snapshot = row.obs_snapshot && typeof row.obs_snapshot === 'object' ? row.obs_snapshot : {};
@@ -394,7 +396,8 @@ async function getArchivedStudentDetail(studentNo, { bolum = '' } = {}) {
     ogrenim_durumu: row.ogrenim_durumu || snapshot.ogrenim_durumu || '',
     danisman: row.danisman_ad_soyad || snapshot.danisman || '',
     danisman_eposta: row.danisman_eposta || snapshot.danisman_eposta || '',
-    ...editableFormData(row.form_data || {})
+    ...editableFormData(row.form_data || {}),
+    form_history: formHistory
   };
 
   return {
@@ -409,7 +412,8 @@ async function getArchivedStudentDetail(studentNo, { bolum = '' } = {}) {
       son_gorulme_tarihi: row.son_gorulme_tarihi
     },
     notes: notesRes.rows,
-    documents: docsRes.rows
+    documents: docsRes.rows,
+    formHistory
   };
 }
 

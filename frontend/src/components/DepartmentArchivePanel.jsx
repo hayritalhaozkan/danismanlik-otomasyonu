@@ -4,6 +4,7 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  History,
   Printer,
   Search,
   StickyNote,
@@ -16,6 +17,7 @@ import { formatCurrencyDisplay } from '../currencyFormat.js';
 import { handleStudentFormPrint } from '../utils/studentFormHelpers.js';
 import { generateArchivePdfZipBlob, generateStudentPdfBlob } from '../utils/studentPdfExport.js';
 import StudentPrintDocument from './StudentPrintDocument.jsx';
+import { FieldVersionTimelineList } from './StudentInfoDetailView.jsx';
 
 export default function DepartmentArchivePanel({
   token,
@@ -374,10 +376,16 @@ export default function DepartmentArchivePanel({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-2.5">
                   <div className="inline-flex rounded-lg bg-slate-200/70 p-0.5 text-xs font-semibold">
-                    {[
-                      { id: 'form', label: 'Öğrenci & Form Bilgileri', Icon: FileText },
-                      { id: 'notes', label: `Danışman Notları (${selectedDetail.notes.length})`, Icon: StickyNote }
-                    ].map(({ id, label, Icon }) => (
+                    {(() => {
+                      const flatHistory = Object.values(selectedDetail.formHistory || selectedDetail.student?.form_history || {})
+                        .flat()
+                        .sort((a, b) => new Date(b.degistirme_tarihi || 0).getTime() - new Date(a.degistirme_tarihi || 0).getTime());
+                      return [
+                        { id: 'form', label: 'Öğrenci & Form Bilgileri', Icon: FileText },
+                        { id: 'notes', label: `Danışman Notları (${selectedDetail.notes.length})`, Icon: StickyNote },
+                        { id: 'history', label: `Değişiklik Geçmişi (${flatHistory.length})`, Icon: History }
+                      ];
+                    })().map(({ id, label, Icon }) => (
                       <button
                         key={id}
                         type="button"
@@ -474,6 +482,18 @@ export default function DepartmentArchivePanel({
                       ))}
                     </div>
                   )}
+
+                  {detailTab === 'history' && (() => {
+                    const flatHistory = Object.values(selectedDetail.formHistory || selectedDetail.student?.form_history || {})
+                      .flat();
+                    return flatHistory.length === 0 ? (
+                      <p className="py-8 text-center text-xs text-slate-500">
+                        Bu öğrenciye ait form değişiklik geçmişi bulunmuyor.
+                      </p>
+                    ) : (
+                      <FieldVersionTimelineList entries={flatHistory} />
+                    );
+                  })()}
                 </div>
 
                 {/* Yazdırma için TF-ÖİŞL-13 + Danışman Notları şablonu */}
