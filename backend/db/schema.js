@@ -69,7 +69,7 @@ async function ensureDatabaseTables() {
       ad VARCHAR(80) NOT NULL
     );
     INSERT INTO duyuru_turleri (id, kod, ad) VALUES
-      (1, 'NORMAL', 'Normal Duyuru'),
+      (1, 'NORMAL', 'Duyuru'),
       (2, 'BELGE', 'Belge Duyurusu')
     ON CONFLICT (id) DO UPDATE SET
       kod = EXCLUDED.kod,
@@ -107,6 +107,15 @@ async function ensureDatabaseTables() {
       ADD COLUMN IF NOT EXISTS silen_eposta VARCHAR(150);
     CREATE INDEX IF NOT EXISTS idx_belge_duyurulari_danisman
       ON belge_duyurulari(danisman_eposta, duyuru_turu_id, olusturulma_tarihi DESC, id DESC);
+
+    CREATE TABLE IF NOT EXISTS duyuru_okumalari (
+      duyuru_id INTEGER NOT NULL REFERENCES belge_duyurulari(id) ON DELETE CASCADE,
+      ogrenci_no VARCHAR(32) NOT NULL,
+      okunma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (duyuru_id, ogrenci_no)
+    );
+    CREATE INDEX IF NOT EXISTS idx_duyuru_okumalari_ogrenci
+      ON duyuru_okumalari(ogrenci_no, okunma_tarihi DESC);
 
     CREATE TABLE IF NOT EXISTS ogrenci_belgeleri (
       id SERIAL PRIMARY KEY,

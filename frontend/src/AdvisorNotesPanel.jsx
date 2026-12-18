@@ -3,6 +3,7 @@ import { MessageSquareText } from 'lucide-react';
 import SelectField from './SelectField.jsx';
 import { formatDateTime24 } from './Time24Inputs.jsx';
 import { useToast } from './ToastContext.jsx';
+import { useConfirm } from './ConfirmContext.jsx';
 import { createNotesCsv, createNotesWorkbook } from './studentNotesExport.js';
 
 const NOTE_TYPE_LABELS = {
@@ -25,6 +26,7 @@ export default function AdvisorNotesPanel({
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const toast = useToast();
+  const { confirm } = useConfirm();
 
   // Toplu not için seçili öğrenciler
   const [targetStudentNos, setTargetStudentNos] = useState(() => [...initialSelectedStudentNos]);
@@ -142,7 +144,14 @@ export default function AdvisorNotesPanel({
   };
 
   const handleDelete = async (note) => {
-    if (!window.confirm('Bu danışman notunu silmek istiyor musunuz?')) return;
+    const confirmed = await confirm({
+      title: 'Danışman Notunu Sil',
+      message: 'Bu danışman notunu silmek istiyor musunuz?',
+      confirmText: 'Sil',
+      cancelText: 'Vazgeç',
+      tone: 'danger'
+    });
+    if (!confirmed) return;
     setSaving(true);
     try {
       const res = await fetch(

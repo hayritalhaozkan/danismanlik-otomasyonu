@@ -44,7 +44,7 @@ router.get('/api/v1/advisors/me/document-announcements', authenticateToken, asyn
     const result = await pool.query(
       `SELECT d.id, d.duyuru_turu_id,
               COALESCE(t.kod, CASE WHEN d.duyuru_turu_id = 1 THEN 'NORMAL' ELSE 'BELGE' END) AS duyuru_turu_kod,
-              COALESCE(t.ad, CASE WHEN d.duyuru_turu_id = 1 THEN 'Normal Duyuru' ELSE 'Belge Duyurusu' END) AS duyuru_turu_ad,
+              COALESCE(t.ad, CASE WHEN d.duyuru_turu_id = 1 THEN 'Duyuru' ELSE 'Belge Duyurusu' END) AS duyuru_turu_ad,
               d.danisman_eposta, d.danisman_ad_soyad, d.baslik, d.aciklama,
               d.izinli_dosya_turleri,
               d.baslangic_tarihi, d.bitis_tarihi, d.olusturulma_tarihi, d.guncellenme_tarihi,
@@ -111,7 +111,7 @@ router.post('/api/v1/advisors/me/document-announcements', authenticateToken, asy
         durum: AUDIT_STATUSES.BASARILI,
         hedef_tipi: 'ANNOUNCEMENT',
         hedef_id: String(result.rows[0].id),
-        mesaj: `${isNormal ? 'Normal duyuru' : 'Belge duyurusu'} oluşturuldu: ${baslik}`,
+        mesaj: `${isNormal ? 'Duyuru' : 'Belge duyurusu'} oluşturuldu: ${baslik}`,
         http_durum: 201,
         detay: {
           duyuru_turu_id,
@@ -191,7 +191,7 @@ router.put('/api/v1/advisors/me/document-announcements/:announcementId', authent
         durum: AUDIT_STATUSES.BASARILI,
         hedef_tipi: 'ANNOUNCEMENT',
         hedef_id: String(annId),
-        mesaj: `${isNormal ? 'Normal duyuru' : 'Belge duyurusu'} (#${annId}) güncellendi: ${baslik}`,
+        mesaj: `${isNormal ? 'Duyuru' : 'Belge duyurusu'} (#${annId}) güncellendi: ${baslik}`,
         http_durum: 200,
         detay: {
           duyuru_turu_id,
@@ -434,10 +434,12 @@ router.get('/api/v1/students/me/document-announcements', authenticateToken, asyn
       `SELECT d.id, d.duyuru_turu_id, d.danisman_eposta, d.danisman_ad_soyad, d.baslik, d.aciklama,
               d.izinli_dosya_turleri,
               d.baslangic_tarihi, d.bitis_tarihi, d.olusturulma_tarihi, d.guncellenme_tarihi,
+              o.okunma_tarihi,
               b.id AS belge_id, b.dosya_adi AS belge_dosya_adi, b.mime_type AS belge_mime_type,
               b.dosya_boyutu AS belge_dosya_boyutu, b.aciklama AS belge_aciklama,
               b.olusturulma_tarihi AS belge_olusturulma_tarihi
        FROM belge_duyurulari d
+       LEFT JOIN duyuru_okumalari o ON o.duyuru_id = d.id AND o.ogrenci_no = $2
        LEFT JOIN LATERAL (
          SELECT id, dosya_adi, mime_type, dosya_boyutu, aciklama, olusturulma_tarihi
          FROM ogrenci_belgeleri
@@ -464,6 +466,8 @@ router.get('/api/v1/students/me/document-announcements', authenticateToken, asyn
       bitis_tarihi: row.bitis_tarihi,
       olusturulma_tarihi: row.olusturulma_tarihi,
       guncellenme_tarihi: row.guncellenme_tarihi,
+      okundu_mu: Boolean(row.okunma_tarihi),
+      okunma_tarihi: row.okunma_tarihi || null,
       belge: row.belge_id
         ? {
             id: row.belge_id,
@@ -478,6 +482,46 @@ router.get('/api/v1/students/me/document-announcements', authenticateToken, asyn
     }));
 
     return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/api/v1/students/me/document-announcements/:announcementId/read', authenticateToken, async (req, res, next) => {
+  if (req.user.rol !== 'OGRENCI') {
+    return res.status(403).json({
+      success: false,
+      error: 'Bu uç noktaya yalnızca Öğrenciler erişebilir.'
+    });
+  }
+
+  try {
+    const annId = parseAnnouncementId(req.params.announcementId);
+    const studentNo = req.user.ogrenci_no || req.user.referans_id;
+    const student = await universityApi.getStudentByNumber(studentNo);
+    const advisorEmail = String(student.danisman_eposta || '').trim().toLocaleLowerCase('en-US');
+
+    const annRes = await pool.query(
+      `SELECT id
+       FROM belge_duyurulari
+       WHERE id = $1 AND danisman_eposta = $2 AND silindi_mi = FALSE`,
+      [annId, advisorEmail]
+    );
+    if (annRes.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'Duyuru bulunamadı.' });
+    }
+
+    await pool.query(
+      `INSERT INTO duyuru_okumalari (duyuru_id, ogrenci_no)
+       VALUES ($1, $2)
+       ON CONFLICT (duyuru_id, ogrenci_no) DO NOTHING`,
+      [annId, studentNo]
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: { duyuru_id: annId, okundu_mu: true }
+    });
   } catch (error) {
     return next(error);
   }
@@ -570,6 +614,13 @@ router.post('/api/v1/students/me/document-announcements/:announcementId/document
           fileBuffer.length,
           fileBuffer
         ]
+      );
+
+      await client.query(
+        `INSERT INTO duyuru_okumalari (duyuru_id, ogrenci_no)
+         VALUES ($1, $2)
+         ON CONFLICT (duyuru_id, ogrenci_no) DO NOTHING`,
+        [annId, studentNo]
       );
 
       await client.query('COMMIT');

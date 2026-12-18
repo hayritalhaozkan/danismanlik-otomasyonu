@@ -7,6 +7,7 @@ import {
   Download,
   Archive,
   Calendar,
+  Check,
   Pencil,
   Trash2,
   Upload,
@@ -18,6 +19,8 @@ import { OFFICE_HOUR_DAY_LABELS } from './officeHoursExport.js';
 import { createStudentToAdvisorZimbraUrl } from './zimbraCompose.js';
 import { DateTime24Input, formatDateTime24 } from './Time24Inputs.jsx';
 import { useToast } from './ToastContext.jsx';
+import { useConfirm } from './ConfirmContext.jsx';
+import { getPersonInitials } from './utils/personInitials.js';
 
 export const ANNOUNCEMENT_TYPE_IDS = {
   NORMAL: 1,
@@ -186,13 +189,7 @@ export function getAnnouncementStatus(announcement, now = new Date()) {
 }
 
 function getInitials(name) {
-  return String(name || '')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join('')
-    .toLocaleUpperCase('tr-TR') || 'D';
+  return getPersonInitials(name, 'D');
 }
 
 async function fetchDocumentBlob({ apiBaseUrl, endpointPath, token, method = 'GET', body = null }) {
@@ -246,11 +243,13 @@ function StudentAnnouncementCard({
   apiBaseUrl,
   token,
   onUpdated,
+  onMarkRead,
   onSuccess,
   onError
 }) {
   const status = getAnnouncementStatus(announcement);
   const isActive = status.code === 'ACTIVE';
+  const isUnread = !announcement.okundu_mu;
   const doc = announcement.belge || null;
   const allowedTypeKeys = useMemo(
     () => getNormalizedAllowedFileTypes(announcement),
@@ -271,6 +270,7 @@ function StudentAnnouncementCard({
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const fileInputRef = useRef(null);
+  const { confirm } = useConfirm();
 
   const showUploadForm = isActive && (!doc || isReplacing);
 
@@ -364,9 +364,14 @@ function StudentAnnouncementCard({
 
   const handleDelete = async () => {
     if (!doc) return;
-    if (!window.confirm(`"${doc.dosya_adi}" belgesini silmek istiyor musunuz? Duyuru süresi içinde yeniden yükleme yapabilirsiniz.`)) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Belgeyi Sil',
+      message: `"${doc.dosya_adi}" belgesini silmek istiyor musunuz? Duyuru süresi içinde yeniden yükleme yapabilirsiniz.`,
+      confirmText: 'Sil',
+      cancelText: 'Vazgeç',
+      tone: 'danger'
+    });
+    if (!confirmed) return;
     setDeleting(true);
     onError('');
     try {
@@ -390,19 +395,43 @@ function StudentAnnouncementCard({
 
   return (
     <article
-      className={`rounded-xl border bg-white p-4 shadow-sm ${
-        isActive ? 'border-slate-200 border-l-4 border-l-[#003366]' : 'border-slate-200'
+      className={`rounded-xl border p-4 shadow-sm transition-colors ${
+        isUnread
+          ? 'border-[#F2C94C] bg-[#FFFDF7]'
+          : isActive
+            ? 'border-slate-200 bg-white'
+            : 'border-slate-200 bg-white'
       }`}
     >
       {/* Üst Satır: Başlık + Durum Rozetleri */}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-bold text-[#003366] sm:text-base">{announcement.baslik}</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            {isUnread && (
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[#F2C94C]" aria-hidden="true" />
+            )}
+            <h3 className="text-sm font-bold text-[#003366] sm:text-base">{announcement.baslik}</h3>
+            {isUnread && (
+              <span className="rounded-full bg-[#FFF7D6] px-2 py-0.5 text-[10px] font-bold text-[#7D5D00]">
+                Yeni
+              </span>
+            )}
+          </div>
           {announcement.aciklama && (
             <p className="mt-1 whitespace-pre-line text-xs text-slate-600">{announcement.aciklama}</p>
           )}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {isUnread && onMarkRead && (
+            <button
+              type="button"
+              onClick={() => onMarkRead(announcement.id)}
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-600 transition-colors hover:border-[#003366] hover:text-[#003366]"
+            >
+              <Check className="h-3 w-3" aria-hidden="true" />
+              Okundu
+            </button>
+          )}
           <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${status.badgeClass}`}>
             {status.studentLabel}
           </span>
@@ -555,13 +584,16 @@ export function StudentAdvisorInfoPanel({
   apiBaseUrl,
   studentData,
   officeHours = [],
-  officeHoursLoading = false
+  officeHoursLoading = false,
+  onAnnouncementRead
 }) {
   const advisorName = studentData?.danisman || 'Atanmış danışman bilgisi yok';
   const advisorEmail = studentData?.danisman_eposta || '';
   const advisorZimbraUrl = createStudentToAdvisorZimbraUrl(advisorEmail);
   const [normalAnnouncements, setNormalAnnouncements] = useState([]);
   const [normalLoading, setNormalLoading] = useState(Boolean(token && apiBaseUrl));
+  const toast = useToast();
+  const { confirm } = useConfirm();
 
   useEffect(() => {
     if (!token || !apiBaseUrl) {
@@ -588,12 +620,39 @@ export function StudentAdvisorInfoPanel({
     };
   }, [token, apiBaseUrl]);
 
+  const handleMarkNormalRead = async (announcementId) => {
+    try {
+      const res = await fetch(
+        `${apiBaseUrl}/students/me/document-announcements/${announcementId}/read`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'İşlem tamamlanamadı.');
+      }
+      setNormalAnnouncements((prev) =>
+        prev.map((item) => (item.id === announcementId ? { ...item, okundu_mu: true } : item))
+      );
+      onAnnouncementRead?.();
+    } catch (err) {
+      toast.showError(err.message);
+    }
+  };
+
+  const unreadNormalCount = useMemo(
+    () => normalAnnouncements.filter((item) => !item.okundu_mu).length,
+    [normalAnnouncements]
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-5">
       {/* Üst Satır: Danışman Bilgileri + Görüşme Saatleri */}
       <div className="grid shrink-0 grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
         {/* Sol: Danışman Bilgileri */}
-        <section className="flex flex-col rounded-2xl border border-l-4 border-slate-200 border-l-[#003366] bg-white p-5 shadow-sm sm:p-6 lg:col-span-5">
+        <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-5">
           <div className="flex items-start gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#FFF7D6] text-lg font-bold text-[#003366]">
               {getInitials(advisorName)}
@@ -649,7 +708,7 @@ export function StudentAdvisorInfoPanel({
         </section>
 
         {/* Sağ: Danışman Görüşme Saatleri */}
-        <section className="flex min-h-0 flex-col rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-5 shadow-sm sm:p-6 lg:col-span-7">
+        <section className="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <h2 className="text-base font-bold text-[#003366]">
@@ -702,7 +761,7 @@ export function StudentAdvisorInfoPanel({
         </section>
       </div>
 
-      {/* Alt Bölüm: Danışmandan Gelen Normal Duyurular */}
+      {/* Alt Bölüm: Danışmandan Gelen Duyurular */}
       <section className="flex min-h-0 flex-1 flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#F2C94C] pb-2.5">
           <div className="flex items-center gap-2">
@@ -711,11 +770,18 @@ export function StudentAdvisorInfoPanel({
               Gelen Duyurular
             </h2>
           </div>
-          {normalAnnouncements.length > 0 && (
-            <span className="rounded-full bg-[#FFF7D6] px-2.5 py-0.5 text-[11px] font-bold text-[#6B5300]">
-              {normalAnnouncements.length} duyuru
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {unreadNormalCount > 0 && (
+              <span className="rounded-full bg-[#F2C94C] px-2.5 py-0.5 text-[11px] font-bold text-[#003366]">
+                {unreadNormalCount} yeni
+              </span>
+            )}
+            {normalAnnouncements.length > 0 && (
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                {normalAnnouncements.length} duyuru
+              </span>
+            )}
+          </div>
         </div>
 
         {normalLoading ? (
@@ -734,24 +800,53 @@ export function StudentAdvisorInfoPanel({
           </div>
         ) : (
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
-            {normalAnnouncements.map((ann) => (
-              <article
-                key={ann.id}
-                className="rounded-xl border border-l-4 border-slate-200 border-l-[#003366] bg-slate-50/50 p-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h3 className="text-sm font-bold text-[#003366]">{ann.baslik}</h3>
-                  <span className="shrink-0 text-[11px] font-medium text-slate-500">
-                    {formatDateTimeTR(ann.olusturulma_tarihi)}
-                  </span>
-                </div>
-                {ann.aciklama && (
-                  <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-700">
-                    {ann.aciklama}
-                  </p>
-                )}
-              </article>
-            ))}
+            {normalAnnouncements.map((ann) => {
+              const isUnread = !ann.okundu_mu;
+              return (
+                <article
+                  key={ann.id}
+                  className={`rounded-xl border p-4 transition-colors ${
+                    isUnread
+                      ? 'border-[#F2C94C] bg-[#FFFDF7]'
+                      : 'border-slate-200 bg-slate-50/40'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      {isUnread && (
+                        <span className="h-2 w-2 shrink-0 rounded-full bg-[#F2C94C]" aria-hidden="true" />
+                      )}
+                      <h3 className="text-sm font-bold text-[#003366]">{ann.baslik}</h3>
+                      {isUnread && (
+                        <span className="rounded-full bg-[#FFF7D6] px-2 py-0.5 text-[10px] font-bold text-[#7D5D00]">
+                          Yeni
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        {formatDateTimeTR(ann.olusturulma_tarihi)}
+                      </span>
+                      {isUnread && (
+                        <button
+                          type="button"
+                          onClick={() => handleMarkNormalRead(ann.id)}
+                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-600 transition-colors hover:border-[#003366] hover:text-[#003366]"
+                        >
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                          Okundu
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {ann.aciklama && (
+                    <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-700">
+                      {ann.aciklama}
+                    </p>
+                  )}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
@@ -761,11 +856,13 @@ export function StudentAdvisorInfoPanel({
 
 export function StudentDocumentsPanel({
   token,
-  apiBaseUrl
+  apiBaseUrl,
+  onAnnouncementRead
 }) {
   const [announcements, setAnnouncements] = useState([]);
   const [announcementsLoading, setAnnouncementsLoading] = useState(true);
   const toast = useToast();
+  const { confirm } = useConfirm();
 
   const fetchAnnouncements = async () => {
     setAnnouncementsLoading(true);
@@ -800,9 +897,40 @@ export function StudentDocumentsPanel({
   }, [announcements]);
 
   const handleAnnouncementDocumentUpdated = (announcementId, newDoc) => {
+    const target = announcements.find((ann) => ann.id === announcementId);
+    const wasUnread = target && !target.okundu_mu;
     setAnnouncements((prev) =>
-      prev.map((ann) => (ann.id === announcementId ? { ...ann, belge: newDoc } : ann))
+      prev.map((ann) => (
+        ann.id === announcementId
+          ? { ...ann, belge: newDoc, okundu_mu: newDoc ? true : ann.okundu_mu }
+          : ann
+      ))
     );
+    if (newDoc && wasUnread) {
+      onAnnouncementRead?.();
+    }
+  };
+
+  const handleMarkDocumentRead = async (announcementId) => {
+    try {
+      const res = await fetch(
+        `${apiBaseUrl}/students/me/document-announcements/${announcementId}/read`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'İşlem tamamlanamadı.');
+      }
+      setAnnouncements((prev) =>
+        prev.map((item) => (item.id === announcementId ? { ...item, okundu_mu: true } : item))
+      );
+      onAnnouncementRead?.();
+    } catch (err) {
+      toast.showError(err.message);
+    }
   };
 
   const showSuccess = (msg) => {
@@ -817,6 +945,10 @@ export function StudentDocumentsPanel({
     () => announcements.filter((a) => getAnnouncementStatus(a).code === 'ACTIVE').length,
     [announcements]
   );
+  const unreadDocCount = useMemo(
+    () => announcements.filter((a) => !a.okundu_mu).length,
+    [announcements]
+  );
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
@@ -824,11 +956,18 @@ export function StudentDocumentsPanel({
         <h2 className="text-base font-bold text-[#003366] sm:text-lg">
           Belge Yükleme Duyuruları
         </h2>
-        {announcements.length > 0 && (
-          <span className="rounded-full bg-[#FFF7D6] px-2.5 py-0.5 text-[11px] font-bold text-[#6B5300]">
-            {activeCount} aktif · {announcements.length} toplam
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {unreadDocCount > 0 && (
+            <span className="rounded-full bg-[#F2C94C] px-2.5 py-0.5 text-[11px] font-bold text-[#003366]">
+              {unreadDocCount} yeni
+            </span>
+          )}
+          {announcements.length > 0 && (
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+              {activeCount} aktif · {announcements.length} toplam
+            </span>
+          )}
+        </div>
       </div>
 
       {announcementsLoading ? (
@@ -854,6 +993,7 @@ export function StudentDocumentsPanel({
               apiBaseUrl={apiBaseUrl}
               token={token}
               onUpdated={handleAnnouncementDocumentUpdated}
+              onMarkRead={handleMarkDocumentRead}
               onSuccess={showSuccess}
               onError={showError}
             />
@@ -903,6 +1043,7 @@ export function AdvisorDocumentsPanel({
   const [zipDownloading, setZipDownloading] = useState(false);
 
   const toast = useToast();
+  const { confirm } = useConfirm();
 
   // Modal state (Create / Edit Announcement)
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1210,9 +1351,17 @@ export function AdvisorDocumentsPanel({
   };
 
   const handleDeleteAnnouncement = async (announcement) => {
-    if (!window.confirm(`"${announcement.baslik}" duyurusunu ve bağlı belgeleri silmek istiyor musunuz?`)) {
-      return;
-    }
+    const isNormal = Number(announcement.duyuru_turu_id) === ANNOUNCEMENT_TYPE_IDS.NORMAL;
+    const confirmed = await confirm({
+      title: 'Duyuruyu Sil',
+      message: isNormal
+        ? `"${announcement.baslik}" duyurusunu silmek istiyor musunuz?`
+        : `"${announcement.baslik}" duyurusunu ve bağlı belgeleri silmek istiyor musunuz?`,
+      confirmText: 'Sil',
+      cancelText: 'Vazgeç',
+      tone: 'danger'
+    });
+    if (!confirmed) return;
     setError('');
     try {
       const res = await fetch(
@@ -1254,7 +1403,14 @@ export function AdvisorDocumentsPanel({
   };
 
   const handleDeleteDoc = async (doc) => {
-    if (!window.confirm(`"${doc.dosya_adi}" belgesini silmek istiyor musunuz?`)) return;
+    const confirmed = await confirm({
+      title: 'Belgeyi Sil',
+      message: `"${doc.dosya_adi}" belgesini silmek istiyor musunuz?`,
+      confirmText: 'Sil',
+      cancelText: 'Vazgeç',
+      tone: 'danger'
+    });
+    if (!confirmed) return;
     setError('');
     try {
       const res = await fetch(`${apiBaseUrl}/advisors/me/documents/${doc.id}`, {
@@ -1326,7 +1482,7 @@ export function AdvisorDocumentsPanel({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Normal Duyurular ({normalAnnouncements.length})
+              Duyurular ({normalAnnouncements.length})
             </button>
             <button
               type="button"
@@ -1374,7 +1530,7 @@ export function AdvisorDocumentsPanel({
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
               <Megaphone className="h-6 w-6" aria-hidden="true" />
             </span>
-            <p className="mt-3 text-sm font-semibold text-slate-700">Henüz normal duyuru yok</p>
+            <p className="mt-3 text-sm font-semibold text-slate-700">Henüz duyuru yok</p>
             <button
               type="button"
               onClick={() => openCreateModal(ANNOUNCEMENT_TYPE_IDS.NORMAL)}
@@ -1389,7 +1545,7 @@ export function AdvisorDocumentsPanel({
             {normalAnnouncements.map((ann) => (
               <article
                 key={ann.id}
-                className="rounded-xl border border-l-4 border-slate-200 border-l-[#003366] bg-white p-4 shadow-sm"
+                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
@@ -1492,7 +1648,7 @@ export function AdvisorDocumentsPanel({
             {selectedAnnouncement && (
               <>
                 {/* Duyuru Özet Kartı */}
-                <div className="rounded-xl border border-l-4 border-slate-200 border-l-[#003366] bg-white p-4">
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1763,7 +1919,7 @@ export function AdvisorDocumentsPanel({
                 {editingAnnouncement
                   ? 'Duyuruyu Düzenle'
                   : formTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL
-                    ? 'Yeni Normal Duyuru'
+                    ? 'Yeni Duyuru'
                     : 'Yeni Belge Duyurusu'}
               </h3>
               <button
@@ -1800,7 +1956,7 @@ export function AdvisorDocumentsPanel({
                       }`}
                     >
                       <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
-                      Normal Duyuru
+                      Duyuru
                     </button>
                     <button
                       type="button"

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import DepartmentHeadDashboard from './AdminDashboard.jsx';
 import { ToastProvider } from './ToastContext.jsx';
+import { ConfirmProvider } from './ConfirmContext.jsx';
 import {
   DEFAULT_SCHOLARSHIP_CRITERIA,
   mergeScholarshipCriteria
@@ -8,6 +9,7 @@ import {
 import { API_BASE_URL } from './config.js';
 import { AuthContext, useAuth } from './context/AuthContext.jsx';
 import { Icons, selcukLogo } from './components/Icons.jsx';
+import { getPersonInitials } from './utils/personInitials.js';
 import LoginPage from './components/LoginPage.jsx';
 import AdvisorDashboard from './components/AdvisorDashboard.jsx';
 import StudentPortal from './components/StudentPortal.jsx';
@@ -97,7 +99,8 @@ export default function App() {
 
   return (
     <ToastProvider>
-      <AuthContext.Provider value={authValue}>
+      <ConfirmProvider>
+        <AuthContext.Provider value={authValue}>
         <div className={`${user
           ? 'h-[100dvh] overflow-hidden'
           : 'login-shell'} bg-[#F8F9FA] text-[#333333] flex flex-col font-sans`}>
@@ -160,13 +163,7 @@ export default function App() {
 
                   <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 py-1 pl-1 pr-2">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F2C94C] text-xs font-bold tracking-wide text-[#003366]">
-                      {user.ad_soyad
-                        ?.trim()
-                        .split(/\s+/)
-                        .slice(0, 2)
-                        .map((part) => part.charAt(0))
-                        .join('')
-                        .toLocaleUpperCase('tr-TR') || <Icons.User className="h-4 w-4" />}
+                      {getPersonInitials(user.ad_soyad) || <Icons.User className="h-4 w-4" />}
                     </span>
                     <span className="max-w-[96px] truncate text-xs font-semibold text-white sm:max-w-[180px] sm:text-sm">
                       {user.ad_soyad}
@@ -239,7 +236,8 @@ export default function App() {
             </footer>
           )}
         </div>
-      </AuthContext.Provider>
+        </AuthContext.Provider>
+      </ConfirmProvider>
     </ToastProvider>
   );
 }

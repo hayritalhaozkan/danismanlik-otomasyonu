@@ -21,6 +21,7 @@ import AdvisorNotesPanel from '../AdvisorNotesPanel.jsx';
 import { AdvisorOfficeHoursPanel } from '../OfficeHoursPanel.jsx';
 import { AdvisorDocumentsPanel } from '../StudentAdvisorHub.jsx';
 import { useToast } from '../ToastContext.jsx';
+import { useConfirm } from '../ConfirmContext.jsx';
 import { formatDateTime24 } from '../Time24Inputs.jsx';
 import {
   DEFAULT_SCHOLARSHIP_CRITERIA,
@@ -92,6 +93,7 @@ export default function AdvisorDashboard({
   const [selectedZimbraTemplateId, setSelectedZimbraTemplateId] = useState('');
   const [zimbraCustomTemplate, setZimbraCustomTemplate] = useState({ subject: '', body: '' });
   const toast = useToast();
+  const { confirm } = useConfirm();
   const [zimbraTemplates, setZimbraTemplates] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('selcuk_zimbra_templates') || '[]');
@@ -246,7 +248,15 @@ export default function AdvisorDashboard({
   };
 
   const handleDeleteStudentNote = async (noteId) => {
-    if (!selectedStudent || !window.confirm('Bu danışman notunu silmek istiyor musunuz?')) return;
+    if (!selectedStudent) return;
+    const confirmed = await confirm({
+      title: 'Danışman Notunu Sil',
+      message: 'Bu danışman notunu silmek istiyor musunuz?',
+      confirmText: 'Sil',
+      cancelText: 'Vazgeç',
+      tone: 'danger'
+    });
+    if (!confirmed) return;
     setNotesSaving(true);
     setNotesError(null);
     try {
@@ -695,7 +705,7 @@ export default function AdvisorDashboard({
                 { id: 'students', label: 'Öğrenciler', Icon: UsersRound },
                 { id: 'office_hours', label: 'Görüşme Saatleri', Icon: CalendarClock },
                 { id: 'documents', label: 'Duyurular', Icon: Megaphone },
-                { id: 'email_templates', label: 'E-posta Şablonları', Icon: Mail, count: zimbraTemplates.length },
+                { id: 'email_templates', label: 'E-posta Şablonları', Icon: Mail },
                 { id: 'notes', label: 'Danışman Notları', Icon: StickyNote },
                 { id: 'scholarship', label: 'Burs Puan Sıralaması', Icon: Award }
               ].map(({ id, label, Icon, count }) => {
@@ -907,7 +917,7 @@ export default function AdvisorDashboard({
       <>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="flex items-center justify-between rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex items-center justify-between rounded-2xl border border-[#F2C94C]/70 bg-white p-4 shadow-sm sm:p-5">
           <div>
             <div className="text-xs font-medium text-slate-500">Danışmanlığınızdaki öğrenciler</div>
             <div className="mt-1 text-2xl font-bold text-[#003366]">{stats.total}</div>

@@ -53,7 +53,39 @@ export default function StudentPortal({ onAcademicUnitChange }) {
   const [kvkkViewOnly, setKvkkViewOnly] = useState(false);
   const [advisorOfficeHours, setAdvisorOfficeHours] = useState([]);
   const [officeHoursLoading, setOfficeHoursLoading] = useState(true);
+  const [unreadCounts, setUnreadCounts] = useState({ normal: 0, document: 0 });
   const contentScrollRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_BASE_URL}/students/me/document-announcements`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled || !data.success || !Array.isArray(data.data)) return;
+        let normal = 0;
+        let document = 0;
+        for (const item of data.data) {
+          if (item.okundu_mu) continue;
+          if (Number(item.duyuru_turu_id) === 1) normal += 1;
+          else document += 1;
+        }
+        setUnreadCounts({ normal, document });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  const handleAnnouncementRead = (typeId) => {
+    setUnreadCounts((prev) => (
+      Number(typeId) === 1
+        ? { ...prev, normal: Math.max(0, prev.normal - 1) }
+        : { ...prev, document: Math.max(0, prev.document - 1) }
+    ));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -517,10 +549,10 @@ export default function StudentPortal({ onAcademicUnitChange }) {
 
           <nav aria-label="Öğrenci paneli" className="mt-2 flex flex-col gap-1.5 pb-1">
             {[
-              { id: 'advisor', label: 'Danışman', Icon: Icons.Users },
-              { id: 'documents', label: 'Belgeler', Icon: FileUp },
-              { id: 'form', label: 'Öğrenci Bilgi Formu', Icon: Icons.FileText }
-            ].map(({ id, label, Icon }) => {
+              { id: 'advisor', label: 'Danışman', Icon: Icons.Users, unread: unreadCounts.normal },
+              { id: 'documents', label: 'Belgeler', Icon: FileUp, unread: unreadCounts.document },
+              { id: 'form', label: 'Öğrenci Bilgi Formu', Icon: Icons.FileText, unread: 0 }
+            ].map(({ id, label, Icon, unread }) => {
               const isActive = portalView === id;
               return (
                 <button
@@ -537,12 +569,28 @@ export default function StudentPortal({ onAcademicUnitChange }) {
                       : 'border-transparent bg-white text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-[#003366]'
                   }`}
                 >
-                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                  <span className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
                     isActive ? 'bg-white text-[#003366]' : 'bg-slate-100 text-slate-500 group-hover:bg-white group-hover:text-[#003366]'
                   }`}>
                     <Icon className="h-4 w-4" aria-hidden="true" />
+                    {unread > 0 && isSidebarCollapsed && (
+                      <span
+                        className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#F2C94C] ring-2 ring-white"
+                        aria-label={`${unread} okunmamış duyuru`}
+                      />
+                    )}
                   </span>
                   <span className={`min-w-0 flex-1 truncate ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>{label}</span>
+                  {unread > 0 && (
+                    <span
+                      className={`inline-flex min-w-[20px] items-center justify-center rounded-full bg-[#F2C94C] px-1.5 py-0.5 text-[10px] font-bold text-[#003366] ${
+                        isSidebarCollapsed ? 'lg:hidden' : ''
+                      }`}
+                      title={`${unread} okunmamış duyuru`}
+                    >
+                      {unread}
+                    </span>
+                  )}
                   {id === 'form' && (
                     <span className={`rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-[#31569a] ${
                       isSidebarCollapsed ? 'lg:hidden' : ''
@@ -605,15 +653,17 @@ export default function StudentPortal({ onAcademicUnitChange }) {
             studentData={formData}
             officeHours={advisorOfficeHours}
             officeHoursLoading={officeHoursLoading}
+            onAnnouncementRead={() => handleAnnouncementRead(1)}
           />
         ) : portalView === 'documents' ? (
           <StudentDocumentsPanel
             token={token}
             apiBaseUrl={API_BASE_URL}
+            onAnnouncementRead={() => handleAnnouncementRead(2)}
           />
         ) : (
         <>
-        <section className="rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-6">
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex flex-col gap-3 rounded-xl border border-[#F2C94C]/50 bg-[#FFFDF5] p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
             <div className="flex min-w-0 items-center gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FFF1B8] text-[#6B5300]">
@@ -1833,7 +1883,7 @@ export default function StudentPortal({ onAcademicUnitChange }) {
           )}
 
           {/* Beyan ve Kaydet Butonu */}
-          <div className="border-l-4 border-l-[#F2C94C] bg-[#003366] text-white p-4 sm:p-6 rounded-md shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="border border-[#F2C94C]/60 bg-[#003366] text-white p-4 sm:p-6 rounded-xl shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="space-y-1.5 max-w-xl">
               <label className="flex items-start space-x-3 cursor-pointer text-sm text-blue-100 leading-relaxed">
                 <input

@@ -718,6 +718,26 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
       expect(okRes.body.data.baslangic_tarihi).toBeNull();
       expect(querySpy).toHaveBeenCalled();
     });
+
+    it('öğrenci bir duyuruyu okundu olarak işaretleyebilir', async () => {
+      jest.spyOn(universityApi, 'getStudentByNumber').mockResolvedValue({
+        ogrenci_no: '202633001',
+        ad_soyad: 'Erkan Yavuz',
+        danisman_eposta: 'ekaraca@selcuk.edu.tr'
+      });
+
+      const querySpy = jest.spyOn(pool, 'query')
+        .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 21 }] })
+        .mockResolvedValueOnce({ rowCount: 1, rows: [] });
+
+      const res = await request(app)
+        .post('/api/v1/students/me/document-announcements/21/read')
+        .set('Authorization', `Bearer ${studentToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({ duyuru_id: 21, okundu_mu: true });
+      expect(querySpy.mock.calls[1][0]).toContain('INSERT INTO duyuru_okumalari');
+    });
   });
 
   describe('6. Öğrenci Detay Erişim Yetkilendirmesi (GET /api/v1/students/:ogrenci_no)', () => {

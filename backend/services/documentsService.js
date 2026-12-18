@@ -14,7 +14,7 @@ function parseAnnouncementTypeId(rawValue, fallback = ANNOUNCEMENT_TYPE_IDS.DOCU
   }
   const num = Number(rawValue);
   if (!VALID_ANNOUNCEMENT_TYPE_IDS.has(num)) {
-    const error = new Error('Geçersiz duyuru türü seçildi (1: Normal Duyuru, 2: Belge Duyurusu).');
+    const error = new Error('Geçersiz duyuru türü seçildi (1: Duyuru, 2: Belge Duyurusu).');
     error.statusCode = 400;
     throw error;
   }
@@ -142,7 +142,7 @@ function parseDocumentAnnouncementInput(body) {
 
   if (duyuruTuruId === ANNOUNCEMENT_TYPE_IDS.NORMAL) {
     if (!aciklama) {
-      const error = new Error('Normal duyuru için duyuru içeriği zorunludur.');
+      const error = new Error('Duyuru içeriği zorunludur.');
       error.statusCode = 400;
       throw error;
     }
