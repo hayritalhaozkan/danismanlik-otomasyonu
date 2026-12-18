@@ -48,6 +48,16 @@ export function createZimbraComposeUrl(studentNumbers, template = null, students
   return url.toString();
 }
 
+export function createStudentToAdvisorZimbraUrl(advisorEmail) {
+  const email = String(advisorEmail || '').trim();
+  if (!email) return null;
+
+  const url = new URL(ZIMBRA_WEBMAIL_URL);
+  url.searchParams.set('view', 'compose');
+  url.searchParams.set('to', email);
+  return url.toString();
+}
+
 export function addZimbraTemplate(templates, name, subject = '', body = '') {
   const nextTemplate = {
     id: `template-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,

@@ -4,6 +4,8 @@ const { universityApi } = require('../services/universityClient');
 const { authenticateToken, isAdvisorUser } = require('../middleware/auth');
 const { buildZipBuffer, sanitizeZipEntryName } = require('../zipBuilder');
 const {
+  ANNOUNCEMENT_TYPE_IDS,
+  parseAnnouncementTypeId,
   normalizeAllowedFileTypes,
   parseDocumentId,
   parseAnnouncementId,
@@ -32,17 +34,28 @@ router.get('/api/v1/advisors/me/document-announcements', authenticateToken, asyn
 
   try {
     const advisorEmail = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
+    const typeFilter = req.query?.duyuru_turu_id !== undefined && req.query?.duyuru_turu_id !== ''
+      ? parseAnnouncementTypeId(req.query.duyuru_turu_id)
+      : null;
+
+    const params = typeFilter ? [advisorEmail, typeFilter] : [advisorEmail];
+    const typeCondition = typeFilter ? 'AND d.duyuru_turu_id = $2' : '';
+
     const result = await pool.query(
-      `SELECT d.id, d.danisman_eposta, d.danisman_ad_soyad, d.baslik, d.aciklama,
+      `SELECT d.id, d.duyuru_turu_id,
+              COALESCE(t.kod, CASE WHEN d.duyuru_turu_id = 1 THEN 'NORMAL' ELSE 'BELGE' END) AS duyuru_turu_kod,
+              COALESCE(t.ad, CASE WHEN d.duyuru_turu_id = 1 THEN 'Normal Duyuru' ELSE 'Belge Duyurusu' END) AS duyuru_turu_ad,
+              d.danisman_eposta, d.danisman_ad_soyad, d.baslik, d.aciklama,
               d.izinli_dosya_turleri,
               d.baslangic_tarihi, d.bitis_tarihi, d.olusturulma_tarihi, d.guncellenme_tarihi,
               COALESCE(COUNT(b.id) FILTER (WHERE b.silindi_mi = FALSE), 0)::int AS yukleyen_sayisi
        FROM belge_duyurulari d
+       LEFT JOIN duyuru_turleri t ON t.id = d.duyuru_turu_id
        LEFT JOIN ogrenci_belgeleri b ON b.duyuru_id = d.id AND b.silindi_mi = FALSE
-       WHERE d.danisman_eposta = $1 AND d.silindi_mi = FALSE
-       GROUP BY d.id
+       WHERE d.danisman_eposta = $1 AND d.silindi_mi = FALSE ${typeCondition}
+       GROUP BY d.id, t.kod, t.ad
        ORDER BY d.olusturulma_tarihi DESC, d.id DESC`,
-      [advisorEmail]
+      params
     );
     return res.status(200).json({ success: true, data: result.rows });
   } catch (error) {
@@ -59,20 +72,37 @@ router.post('/api/v1/advisors/me/document-announcements', authenticateToken, asy
   }
 
   try {
-    const { baslik, aciklama, izinli_dosya_turleri, baslangic_tarihi, bitis_tarihi } = parseDocumentAnnouncementInput(req.body);
+    const {
+      duyuru_turu_id,
+      baslik,
+      aciklama,
+      izinli_dosya_turleri,
+      baslangic_tarihi,
+      bitis_tarihi
+    } = parseDocumentAnnouncementInput(req.body);
     const advisorEmail = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
     const advisorName = req.user.ad_soyad || advisorEmail;
 
     const result = await pool.query(
       `INSERT INTO belge_duyurulari (
-         danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri, baslangic_tarihi, bitis_tarihi
+         duyuru_turu_id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri, baslangic_tarihi, bitis_tarihi
        )
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
-       RETURNING id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri,
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
+       RETURNING id, duyuru_turu_id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri,
                  baslangic_tarihi, bitis_tarihi, olusturulma_tarihi, guncellenme_tarihi`,
-      [advisorEmail, advisorName, baslik, aciklama, JSON.stringify(izinli_dosya_turleri), baslangic_tarihi, bitis_tarihi]
+      [
+        duyuru_turu_id,
+        advisorEmail,
+        advisorName,
+        baslik,
+        aciklama,
+        JSON.stringify(izinli_dosya_turleri),
+        baslangic_tarihi,
+        bitis_tarihi
+      ]
     );
 
+    const isNormal = duyuru_turu_id === ANNOUNCEMENT_TYPE_IDS.NORMAL;
     recordAuditEvent(
       {
         seviye: AUDIT_LEVELS.INFO,
@@ -81,9 +111,10 @@ router.post('/api/v1/advisors/me/document-announcements', authenticateToken, asy
         durum: AUDIT_STATUSES.BASARILI,
         hedef_tipi: 'ANNOUNCEMENT',
         hedef_id: String(result.rows[0].id),
-        mesaj: `Belge duyurusu oluşturuldu: ${baslik}`,
+        mesaj: `${isNormal ? 'Normal duyuru' : 'Belge duyurusu'} oluşturuldu: ${baslik}`,
         http_durum: 201,
         detay: {
+          duyuru_turu_id,
           baslik,
           izinli_dosya_turleri,
           baslangic_tarihi,
@@ -95,7 +126,7 @@ router.post('/api/v1/advisors/me/document-announcements', authenticateToken, asy
 
     return res.status(201).json({
       success: true,
-      message: 'Belge yükleme duyurusu oluşturuldu.',
+      message: isNormal ? 'Duyuru oluşturuldu.' : 'Belge yükleme duyurusu oluşturuldu.',
       data: { ...result.rows[0], yukleyen_sayisi: 0 }
     });
   } catch (error) {
@@ -113,27 +144,45 @@ router.put('/api/v1/advisors/me/document-announcements/:announcementId', authent
 
   try {
     const annId = parseAnnouncementId(req.params.announcementId);
-    const { baslik, aciklama, izinli_dosya_turleri, baslangic_tarihi, bitis_tarihi } = parseDocumentAnnouncementInput(req.body);
+    const {
+      duyuru_turu_id,
+      baslik,
+      aciklama,
+      izinli_dosya_turleri,
+      baslangic_tarihi,
+      bitis_tarihi
+    } = parseDocumentAnnouncementInput(req.body);
     const advisorEmail = String(req.user.eposta || req.user.referans_id || '').trim().toLocaleLowerCase('en-US');
 
     const result = await pool.query(
       `UPDATE belge_duyurulari
-       SET baslik = $1,
-           aciklama = $2,
-           izinli_dosya_turleri = $3::jsonb,
-           baslangic_tarihi = $4,
-           bitis_tarihi = $5,
+       SET duyuru_turu_id = $1,
+           baslik = $2,
+           aciklama = $3,
+           izinli_dosya_turleri = $4::jsonb,
+           baslangic_tarihi = $5,
+           bitis_tarihi = $6,
            guncellenme_tarihi = CURRENT_TIMESTAMP
-       WHERE id = $6 AND danisman_eposta = $7 AND silindi_mi = FALSE
-       RETURNING id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri,
+       WHERE id = $7 AND danisman_eposta = $8 AND silindi_mi = FALSE
+       RETURNING id, duyuru_turu_id, danisman_eposta, danisman_ad_soyad, baslik, aciklama, izinli_dosya_turleri,
                  baslangic_tarihi, bitis_tarihi, olusturulma_tarihi, guncellenme_tarihi`,
-      [baslik, aciklama, JSON.stringify(izinli_dosya_turleri), baslangic_tarihi, bitis_tarihi, annId, advisorEmail]
+      [
+        duyuru_turu_id,
+        baslik,
+        aciklama,
+        JSON.stringify(izinli_dosya_turleri),
+        baslangic_tarihi,
+        bitis_tarihi,
+        annId,
+        advisorEmail
+      ]
     );
 
     if (result.rowCount === 0) {
-      return res.status(404).json({ success: false, error: 'Belge duyurusu bulunamadı.' });
+      return res.status(404).json({ success: false, error: 'Duyuru bulunamadı.' });
     }
 
+    const isNormal = duyuru_turu_id === ANNOUNCEMENT_TYPE_IDS.NORMAL;
     recordAuditEvent(
       {
         seviye: AUDIT_LEVELS.INFO,
@@ -142,9 +191,10 @@ router.put('/api/v1/advisors/me/document-announcements/:announcementId', authent
         durum: AUDIT_STATUSES.BASARILI,
         hedef_tipi: 'ANNOUNCEMENT',
         hedef_id: String(annId),
-        mesaj: `Belge duyurusu (#${annId}) güncellendi: ${baslik}`,
+        mesaj: `${isNormal ? 'Normal duyuru' : 'Belge duyurusu'} (#${annId}) güncellendi: ${baslik}`,
         http_durum: 200,
         detay: {
+          duyuru_turu_id,
           baslik,
           izinli_dosya_turleri
         }
@@ -154,7 +204,7 @@ router.put('/api/v1/advisors/me/document-announcements/:announcementId', authent
 
     return res.status(200).json({
       success: true,
-      message: 'Belge yükleme duyurusu güncellendi.',
+      message: isNormal ? 'Duyuru güncellendi.' : 'Belge yükleme duyurusu güncellendi.',
       data: result.rows[0]
     });
   } catch (error) {
@@ -373,8 +423,15 @@ router.get('/api/v1/students/me/document-announcements', authenticateToken, asyn
       return res.status(200).json({ success: true, data: [] });
     }
 
+    const typeFilter = req.query?.duyuru_turu_id !== undefined && req.query?.duyuru_turu_id !== ''
+      ? parseAnnouncementTypeId(req.query.duyuru_turu_id)
+      : null;
+
+    const params = typeFilter ? [advisorEmail, studentNo, typeFilter] : [advisorEmail, studentNo];
+    const typeCondition = typeFilter ? 'AND d.duyuru_turu_id = $3' : '';
+
     const result = await pool.query(
-      `SELECT d.id, d.danisman_eposta, d.danisman_ad_soyad, d.baslik, d.aciklama,
+      `SELECT d.id, d.duyuru_turu_id, d.danisman_eposta, d.danisman_ad_soyad, d.baslik, d.aciklama,
               d.izinli_dosya_turleri,
               d.baslangic_tarihi, d.bitis_tarihi, d.olusturulma_tarihi, d.guncellenme_tarihi,
               b.id AS belge_id, b.dosya_adi AS belge_dosya_adi, b.mime_type AS belge_mime_type,
@@ -388,18 +445,21 @@ router.get('/api/v1/students/me/document-announcements', authenticateToken, asyn
          ORDER BY olusturulma_tarihi DESC, id DESC
          LIMIT 1
        ) b ON TRUE
-       WHERE d.danisman_eposta = $1 AND d.silindi_mi = FALSE
-       ORDER BY d.bitis_tarihi DESC, d.id DESC`,
-      [advisorEmail, studentNo]
+       WHERE d.danisman_eposta = $1 AND d.silindi_mi = FALSE ${typeCondition}
+       ORDER BY COALESCE(d.bitis_tarihi, d.olusturulma_tarihi) DESC, d.id DESC`,
+      params
     );
 
     const data = result.rows.map((row) => ({
       id: row.id,
+      duyuru_turu_id: Number(row.duyuru_turu_id || ANNOUNCEMENT_TYPE_IDS.DOCUMENT),
       danisman_eposta: row.danisman_eposta,
       danisman_ad_soyad: row.danisman_ad_soyad,
       baslik: row.baslik,
       aciklama: row.aciklama,
-      izinli_dosya_turleri: normalizeAllowedFileTypes(row.izinli_dosya_turleri),
+      izinli_dosya_turleri: Number(row.duyuru_turu_id) === ANNOUNCEMENT_TYPE_IDS.NORMAL
+        ? []
+        : normalizeAllowedFileTypes(row.izinli_dosya_turleri),
       baslangic_tarihi: row.baslangic_tarihi,
       bitis_tarihi: row.bitis_tarihi,
       olusturulma_tarihi: row.olusturulma_tarihi,
@@ -445,9 +505,9 @@ router.post('/api/v1/students/me/document-announcements/:announcementId/document
     }
 
     const annRes = await pool.query(
-      `SELECT id, danisman_eposta, izinli_dosya_turleri, baslangic_tarihi, bitis_tarihi
+      `SELECT id, duyuru_turu_id, danisman_eposta, izinli_dosya_turleri, baslangic_tarihi, bitis_tarihi
        FROM belge_duyurulari
-       WHERE id = $1 AND danisman_eposta = $2 AND silindi_mi = FALSE`,
+       WHERE id = $1 AND danisman_eposta = $2 AND duyuru_turu_id = 2 AND silindi_mi = FALSE`,
       [annId, advisorEmail]
     );
     if (annRes.rowCount === 0) {

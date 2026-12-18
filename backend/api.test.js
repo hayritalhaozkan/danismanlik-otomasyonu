@@ -678,6 +678,46 @@ describe('TDD Seam Tests - Selçuk Üniversitesi Öğrenci Bilgi Formu (TF-Öİ�
       expect(mockClient.query.mock.calls[2][0]).toContain('UPDATE ogrenci_belgeleri');
       expect(mockClient.release).toHaveBeenCalled();
     });
+
+    it('danışman duyuru_turu_id=1 ile normal duyuru oluşturabilir ve boş içeriği reddeder', async () => {
+      const emptyContentRes = await request(app)
+        .post('/api/v1/advisors/me/document-announcements')
+        .set('Authorization', `Bearer ${advisorWithEmailToken}`)
+        .send({
+          duyuru_turu_id: 1,
+          baslik: 'Ders Kayıt Duyurusu',
+          aciklama: ''
+        });
+      expect(emptyContentRes.status).toBe(400);
+
+      const querySpy = jest.spyOn(pool, 'query').mockResolvedValueOnce({
+        rows: [{
+          id: 21,
+          duyuru_turu_id: 1,
+          danisman_eposta: 'ekaraca@selcuk.edu.tr',
+          danisman_ad_soyad: 'Doç. Dr. Ecrin Karaca',
+          baslik: 'Ders Kayıt Duyurusu',
+          aciklama: 'Ders kayıtları Cuma 17:00 itibarıyla sona erecektir.',
+          izinli_dosya_turleri: [],
+          baslangic_tarihi: null,
+          bitis_tarihi: null
+        }]
+      });
+
+      const okRes = await request(app)
+        .post('/api/v1/advisors/me/document-announcements')
+        .set('Authorization', `Bearer ${advisorWithEmailToken}`)
+        .send({
+          duyuru_turu_id: 1,
+          baslik: 'Ders Kayıt Duyurusu',
+          aciklama: 'Ders kayıtları Cuma 17:00 itibarıyla sona erecektir.'
+        });
+
+      expect(okRes.status).toBe(201);
+      expect(okRes.body.data.duyuru_turu_id).toBe(1);
+      expect(okRes.body.data.baslangic_tarihi).toBeNull();
+      expect(querySpy).toHaveBeenCalled();
+    });
   });
 
   describe('6. Öğrenci Detay Erişim Yetkilendirmesi (GET /api/v1/students/:ogrenci_no)', () => {

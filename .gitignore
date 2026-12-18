@@ -51,3 +51,6 @@ desktop.ini
 *.swp
 *.swo
 *~
+
+.agent/
+.agents/

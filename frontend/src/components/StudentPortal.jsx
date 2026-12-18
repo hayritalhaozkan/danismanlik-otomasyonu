@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import SelectField from '../SelectField.jsx';
-import { StudentAdvisorHub } from '../StudentAdvisorHub.jsx';
+import { StudentAdvisorInfoPanel, StudentDocumentsPanel } from '../StudentAdvisorHub.jsx';
 import { useToast } from '../ToastContext.jsx';
 import { formatDateTime24 } from '../Time24Inputs.jsx';
 import CountryCityFields from '../CountryCityFields.jsx';
@@ -13,6 +13,7 @@ import {
 import {
   ChevronLeft,
   ChevronRight,
+  FileUp,
   Menu,
   X
 } from 'lucide-react';
@@ -516,7 +517,8 @@ export default function StudentPortal({ onAcademicUnitChange }) {
 
           <nav aria-label="Öğrenci paneli" className="mt-2 flex flex-col gap-1.5 pb-1">
             {[
-              { id: 'advisor', label: 'Danışmanım & Belgeler', Icon: Icons.Users },
+              { id: 'advisor', label: 'Danışman', Icon: Icons.Users },
+              { id: 'documents', label: 'Belgeler', Icon: FileUp },
               { id: 'form', label: 'Öğrenci Bilgi Formu', Icon: Icons.FileText }
             ].map(({ id, label, Icon }) => {
               const isActive = portalView === id;
@@ -557,16 +559,22 @@ export default function StudentPortal({ onAcademicUnitChange }) {
 
       <div ref={contentScrollRef} className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 sm:p-6 lg:p-8">
         <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-5">
-      <div className="space-y-5">
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:px-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-5">
+        <section className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:px-5">
           <div>
             <h1 className="text-base font-bold text-[#003366] sm:text-lg">
-              {portalView === 'advisor' ? 'Danışmanım & Belgeler' : 'Öğrenci Bilgi Formu'}
+              {portalView === 'advisor'
+                ? 'Danışman'
+                : portalView === 'documents'
+                  ? 'Belgeler'
+                  : 'Öğrenci Bilgi Formu'}
             </h1>
             <p className="mt-0.5 text-xs text-slate-500">
               {portalView === 'advisor'
-                ? 'Danışman bilgilerinizi ve belgelerinizi görüntüleyin.'
-                : 'Öğrenci bilgilerinizi görüntüleyip güncelleyebilirsiniz.'}
+                ? 'Akademik danışman bilgilerinizi ve görüşme saatlerini görüntüleyin.'
+                : portalView === 'documents'
+                  ? 'Danışmanınızın açtığı belge yükleme duyurularını takip edip belgenizi yükleyin.'
+                  : 'Öğrenci bilgilerinizi görüntüleyip güncelleyebilirsiniz.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -591,12 +599,17 @@ export default function StudentPortal({ onAcademicUnitChange }) {
         </section>
 
         {portalView === 'advisor' ? (
-          <StudentAdvisorHub
+          <StudentAdvisorInfoPanel
             token={token}
             apiBaseUrl={API_BASE_URL}
             studentData={formData}
             officeHours={advisorOfficeHours}
             officeHoursLoading={officeHoursLoading}
+          />
+        ) : portalView === 'documents' ? (
+          <StudentDocumentsPanel
+            token={token}
+            apiBaseUrl={API_BASE_URL}
           />
         ) : (
         <>

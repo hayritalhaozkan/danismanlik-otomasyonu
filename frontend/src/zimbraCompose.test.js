@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createZimbraComposeUrl } from './zimbraCompose.js';
 import {
   addZimbraTemplate,
+  createStudentToAdvisorZimbraUrl,
+  createZimbraComposeUrl,
   deleteZimbraTemplate,
   updateZimbraTemplate
 } from './zimbraCompose.js';
@@ -53,4 +54,12 @@ test('Zimbra templates support add, update, and delete operations', () => {
   assert.equal(updated[0].subject, 'Yeni konu');
 
   assert.deepEqual(deleteZimbraTemplate(updated, updated[0].id), []);
+});
+
+test('student-to-advisor Zimbra compose URL targets ogrposta.selcuk.edu.tr with advisor email', () => {
+  const url = new URL(createStudentToAdvisorZimbraUrl('ekaraca@selcuk.edu.tr'));
+  assert.equal(url.origin, 'https://ogrposta.selcuk.edu.tr');
+  assert.equal(url.searchParams.get('view'), 'compose');
+  assert.equal(url.searchParams.get('to'), 'ekaraca@selcuk.edu.tr');
+  assert.equal(createStudentToAdvisorZimbraUrl(''), null);
 });

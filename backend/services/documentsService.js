@@ -1,3 +1,26 @@
+const ANNOUNCEMENT_TYPE_IDS = {
+  NORMAL: 1,
+  DOCUMENT: 2
+};
+
+const VALID_ANNOUNCEMENT_TYPE_IDS = new Set([
+  ANNOUNCEMENT_TYPE_IDS.NORMAL,
+  ANNOUNCEMENT_TYPE_IDS.DOCUMENT
+]);
+
+function parseAnnouncementTypeId(rawValue, fallback = ANNOUNCEMENT_TYPE_IDS.DOCUMENT) {
+  if (rawValue === undefined || rawValue === null || rawValue === '') {
+    return fallback;
+  }
+  const num = Number(rawValue);
+  if (!VALID_ANNOUNCEMENT_TYPE_IDS.has(num)) {
+    const error = new Error('Geçersiz duyuru türü seçildi (1: Normal Duyuru, 2: Belge Duyurusu).');
+    error.statusCode = 400;
+    throw error;
+  }
+  return num;
+}
+
 const ALLOWED_DOCUMENT_TYPES = new Set([
   'TRANSKRIPT',
   'SAGLIK_ENGEL',
@@ -107,17 +130,36 @@ function parseAnnouncementId(value) {
 }
 
 function parseDocumentAnnouncementInput(body) {
+  const duyuruTuruId = parseAnnouncementTypeId(body?.duyuru_turu_id, ANNOUNCEMENT_TYPE_IDS.DOCUMENT);
   const baslik = typeof body?.baslik === 'string' ? body.baslik.trim() : '';
   const aciklama = typeof body?.aciklama === 'string' ? body.aciklama.trim().slice(0, 2000) : '';
-  const baslangicRaw = typeof body?.baslangic_tarihi === 'string' ? body.baslangic_tarihi.trim() : '';
-  const bitisRaw = typeof body?.bitis_tarihi === 'string' ? body.bitis_tarihi.trim() : '';
-  const izinliDosyaTurleri = normalizeAllowedFileTypes(body?.izinli_dosya_turleri);
 
   if (!baslik || baslik.length > 180) {
     const error = new Error('Duyuru başlığı 1-180 karakter arasında olmalıdır.');
     error.statusCode = 400;
     throw error;
   }
+
+  if (duyuruTuruId === ANNOUNCEMENT_TYPE_IDS.NORMAL) {
+    if (!aciklama) {
+      const error = new Error('Normal duyuru için duyuru içeriği zorunludur.');
+      error.statusCode = 400;
+      throw error;
+    }
+    return {
+      duyuru_turu_id: ANNOUNCEMENT_TYPE_IDS.NORMAL,
+      baslik,
+      aciklama,
+      izinli_dosya_turleri: [],
+      baslangic_tarihi: null,
+      bitis_tarihi: null
+    };
+  }
+
+  const baslangicRaw = typeof body?.baslangic_tarihi === 'string' ? body.baslangic_tarihi.trim() : '';
+  const bitisRaw = typeof body?.bitis_tarihi === 'string' ? body.bitis_tarihi.trim() : '';
+  const izinliDosyaTurleri = normalizeAllowedFileTypes(body?.izinli_dosya_turleri);
+
   if (izinliDosyaTurleri.length === 0) {
     const error = new Error('En az bir izinli dosya türü seçilmelidir.');
     error.statusCode = 400;
@@ -142,6 +184,7 @@ function parseDocumentAnnouncementInput(body) {
   }
 
   return {
+    duyuru_turu_id: ANNOUNCEMENT_TYPE_IDS.DOCUMENT,
     baslik,
     aciklama,
     izinli_dosya_turleri: izinliDosyaTurleri,
@@ -232,6 +275,8 @@ function sanitizeDownloadFilename(name) {
 }
 
 module.exports = {
+  ANNOUNCEMENT_TYPE_IDS,
+  parseAnnouncementTypeId,
   normalizeAllowedFileTypes,
   parseDocumentId,
   parseAnnouncementId,

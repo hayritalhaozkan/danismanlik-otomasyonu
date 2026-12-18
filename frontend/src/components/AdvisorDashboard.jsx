@@ -38,6 +38,7 @@ import {
   ChevronRight,
   FileUp,
   Mail,
+  Megaphone,
   Menu,
   StickyNote,
   UsersRound,
@@ -693,7 +694,7 @@ export default function AdvisorDashboard({
               {[
                 { id: 'students', label: 'Öğrenciler', Icon: UsersRound },
                 { id: 'office_hours', label: 'Görüşme Saatleri', Icon: CalendarClock },
-                { id: 'documents', label: 'Belge Duyuruları', Icon: FileUp },
+                { id: 'documents', label: 'Duyurular', Icon: Megaphone },
                 { id: 'email_templates', label: 'E-posta Şablonları', Icon: Mail, count: zimbraTemplates.length },
                 { id: 'notes', label: 'Danışman Notları', Icon: StickyNote },
                 { id: 'scholarship', label: 'Burs Puan Sıralaması', Icon: Award }
@@ -751,7 +752,7 @@ export default function AdvisorDashboard({
               <span className="truncate text-xs font-semibold text-slate-500">
                 {advisorView === 'students' ? 'Öğrenciler'
                   : advisorView === 'office_hours' ? 'Görüşme Saatleri'
-                    : advisorView === 'documents' ? 'Belge Duyuruları'
+                    : advisorView === 'documents' ? 'Duyurular'
                       : advisorView === 'email_templates' ? 'E-posta Şablonları'
                         : advisorView === 'notes' ? 'Danışman Notları'
                           : 'Burs Puan Sıralaması'}

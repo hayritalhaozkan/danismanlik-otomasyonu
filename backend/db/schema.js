@@ -63,21 +63,40 @@ async function ensureDatabaseTables() {
     CREATE INDEX IF NOT EXISTS idx_danisman_gorusme_saatleri_eposta
       ON danisman_gorusme_saatleri(danisman_eposta, gun, baslangic_saati);
 
+    CREATE TABLE IF NOT EXISTS duyuru_turleri (
+      id SMALLINT PRIMARY KEY,
+      kod VARCHAR(30) NOT NULL UNIQUE,
+      ad VARCHAR(80) NOT NULL
+    );
+    INSERT INTO duyuru_turleri (id, kod, ad) VALUES
+      (1, 'NORMAL', 'Normal Duyuru'),
+      (2, 'BELGE', 'Belge Duyurusu')
+    ON CONFLICT (id) DO UPDATE SET
+      kod = EXCLUDED.kod,
+      ad = EXCLUDED.ad;
+
     CREATE TABLE IF NOT EXISTS belge_duyurulari (
       id SERIAL PRIMARY KEY,
+      duyuru_turu_id SMALLINT NOT NULL DEFAULT 2 REFERENCES duyuru_turleri(id),
       danisman_eposta VARCHAR(150) NOT NULL,
       danisman_ad_soyad VARCHAR(150) NOT NULL,
       baslik VARCHAR(180) NOT NULL,
       aciklama TEXT NOT NULL DEFAULT '',
       izinli_dosya_turleri JSONB NOT NULL DEFAULT '["PDF","IMAGE","WORD"]'::jsonb,
-      baslangic_tarihi TIMESTAMP WITH TIME ZONE NOT NULL,
-      bitis_tarihi TIMESTAMP WITH TIME ZONE NOT NULL,
+      baslangic_tarihi TIMESTAMP WITH TIME ZONE,
+      bitis_tarihi TIMESTAMP WITH TIME ZONE,
       silindi_mi BOOLEAN NOT NULL DEFAULT FALSE,
       silinme_tarihi TIMESTAMP WITH TIME ZONE,
       silen_eposta VARCHAR(150),
       olusturulma_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
       guncellenme_tarihi TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    ALTER TABLE belge_duyurulari
+      ADD COLUMN IF NOT EXISTS duyuru_turu_id SMALLINT NOT NULL DEFAULT 2 REFERENCES duyuru_turleri(id);
+    ALTER TABLE belge_duyurulari
+      ALTER COLUMN baslangic_tarihi DROP NOT NULL;
+    ALTER TABLE belge_duyurulari
+      ALTER COLUMN bitis_tarihi DROP NOT NULL;
     ALTER TABLE belge_duyurulari
       ADD COLUMN IF NOT EXISTS izinli_dosya_turleri JSONB NOT NULL DEFAULT '["PDF","IMAGE","WORD"]'::jsonb;
     ALTER TABLE belge_duyurulari
@@ -87,7 +106,7 @@ async function ensureDatabaseTables() {
     ALTER TABLE belge_duyurulari
       ADD COLUMN IF NOT EXISTS silen_eposta VARCHAR(150);
     CREATE INDEX IF NOT EXISTS idx_belge_duyurulari_danisman
-      ON belge_duyurulari(danisman_eposta, baslangic_tarihi DESC, id DESC);
+      ON belge_duyurulari(danisman_eposta, duyuru_turu_id, olusturulma_tarihi DESC, id DESC);
 
     CREATE TABLE IF NOT EXISTS ogrenci_belgeleri (
       id SERIAL PRIMARY KEY,

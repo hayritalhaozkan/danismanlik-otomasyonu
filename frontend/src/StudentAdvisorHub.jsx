@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   FileText,
+  Mail,
+  Megaphone,
   Plus,
   Download,
   Archive,
@@ -13,8 +15,14 @@ import {
   X
 } from 'lucide-react';
 import { OFFICE_HOUR_DAY_LABELS } from './officeHoursExport.js';
+import { createStudentToAdvisorZimbraUrl } from './zimbraCompose.js';
 import { DateTime24Input, formatDateTime24 } from './Time24Inputs.jsx';
 import { useToast } from './ToastContext.jsx';
+
+export const ANNOUNCEMENT_TYPE_IDS = {
+  NORMAL: 1,
+  DOCUMENT: 2
+};
 
 export const DOCUMENT_TYPE_OPTIONS = [
   { value: 'TRANSKRIPT', label: 'Transkript / Not Belgesi' },
@@ -542,12 +550,218 @@ function StudentAnnouncementCard({
   );
 }
 
-export function StudentAdvisorHub({
+export function StudentAdvisorInfoPanel({
   token,
   apiBaseUrl,
   studentData,
   officeHours = [],
   officeHoursLoading = false
+}) {
+  const advisorName = studentData?.danisman || 'Atanmış danışman bilgisi yok';
+  const advisorEmail = studentData?.danisman_eposta || '';
+  const advisorZimbraUrl = createStudentToAdvisorZimbraUrl(advisorEmail);
+  const [normalAnnouncements, setNormalAnnouncements] = useState([]);
+  const [normalLoading, setNormalLoading] = useState(Boolean(token && apiBaseUrl));
+
+  useEffect(() => {
+    if (!token || !apiBaseUrl) {
+      setNormalLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setNormalLoading(true);
+    fetch(`${apiBaseUrl}/students/me/document-announcements?duyuru_turu_id=${ANNOUNCEMENT_TYPE_IDS.NORMAL}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && data.success) {
+          setNormalAnnouncements(data.data || []);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setNormalLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, apiBaseUrl]);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-5">
+      {/* Üst Satır: Danışman Bilgileri + Görüşme Saatleri */}
+      <div className="grid shrink-0 grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
+        {/* Sol: Danışman Bilgileri */}
+        <section className="flex flex-col rounded-2xl border border-l-4 border-slate-200 border-l-[#003366] bg-white p-5 shadow-sm sm:p-6 lg:col-span-5">
+          <div className="flex items-start gap-4">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#FFF7D6] text-lg font-bold text-[#003366]">
+              {getInitials(advisorName)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#003366]">
+                Akademik Danışmanınız
+              </span>
+              <h2 className="mt-1.5 truncate text-lg font-bold text-[#003366]">
+                {advisorName}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {studentData?.fakulte || 'Teknoloji Fakültesi'}
+                {studentData?.bolum ? ` · ${studentData.bolum}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <dl className="mt-5 divide-y divide-slate-100 rounded-xl border border-slate-100 bg-slate-50/70 px-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <dt className="font-medium text-slate-500">Kurumsal E-posta</dt>
+              <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 font-semibold text-slate-800">
+                {advisorEmail ? (
+                  <>
+                    <span className="truncate text-[#003366]">{advisorEmail}</span>
+                    {advisorZimbraUrl && (
+                      <a
+                        href={advisorZimbraUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#003366] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#002244]"
+                      >
+                        <Mail className="h-3 w-3" aria-hidden="true" />
+                        E-posta Gönder
+                      </a>
+                    )}
+                  </>
+                ) : '—'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3 py-3">
+              <dt className="font-medium text-slate-500">Öğrenci Numaranız</dt>
+              <dd className="font-semibold text-slate-800">{studentData?.ogrenci_no || '—'}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3 py-3">
+              <dt className="font-medium text-slate-500">Sınıf / Öğretim</dt>
+              <dd className="font-semibold text-slate-800">
+                {studentData?.sinif ? `${studentData.sinif}. Sınıf` : '—'}
+                {studentData?.ogretim_turu ? ` · ${studentData.ogretim_turu}` : ''}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        {/* Sağ: Danışman Görüşme Saatleri */}
+        <section className="flex min-h-0 flex-col rounded-2xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-5 shadow-sm sm:p-6 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 className="text-base font-bold text-[#003366]">
+                Danışman Görüşme Saatleri
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Haftalık öğrenci görüşme gün ve saatleri
+              </p>
+            </div>
+            {officeHours.length > 0 && (
+              <span className="rounded-full bg-[#FFF7D6] px-2.5 py-0.5 text-[11px] font-bold text-[#6B5300]">
+                {officeHours.length} saat dilimi
+              </span>
+            )}
+          </div>
+
+          {officeHoursLoading ? (
+            <div className="flex flex-1 items-center justify-center py-8 text-xs text-slate-500">
+              Görüşme saatleri yükleniyor...
+            </div>
+          ) : officeHours.length === 0 ? (
+            <div className="mt-4 flex min-h-[140px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-6 text-center">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
+                <Clock className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <p className="mt-2.5 text-sm font-semibold text-slate-700">Henüz görüşme saati tanımlanmadı</p>
+            </div>
+          ) : (
+            <div className="mt-4 flex-1 space-y-2 overflow-y-auto pr-1">
+              {officeHours.map((slot) => (
+                <div
+                  key={`${slot.id || slot.gun}-${slot.baslangic_saati}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="min-w-[88px] font-bold text-[#003366]">
+                      {OFFICE_HOUR_DAY_LABELS[slot.gun] || slot.gun}
+                    </span>
+                    <span className="rounded-full bg-[#FFF7D6] px-3 py-0.5 font-bold text-[#003366]">
+                      {slot.baslangic_saati} – {slot.bitis_saati}
+                    </span>
+                  </div>
+                  {slot.aciklama && (
+                    <span className="text-slate-600">{slot.aciklama}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Alt Bölüm: Danışmandan Gelen Normal Duyurular */}
+      <section className="flex min-h-0 flex-1 flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#F2C94C] pb-2.5">
+          <div className="flex items-center gap-2">
+            <Megaphone className="h-4 w-4 text-[#003366]" aria-hidden="true" />
+            <h2 className="text-base font-bold text-[#003366]">
+              Gelen Duyurular
+            </h2>
+          </div>
+          {normalAnnouncements.length > 0 && (
+            <span className="rounded-full bg-[#FFF7D6] px-2.5 py-0.5 text-[11px] font-bold text-[#6B5300]">
+              {normalAnnouncements.length} duyuru
+            </span>
+          )}
+        </div>
+
+        {normalLoading ? (
+          <div className="flex flex-1 items-center justify-center py-8 text-xs text-slate-500">
+            Duyurular yükleniyor...
+          </div>
+        ) : normalAnnouncements.length === 0 ? (
+          <div className="flex min-h-[160px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-8 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
+              <Megaphone className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <p className="mt-3 text-sm font-semibold text-slate-700">Henüz duyuru yok</p>
+            <p className="mt-1 max-w-sm text-xs text-slate-500">
+              Danışmanınız yeni bir duyuru paylaştığında burada listelenecektir.
+            </p>
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
+            {normalAnnouncements.map((ann) => (
+              <article
+                key={ann.id}
+                className="rounded-xl border border-l-4 border-slate-200 border-l-[#003366] bg-slate-50/50 p-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <h3 className="text-sm font-bold text-[#003366]">{ann.baslik}</h3>
+                  <span className="shrink-0 text-[11px] font-medium text-slate-500">
+                    {formatDateTimeTR(ann.olusturulma_tarihi)}
+                  </span>
+                </div>
+                {ann.aciklama && (
+                  <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-700">
+                    {ann.aciklama}
+                  </p>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+export function StudentDocumentsPanel({
+  token,
+  apiBaseUrl
 }) {
   const [announcements, setAnnouncements] = useState([]);
   const [announcementsLoading, setAnnouncementsLoading] = useState(true);
@@ -556,7 +770,7 @@ export function StudentAdvisorHub({
   const fetchAnnouncements = async () => {
     setAnnouncementsLoading(true);
     try {
-      const res = await fetch(`${apiBaseUrl}/students/me/document-announcements`, {
+      const res = await fetch(`${apiBaseUrl}/students/me/document-announcements?duyuru_turu_id=${ANNOUNCEMENT_TYPE_IDS.DOCUMENT}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
@@ -599,152 +813,72 @@ export function StudentAdvisorHub({
     if (msg) toast.showError(msg);
   };
 
-  const advisorName = studentData?.danisman || 'Atanmış danışman bilgisi yok';
-  const advisorEmail = studentData?.danisman_eposta || '';
   const activeCount = useMemo(
     () => announcements.filter((a) => getAnnouncementStatus(a).code === 'ACTIVE').length,
     [announcements]
   );
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* Üst Satır: Danışman Bilgileri + Görüşme Saatleri */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Danışman Bilgileri */}
-        <section className="rounded-xl border border-l-4 border-slate-200 border-l-[#003366] bg-white p-4 shadow-sm sm:p-5 lg:col-span-5">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FFF7D6] text-base font-bold text-[#003366]">
-              {getInitials(advisorName)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#003366]">
-                Akademik Danışmanınız
-              </span>
-              <h2 className="mt-1 truncate text-base font-bold text-[#003366] sm:text-lg">
-                {advisorName}
-              </h2>
-              <p className="text-xs text-slate-500">
-                {studentData?.fakulte || 'Teknoloji Fakültesi'}
-                {studentData?.bolum ? ` · ${studentData.bolum}` : ''}
-              </p>
-            </div>
-          </div>
-
-          <dl className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <dt className="font-medium text-slate-500">Kurumsal E-posta</dt>
-              <dd className="truncate font-semibold text-slate-800">
-                {advisorEmail ? (
-                  <a
-                    href={`mailto:${advisorEmail}`}
-                    className="text-[#003366] hover:underline"
-                  >
-                    {advisorEmail}
-                  </a>
-                ) : '—'}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="font-medium text-slate-500">Öğrenci Numaranız</dt>
-              <dd className="font-semibold text-slate-800">{studentData?.ogrenci_no || '—'}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="font-medium text-slate-500">Sınıf / Öğretim</dt>
-              <dd className="font-semibold text-slate-800">
-                {studentData?.sinif ? `${studentData.sinif}. Sınıf` : '—'}
-                {studentData?.ogretim_turu ? ` · ${studentData.ogretim_turu}` : ''}
-              </dd>
-            </div>
-          </dl>
-        </section>
-
-        {/* Danışman Görüşme Saatleri */}
-        <section className="rounded-xl border border-l-4 border-slate-200 border-l-[#F2C94C] bg-white p-4 shadow-sm sm:p-5 lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-            <div>
-              <h2 className="text-sm font-bold text-[#003366] sm:text-base">
-                Danışman Görüşme Saatleri
-              </h2>
-              <p className="text-xs text-slate-500">
-                Danışmanınızın haftalık öğrenci görüşme gün ve saatleri
-              </p>
-            </div>
-            {officeHours.length > 0 && (
-              <span className="rounded-full bg-[#FFF7D6] px-2.5 py-0.5 text-[11px] font-bold text-[#6B5300]">
-                {officeHours.length} saat dilimi
-              </span>
-            )}
-          </div>
-
-          {officeHoursLoading ? (
-            <div className="py-8 text-center text-xs text-slate-500">Görüşme saatleri yükleniyor...</div>
-          ) : officeHours.length === 0 ? (
-            <div className="mt-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center text-xs text-slate-500">
-              Danışmanınız henüz haftalık görüşme saati tanımlamamıştır.
-            </div>
-          ) : (
-            <div className="mt-3 space-y-2">
-              {officeHours.map((slot) => (
-                <div
-                  key={`${slot.id || slot.gun}-${slot.baslangic_saati}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-[82px] font-bold text-[#003366]">
-                      {OFFICE_HOUR_DAY_LABELS[slot.gun] || slot.gun}
-                    </span>
-                    <span className="rounded-full bg-[#FFF7D6] px-2.5 py-0.5 font-bold text-[#003366]">
-                      {slot.baslangic_saati} – {slot.bitis_saati}
-                    </span>
-                  </div>
-                  {slot.aciklama && (
-                    <span className="text-slate-600">{slot.aciklama}</span>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+    <section className="flex min-h-0 flex-1 flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#F2C94C] pb-2.5">
+        <h2 className="text-base font-bold text-[#003366] sm:text-lg">
+          Belge Yükleme Duyuruları
+        </h2>
+        {announcements.length > 0 && (
+          <span className="rounded-full bg-[#FFF7D6] px-2.5 py-0.5 text-[11px] font-bold text-[#6B5300]">
+            {activeCount} aktif · {announcements.length} toplam
+          </span>
+        )}
       </div>
 
-      {/* Alt Bölüm: Belge Yükleme Duyuruları */}
-      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#F2C94C] pb-2.5">
-          <h2 className="text-base font-bold text-[#003366] sm:text-lg">
-            Belge Yükleme Duyuruları
-          </h2>
-          {announcements.length > 0 && (
-            <span className="rounded-full bg-[#FFF7D6] px-2.5 py-0.5 text-[11px] font-bold text-[#6B5300]">
-              {activeCount} aktif · {announcements.length} toplam
-            </span>
-          )}
+      {announcementsLoading ? (
+        <div className="flex flex-1 items-center justify-center py-12 text-xs text-slate-500">
+          Belge duyuruları yükleniyor...
         </div>
+      ) : sortedAnnouncements.length === 0 ? (
+        <div className="flex min-h-[260px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-12 text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
+            <FileText className="h-7 w-7" aria-hidden="true" />
+          </span>
+          <p className="mt-4 text-sm font-semibold text-slate-700">Henüz belge duyurusu yok</p>
+          <p className="mt-1 max-w-sm text-xs text-slate-500">
+            Danışmanınız yeni bir belge duyurusu açtığında burada listelenecektir.
+          </p>
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+          {sortedAnnouncements.map((ann) => (
+            <StudentAnnouncementCard
+              key={ann.id}
+              announcement={ann}
+              apiBaseUrl={apiBaseUrl}
+              token={token}
+              onUpdated={handleAnnouncementDocumentUpdated}
+              onSuccess={showSuccess}
+              onError={showError}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
 
-        {announcementsLoading ? (
-          <div className="py-10 text-center text-xs text-slate-500">Belge duyuruları yükleniyor...</div>
-        ) : sortedAnnouncements.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-10 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
-              <FileText className="h-6 w-6" aria-hidden="true" />
-            </span>
-            <p className="mt-3 text-sm font-semibold text-slate-700">Henüz duyuru yok</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {sortedAnnouncements.map((ann) => (
-              <StudentAnnouncementCard
-                key={ann.id}
-                announcement={ann}
-                apiBaseUrl={apiBaseUrl}
-                token={token}
-                onUpdated={handleAnnouncementDocumentUpdated}
-                onSuccess={showSuccess}
-                onError={showError}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+export function StudentAdvisorHub({
+  token,
+  apiBaseUrl,
+  studentData,
+  officeHours = [],
+  officeHoursLoading = false
+}) {
+  return (
+    <div className="space-y-4 sm:space-y-5">
+      <StudentAdvisorInfoPanel
+        studentData={studentData}
+        officeHours={officeHours}
+        officeHoursLoading={officeHoursLoading}
+      />
+      <StudentDocumentsPanel token={token} apiBaseUrl={apiBaseUrl} />
     </div>
   );
 }
@@ -758,6 +892,7 @@ export function AdvisorDocumentsPanel({
 }) {
   const [announcements, setAnnouncements] = useState([]);
   const [announcementsLoading, setAnnouncementsLoading] = useState(true);
+  const [activeTypeId, setActiveTypeId] = useState(ANNOUNCEMENT_TYPE_IDS.NORMAL);
   const [selectedAnnouncementId, setSelectedAnnouncementId] = useState(null);
 
   const [announcementDocs, setAnnouncementDocs] = useState([]);
@@ -772,6 +907,7 @@ export function AdvisorDocumentsPanel({
   // Modal state (Create / Edit Announcement)
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAnnouncement, setEditingAnnouncement] = useState(null);
+  const [formTypeId, setFormTypeId] = useState(ANNOUNCEMENT_TYPE_IDS.NORMAL);
   const [formTitle, setFormTitle] = useState('');
   const [formDescription, setFormDescription] = useState('');
   const [formStart, setFormStart] = useState('');
@@ -788,6 +924,16 @@ export function AdvisorDocumentsPanel({
     if (msg) toast.showError(msg);
   };
 
+  const normalAnnouncements = useMemo(
+    () => announcements.filter((a) => Number(a.duyuru_turu_id) === ANNOUNCEMENT_TYPE_IDS.NORMAL),
+    [announcements]
+  );
+
+  const documentAnnouncements = useMemo(
+    () => announcements.filter((a) => Number(a.duyuru_turu_id || ANNOUNCEMENT_TYPE_IDS.DOCUMENT) === ANNOUNCEMENT_TYPE_IDS.DOCUMENT),
+    [announcements]
+  );
+
   const fetchAnnouncements = async (preferredId = null) => {
     setAnnouncementsLoading(true);
     setError('');
@@ -797,14 +943,15 @@ export function AdvisorDocumentsPanel({
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Belge duyuruları alınamadı.');
+        throw new Error(data.error || 'Duyurular alınamadı.');
       }
       const list = data.data || [];
       setAnnouncements(list);
+      const docList = list.filter((a) => Number(a.duyuru_turu_id || ANNOUNCEMENT_TYPE_IDS.DOCUMENT) === ANNOUNCEMENT_TYPE_IDS.DOCUMENT);
       setSelectedAnnouncementId((current) => {
-        if (preferredId && list.some((a) => a.id === preferredId)) return preferredId;
-        if (current && list.some((a) => a.id === current)) return current;
-        return list[0]?.id ?? null;
+        if (preferredId && docList.some((a) => a.id === preferredId)) return preferredId;
+        if (current && docList.some((a) => a.id === current)) return current;
+        return docList[0]?.id ?? null;
       });
     } catch (err) {
       setError(err.message);
@@ -853,8 +1000,8 @@ export function AdvisorDocumentsPanel({
   }, [selectedAnnouncementId]);
 
   const selectedAnnouncement = useMemo(
-    () => announcements.find((a) => a.id === selectedAnnouncementId) || null,
-    [announcements, selectedAnnouncementId]
+    () => documentAnnouncements.find((a) => a.id === selectedAnnouncementId) || null,
+    [documentAnnouncements, selectedAnnouncementId]
   );
 
   const docsByStudentNo = useMemo(() => {
@@ -924,9 +1071,10 @@ export function AdvisorDocumentsPanel({
     );
   };
 
-  const openCreateModal = () => {
+  const openCreateModal = (initialTypeId = activeTypeId) => {
     const defaults = getDefaultAnnouncementRange();
     setEditingAnnouncement(null);
+    setFormTypeId(initialTypeId);
     setFormTitle('');
     setFormDescription('');
     setFormStart(defaults.baslangic_tarihi);
@@ -937,11 +1085,14 @@ export function AdvisorDocumentsPanel({
   };
 
   const openEditModal = (announcement) => {
+    const typeId = Number(announcement.duyuru_turu_id || ANNOUNCEMENT_TYPE_IDS.DOCUMENT);
+    const defaults = getDefaultAnnouncementRange();
     setEditingAnnouncement(announcement);
+    setFormTypeId(typeId);
     setFormTitle(announcement.baslik || '');
     setFormDescription(announcement.aciklama || '');
-    setFormStart(toDateTimeLocalInput(announcement.baslangic_tarihi));
-    setFormEnd(toDateTimeLocalInput(announcement.bitis_tarihi));
+    setFormStart(announcement.baslangic_tarihi ? toDateTimeLocalInput(announcement.baslangic_tarihi) : defaults.baslangic_tarihi);
+    setFormEnd(announcement.bitis_tarihi ? toDateTimeLocalInput(announcement.bitis_tarihi) : defaults.bitis_tarihi);
     setFormAllowedTypes(getNormalizedAllowedFileTypes(announcement));
     setFormError('');
     setIsModalOpen(true);
@@ -974,27 +1125,52 @@ export function AdvisorDocumentsPanel({
     e.preventDefault();
     setFormError('');
     const title = formTitle.trim();
+    const isNormal = formTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL;
+
     if (!title) {
       setFormError('Duyuru başlığı zorunludur.');
       return;
     }
-    if (formAllowedTypes.length === 0) {
-      setFormError('En az bir izinli dosya türü seçmelisiniz.');
-      return;
-    }
-    if (!formStart || !formEnd) {
-      setFormError('Başlangıç ve bitiş tarihlerini eksiksiz giriniz.');
-      return;
-    }
-    const startDate = new Date(formStart);
-    const endDate = new Date(formEnd);
-    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
-      setFormError('Geçerli bir tarih ve saat seçiniz.');
-      return;
-    }
-    if (endDate.getTime() <= startDate.getTime()) {
-      setFormError('Bitiş tarihi, başlangıç tarihinden sonra olmalıdır.');
-      return;
+
+    let payload;
+    if (isNormal) {
+      const content = formDescription.trim();
+      if (!content) {
+        setFormError('Duyuru içeriği zorunludur.');
+        return;
+      }
+      payload = {
+        duyuru_turu_id: ANNOUNCEMENT_TYPE_IDS.NORMAL,
+        baslik: title,
+        aciklama: content
+      };
+    } else {
+      if (formAllowedTypes.length === 0) {
+        setFormError('En az bir izinli dosya türü seçmelisiniz.');
+        return;
+      }
+      if (!formStart || !formEnd) {
+        setFormError('Başlangıç ve bitiş tarihlerini eksiksiz giriniz.');
+        return;
+      }
+      const startDate = new Date(formStart);
+      const endDate = new Date(formEnd);
+      if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+        setFormError('Geçerli bir tarih ve saat seçiniz.');
+        return;
+      }
+      if (endDate.getTime() <= startDate.getTime()) {
+        setFormError('Bitiş tarihi, başlangıç tarihinden sonra olmalıdır.');
+        return;
+      }
+      payload = {
+        duyuru_turu_id: ANNOUNCEMENT_TYPE_IDS.DOCUMENT,
+        baslik: title,
+        aciklama: formDescription.trim(),
+        izinli_dosya_turleri: formAllowedTypes,
+        baslangic_tarihi: startDate.toISOString(),
+        bitis_tarihi: endDate.toISOString()
+      };
     }
 
     setFormSaving(true);
@@ -1009,13 +1185,7 @@ export function AdvisorDocumentsPanel({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({
-          baslik: title,
-          aciklama: formDescription.trim(),
-          izinli_dosya_turleri: formAllowedTypes,
-          baslangic_tarihi: startDate.toISOString(),
-          bitis_tarihi: endDate.toISOString()
-        })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -1023,8 +1193,15 @@ export function AdvisorDocumentsPanel({
       }
 
       setIsModalOpen(false);
+      setActiveTypeId(formTypeId);
       await fetchAnnouncements(data.data?.id);
-      showSuccess(isEdit ? 'Belge duyurusu güncellendi.' : 'Yeni belge duyurusu oluşturuldu.');
+      showSuccess(
+        isEdit
+          ? 'Duyuru güncellendi.'
+          : isNormal
+            ? 'Yeni duyuru oluşturuldu.'
+            : 'Yeni belge duyurusu oluşturuldu.'
+      );
     } catch (err) {
       setFormError(err.message);
     } finally {
@@ -1133,20 +1310,43 @@ export function AdvisorDocumentsPanel({
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       {/* Üst Başlık Satırı */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-base font-bold text-[#003366] sm:text-lg">
-            Belge Duyuruları
+            Duyurular
           </h2>
-          {announcements.length > 0 && (
-            <span className="rounded-full bg-[#FFF7D6] px-2.5 py-0.5 text-[11px] font-bold text-[#6B5300]">
-              {announcements.length}
-            </span>
-          )}
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold" role="tablist" aria-label="Duyuru türü">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL}
+              onClick={() => setActiveTypeId(ANNOUNCEMENT_TYPE_IDS.NORMAL)}
+              className={`rounded-md px-3 py-1.5 transition-colors ${
+                activeTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL
+                  ? 'bg-white text-[#003366] shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Normal Duyurular ({normalAnnouncements.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTypeId === ANNOUNCEMENT_TYPE_IDS.DOCUMENT}
+              onClick={() => setActiveTypeId(ANNOUNCEMENT_TYPE_IDS.DOCUMENT)}
+              className={`rounded-md px-3 py-1.5 transition-colors ${
+                activeTypeId === ANNOUNCEMENT_TYPE_IDS.DOCUMENT
+                  ? 'bg-white text-[#003366] shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Belge Duyuruları ({documentAnnouncements.length})
+            </button>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={openCreateModal}
+            onClick={() => openCreateModal(activeTypeId)}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#003366] px-3.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#002244]"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1166,17 +1366,77 @@ export function AdvisorDocumentsPanel({
 
       {announcementsLoading ? (
         <div className="flex flex-1 items-center justify-center py-12 text-xs text-slate-500">
-          Belge duyuruları yükleniyor...
+          Duyurular yükleniyor...
         </div>
-      ) : announcements.length === 0 ? (
+      ) : activeTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL ? (
+        normalAnnouncements.length === 0 ? (
+          <div className="flex min-h-[240px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-10 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
+              <Megaphone className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <p className="mt-3 text-sm font-semibold text-slate-700">Henüz normal duyuru yok</p>
+            <button
+              type="button"
+              onClick={() => openCreateModal(ANNOUNCEMENT_TYPE_IDS.NORMAL)}
+              className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#003366] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#002244]"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Duyuru Oluştur
+            </button>
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+            {normalAnnouncements.map((ann) => (
+              <article
+                key={ann.id}
+                className="rounded-xl border border-l-4 border-slate-200 border-l-[#003366] bg-white p-4 shadow-sm"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-bold text-[#003366] sm:text-base">{ann.baslik}</h3>
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                        {formatDateTimeTR(ann.olusturulma_tarihi)}
+                      </span>
+                    </div>
+                    {ann.aciklama && (
+                      <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-700">
+                        {ann.aciklama}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(ann)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-[#003366] hover:border-[#F2C94C] hover:bg-[#FFFDF5]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      Düzenle
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteAnnouncement(ann)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Sil
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )
+      ) : documentAnnouncements.length === 0 ? (
         <div className="flex min-h-[240px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-10 text-center">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7D6] text-[#8A6A00]">
             <FileText className="h-6 w-6" aria-hidden="true" />
           </span>
-          <p className="mt-3 text-sm font-semibold text-slate-700">Henüz duyuru yok</p>
+          <p className="mt-3 text-sm font-semibold text-slate-700">Henüz belge duyurusu yok</p>
           <button
             type="button"
-            onClick={openCreateModal}
+            onClick={() => openCreateModal(ANNOUNCEMENT_TYPE_IDS.DOCUMENT)}
             className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#003366] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#002244]"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1188,7 +1448,7 @@ export function AdvisorDocumentsPanel({
           {/* Sol Sütun: Duyuru Listesi */}
           <aside className="flex min-h-0 flex-col lg:col-span-4">
             <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
-              {announcements.map((ann) => {
+              {documentAnnouncements.map((ann) => {
                 const status = getAnnouncementStatus(ann);
                 const isSelected = ann.id === selectedAnnouncementId;
                 return (
@@ -1500,7 +1760,11 @@ export function AdvisorDocumentsPanel({
           <div className="advisor-modal-panel w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 id="doc-announcement-modal-title" className="text-base font-bold text-[#003366]">
-                {editingAnnouncement ? 'Belge Duyurusunu Düzenle' : 'Yeni Belge Duyurusu'}
+                {editingAnnouncement
+                  ? 'Duyuruyu Düzenle'
+                  : formTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL
+                    ? 'Yeni Normal Duyuru'
+                    : 'Yeni Belge Duyurusu'}
               </h3>
               <button
                 type="button"
@@ -1519,6 +1783,42 @@ export function AdvisorDocumentsPanel({
                 </div>
               )}
 
+              {!editingAnnouncement && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Duyuru Türü <span className="text-red-600">*</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFormTypeId(ANNOUNCEMENT_TYPE_IDS.NORMAL)}
+                      aria-pressed={formTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL}
+                      className={`flex h-9 items-center justify-center gap-2 rounded-lg border text-xs font-semibold transition-colors ${
+                        formTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL
+                          ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366]'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
+                      Normal Duyuru
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormTypeId(ANNOUNCEMENT_TYPE_IDS.DOCUMENT)}
+                      aria-pressed={formTypeId === ANNOUNCEMENT_TYPE_IDS.DOCUMENT}
+                      className={`flex h-9 items-center justify-center gap-2 rounded-lg border text-xs font-semibold transition-colors ${
+                        formTypeId === ANNOUNCEMENT_TYPE_IDS.DOCUMENT
+                          ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366]'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                      Belge Duyurusu
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                   Başlık <span className="text-red-600">*</span>
@@ -1529,106 +1829,113 @@ export function AdvisorDocumentsPanel({
                   required
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
-                  placeholder="Örn: Staj Başvuru Belgesi"
+                  placeholder={formTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL ? 'Örn: Ders Kayıt Bilgilendirmesi' : 'Örn: Staj Başvuru Belgesi'}
                   className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs outline-none focus:border-[#003366]"
                 />
               </div>
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                  Açıklama
+                  {formTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL ? (
+                    <>Duyuru İçeriği <span className="text-red-600">*</span></>
+                  ) : 'Açıklama'}
                 </label>
                 <textarea
-                  rows={2}
+                  rows={formTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL ? 4 : 2}
                   maxLength={2000}
+                  required={formTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL}
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
-                  placeholder="Kısa not (opsiyonel)"
+                  placeholder={formTypeId === ANNOUNCEMENT_TYPE_IDS.NORMAL ? 'Öğrencilere iletmek istediğiniz duyuru metnini yazın' : 'Kısa not (opsiyonel)'}
                   className="w-full resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-[#003366]"
                 />
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                  İzinli Dosya Türleri <span className="text-red-600">*</span>
-                </label>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  <button
-                    type="button"
-                    onClick={toggleAllFileTypes}
-                    aria-pressed={allFileTypesSelected}
-                    className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors ${
-                      allFileTypesSelected
-                        ? 'border-[#003366] bg-[#003366] text-white'
-                        : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-slate-300 hover:bg-slate-100'
-                    }`}
-                  >
-                    <span
-                      className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border text-[10px] ${
-                        allFileTypesSelected
-                          ? 'border-white bg-white text-[#003366]'
-                          : 'border-slate-300 bg-white'
-                      }`}
-                    >
-                      {allFileTypesSelected ? '✓' : ''}
-                    </span>
-                    <span className="truncate">Tümünü Seç</span>
-                  </button>
-                  {FILE_TYPE_GROUP_OPTIONS.map((opt) => {
-                    const checked = formAllowedTypes.includes(opt.key);
-                    return (
+              {formTypeId === ANNOUNCEMENT_TYPE_IDS.DOCUMENT && (
+                <>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      İzinli Dosya Türleri <span className="text-red-600">*</span>
+                    </label>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                       <button
-                        key={opt.key}
                         type="button"
-                        onClick={() => toggleFormAllowedType(opt.key)}
-                        aria-pressed={checked}
+                        onClick={toggleAllFileTypes}
+                        aria-pressed={allFileTypesSelected}
                         className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors ${
-                          checked
-                            ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366]'
-                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                          allFileTypesSelected
+                            ? 'border-[#003366] bg-[#003366] text-white'
+                            : 'border-slate-200 bg-slate-50 text-[#003366] hover:border-slate-300 hover:bg-slate-100'
                         }`}
                       >
                         <span
                           className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border text-[10px] ${
-                            checked
-                              ? 'border-[#003366] bg-[#003366] text-white'
+                            allFileTypesSelected
+                              ? 'border-white bg-white text-[#003366]'
                               : 'border-slate-300 bg-white'
                           }`}
                         >
-                          {checked ? '✓' : ''}
+                          {allFileTypesSelected ? '✓' : ''}
                         </span>
-                        <span className="truncate">{opt.label}</span>
+                        <span className="truncate">Tümünü Seç</span>
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
+                      {FILE_TYPE_GROUP_OPTIONS.map((opt) => {
+                        const checked = formAllowedTypes.includes(opt.key);
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => toggleFormAllowedType(opt.key)}
+                            aria-pressed={checked}
+                            className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                              checked
+                                ? 'border-[#F2C94C] bg-[#FFF7D6] text-[#003366]'
+                                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span
+                              className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border text-[10px] ${
+                                checked
+                                  ? 'border-[#003366] bg-[#003366] text-white'
+                                  : 'border-slate-300 bg-white'
+                              }`}
+                            >
+                              {checked ? '✓' : ''}
+                            </span>
+                            <span className="truncate">{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    Başlangıç <span className="text-red-600">*</span>
-                  </label>
-                  <DateTime24Input
-                    required
-                    value={formStart}
-                    onChange={handleFormStartChange}
-                    ariaLabel="Başlangıç"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    Bitiş <span className="text-red-600">*</span>
-                  </label>
-                  <DateTime24Input
-                    required
-                    min={formStart}
-                    value={formEnd}
-                    onChange={setFormEnd}
-                    ariaLabel="Bitiş"
-                  />
-                </div>
-              </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Başlangıç <span className="text-red-600">*</span>
+                      </label>
+                      <DateTime24Input
+                        required
+                        value={formStart}
+                        onChange={handleFormStartChange}
+                        ariaLabel="Başlangıç"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Bitiş <span className="text-red-600">*</span>
+                      </label>
+                      <DateTime24Input
+                        required
+                        min={formStart}
+                        value={formEnd}
+                        onChange={setFormEnd}
+                        ariaLabel="Bitiş"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
                 <button
